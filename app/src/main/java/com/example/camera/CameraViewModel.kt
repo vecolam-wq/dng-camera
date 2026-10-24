@@ -29,8 +29,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         application.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
-    fun onSurfaceAvailable(surface: Surface) {
-        controller.onSurfaceAvailable(surface)
+    fun onSurfaceAvailable(surface: Surface, surfaceTexture: android.graphics.SurfaceTexture? = null) {
+        controller.onSurfaceAvailable(surface, surfaceTexture)
     }
 
     fun onSurfaceDestroyed() {

@@ -65,6 +65,12 @@ class Camera2RawController(
     companion object {
         private const val TAG = "Camera2RawController"
         private const val PREFS_SETTINGS = "camera_settings_prefs"
+
+        // Skryté samostatné ID teleobjektívu Samsung (S23: 52 = čistý 3x snímač bez prepínania na hlavný objektív)
+        private val STANDALONE_TELE_IDS = listOf("52", "21")
+
+        // Najbližšie ostrenie 3x: 40,1 cm (tesne nad deklarovaným limitom 40 cm)
+        private const val TELE_MIN_FOCUS_DPT = 1f / 0.401f
     }
 
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -80,6 +86,8 @@ class Camera2RawController(
     private var captureSession: CameraCaptureSession? = null
     private var rawImageReader: ImageReader? = null
     private var previewSurface: Surface? = null
+    // Plocha náhľadu – pred otvorením každého objektívu sa jej nastaví veľkosť, ktorú daný snímač podporuje
+    private var previewSurfaceTexture: SurfaceTexture? = null
     private var previewRequestBuilder: CaptureRequest.Builder? = null
 
     private var currentCharacteristics: CameraCharacteristics? = null
@@ -151,6 +159,13 @@ class Camera2RawController(
     private var lastMainWbGains: RggbChannelVector? = null
     private var lastMainWbTransform: ColorSpaceTransform? = null
     private var is3xLowLightApplied: Boolean = false
+
+    // Záložná cesta k 3x (logická kamera 0 + fyzický stream), ak sa samostatný snímač nedá otvoriť
+    private var teleFallbackLens: CameraSensorInfo? = null
+    private var lastActivePhysicalId: String? = null
+    // Objektív, ktorý je skutočne otvorený (pri zálohe sa líši od vybraného)
+    private var activeLens: CameraSensorInfo? = null
+    private var lastLoggedAfDistance: Float? = null
 
     init {
         CameraDiagnostics.init(context)
@@ -485,6 +500,12 @@ class Camera2RawController(
             var hasUltraWide = false
             var hasFront = false
 
+            teleFallbackLens = findTeleUnderLogicalMain(hiddenIds)
+            findStandaloneTele(hiddenIds)?.let { standaloneTele ->
+                discoveredList.add(standaloneTele)
+                hasTele = true
+            }
+
             for (id in allCandidateIds) {
                 try {
                     val chars = cameraManager.getCameraCharacteristics(id)
@@ -584,41 +605,8 @@ class Camera2RawController(
                 }
             }
 
-            if (!hasTele && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                try {
-                    val mainChars = cameraManager.getCameraCharacteristics("0")
-                    for (physId in mainChars.physicalCameraIds) {
-                        try {
-                            val physChars = cameraManager.getCameraCharacteristics(physId)
-                            val physFocal = physChars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
-                            if (physFocal > 6.0f || physId == "3") {
-                                val physMap = physChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                                val physRawSizes = physMap?.getOutputSizes(ImageFormat.RAW_SENSOR) ?: emptyArray()
-                                val physRawSize = physRawSizes.maxByOrNull { it.width * it.height } ?: Size(4000, 3000)
-                                val teleKey = "cam_0_phys_${physId}_3x"
-
-                                discoveredList.add(
-                                    CameraSensorInfo(
-                                        id = physId,
-                                        label = "3x",
-                                        focalLength = if (physFocal > 6.0f) physFocal else 7.0f,
-                                        isFrontFacing = false,
-                                        rawSize = physRawSize,
-                                        supportsRaw = true,
-                                        isPhysical = true,
-                                        physicalCameraId = physId,
-                                        logicalParentId = "0",
-                                        zoomRatio = 3.0f,
-                                        isVisible = !hiddenIds.contains(teleKey),
-                                        details = "ID $physId • 3x Optický teleobjektív (${String.format(Locale.US, "%.1fmm", if (physFocal > 6.0f) physFocal else 7.0f)})",
-                                        uniqueKey = teleKey
-                                    )
-                                )
-                                break
-                            }
-                        } catch (_: Exception) {}
-                    }
-                } catch (_: Exception) {}
+            if (!hasTele) {
+                teleFallbackLens?.let { discoveredList.add(it) }
             }
 
             val sortedList = discoveredList.sortedWith(
@@ -647,6 +635,87 @@ class Camera2RawController(
             _uiState.update { it.copy(errorMessage = "Chyba detekcie kamier: ${e.message}") }
         }
     }
+
+    /**
+     * Skrytý samostatný teleobjektív (napr. ID 52 na S23). Nie je to logická kamera,
+     * takže HAL nemôže pri blízkom ostrení potichu prepnúť na výrez z hlavného objektívu.
+     */
+    private fun findStandaloneTele(hiddenIds: Set<String>): CameraSensorInfo? {
+        for (id in STANDALONE_TELE_IDS) {
+            try {
+                val chars = cameraManager.getCameraCharacteristics(id)
+                val facing = chars.get(CameraCharacteristics.LENS_FACING)
+                val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+                val isLogical = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && chars.physicalCameraIds.isNotEmpty()
+                if (facing != CameraCharacteristics.LENS_FACING_BACK || focal <= 6.0f || isLogical) {
+                    CameraDiagnostics.log("LENS_DISCOVERY", "ID $id preskočené (facing=$facing, ohnisko=$focal mm, logická=$isLogical)")
+                    continue
+                }
+                val rawSizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                    ?.getOutputSizes(ImageFormat.RAW_SENSOR) ?: emptyArray()
+                val rawSize = rawSizes.maxByOrNull { it.width * it.height }
+                    ?: chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)?.let { Size(it.width(), it.height()) }
+                    ?: Size(4000, 3000)
+                val minFocus = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+                val uniqueKey = "cam_${id}_tele_3x"
+                CameraDiagnostics.log("LENS_DISCOVERY", "3x = samostatný snímač ID $id (ohnisko $focal mm, RAW ${rawSize.width}x${rawSize.height}, min. ostrenie $minFocus dpt)")
+                return CameraSensorInfo(
+                    id = id,
+                    label = "3x",
+                    focalLength = focal,
+                    isFrontFacing = false,
+                    rawSize = rawSize,
+                    supportsRaw = true,
+                    isVisible = !hiddenIds.contains(uniqueKey),
+                    details = "ID $id • 3x Optický teleobjektív, samostatný snímač (${String.format(Locale.US, "%.1fmm", focal)})",
+                    uniqueKey = uniqueKey
+                )
+            } catch (e: Exception) {
+                CameraDiagnostics.log("LENS_DISCOVERY", "ID $id nedostupné: ${e.javaClass.simpleName} ${e.message}")
+            }
+        }
+        return null
+    }
+
+    /** Teleobjektív ako fyzický stream pod logickou kamerou 0 (pôvodná cesta, HAL môže prepínať objektívy). */
+    private fun findTeleUnderLogicalMain(hiddenIds: Set<String>): CameraSensorInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        try {
+            val mainChars = cameraManager.getCameraCharacteristics("0")
+            for (physId in mainChars.physicalCameraIds) {
+                try {
+                    val physChars = cameraManager.getCameraCharacteristics(physId)
+                    val physFocal = physChars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+                    if (physFocal > 6.0f || physId == "3") {
+                        val physMap = physChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                        val physRawSizes = physMap?.getOutputSizes(ImageFormat.RAW_SENSOR) ?: emptyArray()
+                        val physRawSize = physRawSizes.maxByOrNull { it.width * it.height } ?: Size(4000, 3000)
+                        val teleKey = "cam_0_phys_${physId}_3x"
+
+                        return CameraSensorInfo(
+                            id = physId,
+                            label = "3x",
+                            focalLength = if (physFocal > 6.0f) physFocal else 7.0f,
+                            isFrontFacing = false,
+                            rawSize = physRawSize,
+                            supportsRaw = true,
+                            isPhysical = true,
+                            physicalCameraId = physId,
+                            logicalParentId = "0",
+                            zoomRatio = 3.0f,
+                            isVisible = !hiddenIds.contains(teleKey),
+                            details = "ID $physId • 3x Optický teleobjektív (${String.format(Locale.US, "%.1fmm", if (physFocal > 6.0f) physFocal else 7.0f)})",
+                            uniqueKey = teleKey
+                        )
+                    }
+                } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+        return null
+    }
+
+    private fun isStandaloneTele(lens: CameraSensorInfo?): Boolean =
+        lens != null && lens.id in STANDALONE_TELE_IDS && lens.logicalParentId == null
 
     fun toggleCameraVisibility(sensorKey: String, visible: Boolean) {
         preferences.setCameraHidden(sensorKey, !visible)
@@ -709,14 +778,16 @@ class Camera2RawController(
         reopenCurrentCamera()
     }
 
-    fun onSurfaceAvailable(surface: Surface) {
+    fun onSurfaceAvailable(surface: Surface, surfaceTexture: SurfaceTexture? = null) {
         previewSurface = surface
+        if (surfaceTexture != null) previewSurfaceTexture = surfaceTexture
         dismissErrorMessage()
         reopenCurrentCamera()
     }
 
     fun onSurfaceDestroyed() {
         previewSurface = null
+        previewSurfaceTexture = null
         closeCamera()
     }
 
@@ -751,6 +822,11 @@ class Camera2RawController(
             currentCharacteristics = chars
             currentActiveArray = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
             currentSensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+
+            getOptimalPreviewSize()?.let { size ->
+                previewSurfaceTexture?.setDefaultBufferSize(size.width, size.height)
+                CameraDiagnostics.log("LENS_OPEN", "Náhľad pre ID ${lens.id}: ${size.width}x${size.height}")
+            }
 
             val minFocusDist = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
             val isUw = lens.label.contains("UW", ignoreCase = true) ||
@@ -806,8 +882,23 @@ class Camera2RawController(
                 }, backgroundHandler)
             }
 
+            lastActivePhysicalId = null
+            activeLens = lens
+            CameraDiagnostics.log(
+                "LENS_OPEN",
+                "Objektív ${lens.label}: otváram ID ${lens.id}" +
+                    (if (isStandaloneTele(lens)) " (samostatný snímač)" else "") +
+                    (lens.logicalParentId?.let { " (záloha: logická $it + fyzický stream ${lens.physicalCameraId})" } ?: "") +
+                    " | min. ostrenie $minFocusDist dpt, AF=$hasAutofocus, zoom=${lens.zoomRatio}"
+            )
+
             tryOpenDevice(lens.id, lens, surface) {
-                if (lens.logicalParentId != null && lens.id != lens.logicalParentId) {
+                val fallback = teleFallbackLens
+                if (isStandaloneTele(lens) && fallback != null) {
+                    CameraDiagnostics.log("LENS_OPEN", "Samostatný snímač ${lens.id} sa nedá otvoriť, používam zálohu: logická ${fallback.logicalParentId} + fyzický ${fallback.physicalCameraId}")
+                    closeCamera()
+                    openCamera(fallback, surface)
+                } else if (lens.logicalParentId != null && lens.id != lens.logicalParentId) {
                     tryOpenDevice(lens.logicalParentId, lens, surface, null)
                 }
             }
@@ -916,6 +1007,15 @@ class Camera2RawController(
 
                 override fun onConfigureFailed(session: CameraCaptureSession) {
                     if (cameraDevice != camera) return
+                    val fallback = teleFallbackLens
+                    val previewSurfaceNow = previewSurface
+                    if (isStandaloneTele(lens) && fallback != null && previewSurfaceNow != null) {
+                        CameraDiagnostics.log("LENS_OPEN", "Konfigurácia streamov pre ID ${lens.id} zlyhala, používam zálohu: logická ${fallback.logicalParentId} + fyzický ${fallback.physicalCameraId}")
+                        closeCamera()
+                        openCamera(fallback, previewSurfaceNow)
+                        return
+                    }
+                    CameraDiagnostics.log("LENS_OPEN", "Konfigurácia streamov pre ID ${lens.id} zlyhala")
                     _uiState.update { it.copy(errorMessage = "Konfigurácia náhľadu zlyhala.") }
                 }
             }, backgroundHandler)
@@ -952,7 +1052,7 @@ class Camera2RawController(
 
                 applyExposureSettingsToBuilder(this)
 
-                val isDirectPhysicalTele = openedCameraId == "3" || (lens.id == "3" && openedCameraId != "0")
+                val isDirectPhysicalTele = openedCameraId == "3" || (lens.id == "3" && openedCameraId != "0") || isStandaloneTele(lens)
                 if (!isDirectPhysicalTele && lens.zoomRatio > 1.0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     set(CaptureRequest.CONTROL_ZOOM_RATIO, lens.zoomRatio)
                 }
@@ -978,6 +1078,37 @@ class Camera2RawController(
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val aeState = result.get(CaptureResult.CONTROL_AE_STATE)
             val focusDist = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+
+            // 3x reálne doostrí až na ~15 cm, hoci deklaruje 40 cm. Automatiku zastaviť na 40,1 cm.
+            if (isStandaloneTele(activeLens) && hasAutofocus && !isManualFocusActive &&
+                focusDist != null && focusDist > TELE_MIN_FOCUS_DPT + 0.01f
+            ) {
+                CameraDiagnostics.log("AF_CLAMP", "[kamera ${cameraDevice?.id}] AF išiel na ${String.format(Locale.US, "%.2f", focusDist)} dpt (${(100f / focusDist).toInt()} cm) -> zastavené na 40,1 cm")
+                lastFocusDistance = TELE_MIN_FOCUS_DPT
+                lockFocusForManualDmf()
+            }
+
+            // Na samostatnom 3x zapisovať, kam automatika naozaj ostrí (každá zmena o >= 0.1 dpt)
+            if (isStandaloneTele(activeLens) && focusDist != null && !isManualFocusActive) {
+                val prev = lastLoggedAfDistance
+                if (prev == null || abs(focusDist - prev) >= 0.1f) {
+                    lastLoggedAfDistance = focusDist
+                    val cm = if (focusDist > 0.01f) "${(100f / focusDist).toInt()} cm" else "∞"
+                    CameraDiagnostics.log("AF_DIST", "[kamera ${cameraDevice?.id}] AF ostrí na ${String.format(Locale.US, "%.2f", focusDist)} dpt ($cm), AF_STATE=${result.get(CaptureResult.CONTROL_AF_STATE)}, limit ${getMaxFocusDistance()} dpt")
+                }
+            }
+
+            // Odhalenie tichého prepnutia objektívu v logickej kamere (napr. 3x -> výrez z 1x pri blízkom ostrení)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val activePhysId = result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+                if (activePhysId != null && activePhysId != lastActivePhysicalId) {
+                    CameraDiagnostics.log(
+                        "LENS_SWITCH",
+                        "Aktívny snímač: ${lastActivePhysicalId ?: "-"} -> $activePhysId (kamera ${cameraDevice?.id}, ostrenie ${focusDist ?: "?"} dpt)"
+                    )
+                    lastActivePhysicalId = activePhysId
+                }
+            }
 
             // Ak beží manuálne ostrenie (DMF), senzor nesmie prepisovať nastavenú hodnotu
             if (focusDist != null && focusDist > 0f && !isManualFocusActive) {
@@ -1383,6 +1514,8 @@ class Camera2RawController(
     }
 
     fun onLongPressLock(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
+        // Nové AF meranie: ručné ostrenie z lupy už neplatí (inak by neplatil ani limit 40,1 cm na 3x)
+        isManualFocusActive = false
         lastViewWidth = viewWidth
         lastViewHeight = viewHeight
         val session = captureSession ?: return
@@ -1589,7 +1722,7 @@ class Camera2RawController(
             builder.set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
 
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
-            CameraDiagnostics.log("DMF_FOCUS", "Autofokus VYPNUTÝ (CONTROL_AF_MODE_OFF), šošovka zmrazená na: $dist dpt")
+            CameraDiagnostics.log("DMF_FOCUS", "[kamera ${cameraDevice?.id}] Autofokus VYPNUTÝ (CONTROL_AF_MODE_OFF), šošovka zmrazená na: $dist dpt (limit $maxLimit dpt)")
         } catch (e: Exception) {
             Log.e(TAG, "Chyba pri odpájaní AF pre lupu", e)
         }
@@ -1597,6 +1730,10 @@ class Camera2RawController(
 
     fun getMaxFocusDistance(): Float {
         if (!hasAutofocus) return 0f
+        if (isStandaloneTele(activeLens)) {
+            val declared = currentCharacteristics?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 2.5f
+            return minOf(declared, TELE_MIN_FOCUS_DPT)
+        }
         val is3xTele = (cameraDevice?.id ?: _uiState.value.selectedLens?.id) == "3" ||
                 (_uiState.value.selectedLens?.label?.contains("3x", ignoreCase = true) == true)
         if (is3xTele) {
@@ -1651,7 +1788,7 @@ class Camera2RawController(
 
             CameraDiagnostics.log(
                 "DMF_FOCUS",
-                "Šošovka posunutá na: ${String.format(Locale.US, "%.3f", newDist)} dpt ($formattedDist) | krok: ${String.format(Locale.US, "%+.3f", deltaDiopters)}"
+                "[kamera ${cameraDevice?.id}] Šošovka posunutá na: ${String.format(Locale.US, "%.3f", newDist)} dpt ($formattedDist) | krok: ${String.format(Locale.US, "%+.3f", deltaDiopters)}"
             )
         } catch (e: Exception) {
             Log.e(TAG, "Chyba pri manuálnom posune šošovky", e)
@@ -2131,9 +2268,10 @@ class Camera2RawController(
                     set(CaptureRequest.CONTROL_AE_REGIONS, it)
                 }
 
-                val isDirectPhysicalTele = selectedLens.id == "3"
-                if (!isDirectPhysicalTele && selectedLens.zoomRatio > 1.0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    set(CaptureRequest.CONTROL_ZOOM_RATIO, selectedLens.zoomRatio)
+                val zoomLens = activeLens ?: selectedLens
+                val isDirectPhysicalTele = zoomLens.id == "3" || isStandaloneTele(zoomLens)
+                if (!isDirectPhysicalTele && zoomLens.zoomRatio > 1.0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomLens.zoomRatio)
                 }
 
                 set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_OFF)

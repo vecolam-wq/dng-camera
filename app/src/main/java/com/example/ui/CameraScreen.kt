@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -705,7 +706,7 @@ private fun ViewfinderSurface(
                     if (optimalSize != null) {
                         tv.surfaceTexture?.setDefaultBufferSize(optimalSize.width, optimalSize.height)
                     }
-                    viewModel.onSurfaceAvailable(Surface(tv.surfaceTexture))
+                    viewModel.onSurfaceAvailable(Surface(tv.surfaceTexture), tv.surfaceTexture)
                 }
             }
         }
@@ -752,7 +753,11 @@ private fun ViewfinderSurface(
                 val tv = boundTextureView
                 if (tv != null && tv.isAvailable) {
                     try {
-                        val fullBmp = tv.getBitmap(viewWidthInt, viewHeightInt)
+                        // getBitmap() ignoruje transformáciu TextureView: obsah je vždy orientovaný na výšku.
+                        // Na šírku preto treba bitmapu s prehodenými rozmermi, inak sa výrez stlačí.
+                        val bmpWidth = if (isLandscape) viewHeightInt else viewWidthInt
+                        val bmpHeight = if (isLandscape) viewWidthInt else viewHeightInt
+                        val fullBmp = tv.getBitmap(bmpWidth, bmpHeight)
                         if (fullBmp != null) {
                             val tvMatrix = Matrix()
                             tv.getTransform(tvMatrix)
@@ -761,6 +766,9 @@ private fun ViewfinderSurface(
                             if (tvMatrix.invert(invMatrix)) {
                                 invMatrix.mapPoints(pts)
                             }
+                            // Body z netransformovaného zobrazenia (viewWidth x viewHeight) do súradníc bitmapy
+                            pts[0] = pts[0] * bmpWidth / viewWidthInt
+                            pts[1] = pts[1] * bmpHeight / viewHeightInt
 
                             val cropSize = 180
                             val left = (pts[0].toInt() - cropSize / 2).coerceIn(0, maxOf(0, fullBmp.width - cropSize))
@@ -797,7 +805,7 @@ private fun ViewfinderSurface(
                                     surface.setDefaultBufferSize(optimalSize.width, optimalSize.height)
                                 }
                                 configureTransform(this@apply, width, height, optimalSize, isLandscape)
-                                viewModel.onSurfaceAvailable(Surface(surface))
+                                viewModel.onSurfaceAvailable(Surface(surface), surface)
                             }
 
                             override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
@@ -878,30 +886,40 @@ private fun ViewfinderSurface(
 
             // Tlačidlo [ 1:1 ] v pravom dolnom rohu (zobrazuje sa IBA pre objektívy s AF – na UW je skryté)
             if (viewModel.controller.hasAutofocus) {
+                // Neviditeľná dotyková plocha 72 dp; viditeľné tlačidlo 38 dp ostáva na pôvodnom mieste
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(10.dp)
                         .zIndex(58f)
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(RawDarkBackground.copy(alpha = 0.75f))
-                        .border(1.dp, if (isDmfOpen) RawAmber else Color.White.copy(alpha = 0.6f), CircleShape)
-                        .clickable {
+                        .size(72.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
                             if (!isDmfOpen) {
                                 viewModel.controller.lockFocusForManualDmf()
                             }
                             isDmfOpen = !isDmfOpen
-                        },
-                    contentAlignment = Alignment.Center
+                        }
                 ) {
-                    Text(
-                        text = "1:1",
-                        color = if (isDmfOpen) RawAmber else Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(10.dp)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(RawDarkBackground.copy(alpha = 0.75f))
+                            .border(1.dp, if (isDmfOpen) RawAmber else Color.White.copy(alpha = 0.6f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "1:1",
+                            color = if (isDmfOpen) RawAmber else Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
             }
 

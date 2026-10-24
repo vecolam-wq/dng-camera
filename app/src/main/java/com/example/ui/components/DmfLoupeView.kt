@@ -115,12 +115,17 @@ fun DmfLoupeView(
 
                             // Ochrana pred veľkými skokmi a šumom
                             if (abs(deltaAngle) in 0.015f..0.8f) {
-                                val deltaDegrees = Math.toDegrees(deltaAngle.toDouble()).toFloat()
-                                ringRotationAngle = (ringRotationAngle + deltaDegrees) % 360f
-
                                 // Čistý tangenciálny krok zaostrenia
                                 val diopterStep = (deltaAngle / (PI / 6f).toFloat()) * 0.18f
                                 val newDist = onAdjustFocus(diopterStep)
+
+                                // Na hranici rozsahu (∞ alebo min. vzdialenosť) sa prstenec ďalej neotáča
+                                val applied = newDist - currentDistanceDiopters
+                                if (abs(applied) > 0.0001f) {
+                                    val ratio = (applied / diopterStep).coerceIn(0f, 1f)
+                                    val deltaDegrees = Math.toDegrees(deltaAngle.toDouble()).toFloat() * ratio
+                                    ringRotationAngle = (ringRotationAngle + deltaDegrees) % 360f
+                                }
                                 currentDistanceDiopters = newDist
                                 lastAngle = currentAngle
                             }
