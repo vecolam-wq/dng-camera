@@ -1,0 +1,6 @@
+{
+  "name": "PureRAW Camera",
+  "description": "Čisté snímanie do formátu DNG RAW cez Camera2 API bez dodatočnej kompresie pre Android zariadenia",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

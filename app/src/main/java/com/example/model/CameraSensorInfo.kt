@@ -1,0 +1,22 @@
+package com.example.model
+
+import android.util.Size
+
+/**
+ * Reprezentuje snímač (fyzický alebo logický) objektívu.
+ */
+data class CameraSensorInfo(
+    val id: String,
+    val label: String,
+    val focalLength: Float,
+    val isFrontFacing: Boolean,
+    val rawSize: Size,
+    val supportsRaw: Boolean = true,
+    val isPhysical: Boolean = false,
+    val physicalCameraId: String? = null,
+    val logicalParentId: String? = null,
+    val isVisible: Boolean = true,
+    val zoomRatio: Float = 1.0f,
+    val details: String = "",
+    val uniqueKey: String = "${id}_${physicalCameraId ?: "main"}_${zoomRatio}_${label}"
+)

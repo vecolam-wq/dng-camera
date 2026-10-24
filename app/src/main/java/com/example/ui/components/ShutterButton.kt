@@ -1,0 +1,410 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BurstMode
+import androidx.compose.material.icons.filled.Timelapse
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.example.camera.CameraDiagnostics
+import com.example.camera.CameraUiState
+import com.example.camera.ShutterMode
+import com.example.ui.theme.RawAmber
+import com.example.ui.theme.RawDarkBackground
+import com.example.ui.theme.RawSurfaceDark
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+@Composable
+fun ShutterButton(
+    uiState: CameraUiState,
+    onShutterClick: () -> Unit,
+    onSetShutterMode: (ShutterMode) -> Unit,
+    onToggleSelector: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    var dragHighlightedMode by remember { mutableStateOf<ShutterMode?>(null) }
+
+    val currentUiState by rememberUpdatedState(uiState)
+    val currentOnShutterClick by rememberUpdatedState(onShutterClick)
+    val currentOnSetShutterMode by rememberUpdatedState(onSetShutterMode)
+    val currentOnToggleSelector by rememberUpdatedState(onToggleSelector)
+
+    val isTimerMode = uiState.shutterMode == ShutterMode.TIMER
+    val isBracketingMode = uiState.shutterMode == ShutterMode.BRACKETING
+    val isTimelapseMode = uiState.shutterMode == ShutterMode.TIMELAPSE
+    val isBurstMode = uiState.shutterMode == ShutterMode.BURST
+    val hasOrangeBorder = isTimerMode || isBracketingMode || isTimelapseMode || isBurstMode
+
+    val activeHighlight = dragHighlightedMode ?: uiState.shutterMode
+
+    // Pevná kotva 66 dp a zIndex pre prekrytie Galérie a Blesku
+    Box(
+        modifier = modifier
+            .zIndex(if (uiState.isShutterModeSelectorOpen) 50f else 0f)
+            .size(66.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        // Dotyková vrstva pokrývajúca spúšť, podržanie aj ťahanie
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        CameraDiagnostics.logShutterGesture("DOWN", "Pozícia: [${down.position.x}, ${down.position.y}]")
+
+                        val centerPx = Offset(size.width / 2f, size.height / 2f)
+                        val thresholdPx = with(density) { 26.dp.toPx() }
+
+                        fun calculateTargetMode(pos: Offset): ShutterMode {
+                            val dx = pos.x - centerPx.x
+                            val dy = pos.y - centerPx.y
+                            val dist = sqrt(dx * dx + dy * dy)
+                            return if (dist < thresholdPx) {
+                                ShutterMode.NORMAL
+                            } else if (abs(dx) > abs(dy)) {
+                                if (dx < 0) ShutterMode.TIMER else ShutterMode.BRACKETING
+                            } else {
+                                if (dy < 0) ShutterMode.TIMELAPSE else ShutterMode.BURST
+                            }
+                        }
+
+                        // Čakanie na dlhé stlačenie s odovzdaním pointerId
+                        val longPressChange = awaitLongPressOrCancellation(down.id)
+
+                        if (longPressChange == null) {
+                            // Krátky dotyk
+                            CameraDiagnostics.logShutterGesture("TAP", "Krátky dotyk vyhodnotený ako klik")
+                            if (currentUiState.isShutterModeSelectorOpen) {
+                                currentOnToggleSelector(false)
+                                CameraDiagnostics.logShutterSelector(false, "Zatvorenie klikom na spúšť")
+                            } else {
+                                currentOnShutterClick()
+                            }
+                        } else {
+                            // Dlhé stlačenie potvrdené – otvoríme kruhový volič
+                            CameraDiagnostics.logShutterGesture("LONG_PRESS", "Dlhé podržanie potvrdené")
+                            currentOnToggleSelector(true)
+                            CameraDiagnostics.logShutterSelector(true, "Otvorený kruhový volič")
+
+                            var hasDraggedOutside = false
+                            var currentTarget: ShutterMode? = null
+                            dragHighlightedMode = null
+
+                            // Sledovanie pohybu prsta
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+
+                                val dx = change.position.x - centerPx.x
+                                val dy = change.position.y - centerPx.y
+                                val dist = sqrt(dx * dx + dy * dy)
+
+                                if (dist >= thresholdPx) {
+                                    hasDraggedOutside = true
+                                }
+
+                                if (!change.pressed) {
+                                    if (hasDraggedOutside && currentTarget != null) {
+                                        // Potiahnuté k režimu -> aktivujeme a zatvoríme
+                                        CameraDiagnostics.logShutterGesture("UP_DRAG", "Uvoľnenie po potiahnutí na režime: $currentTarget")
+                                        currentOnSetShutterMode(currentTarget)
+                                        CameraDiagnostics.logShutterModeChange(currentUiState.shutterMode.name, currentTarget.name, "Drag-to-select")
+                                        currentOnToggleSelector(false)
+                                    } else {
+                                        // Pustené na mieste -> menu ZOSTÁVA OTVORENÉ pre ťuknutie
+                                        CameraDiagnostics.logShutterGesture("UP_HOLD", "Pustenie bez potiahnutia – volič zostáva otvorený")
+                                    }
+                                    dragHighlightedMode = null
+                                    change.consume()
+                                    break
+                                } else {
+                                    if (hasDraggedOutside) {
+                                        val newTarget = calculateTargetMode(change.position)
+                                        if (newTarget != currentTarget) {
+                                            CameraDiagnostics.logShutterGesture("DRAG_MOVE", "Cieľ: $newTarget")
+                                            currentTarget = newTarget
+                                            dragHighlightedMode = newTarget
+                                        }
+                                    }
+                                    change.consume()
+                                }
+                            }
+                        }
+                    }
+                }
+        )
+
+        // Základné tlačidlo spúšte
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.25f))
+                .border(
+                    width = if (hasOrangeBorder) 2.5.dp else 0.dp,
+                    color = if (hasOrangeBorder) RawAmber else Color.Transparent,
+                    shape = CircleShape
+                )
+                .padding(3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            uiState.isCapturing || uiState.isTimelapseRunning || uiState.isBurstRunning -> RawAmber
+                            hasOrangeBorder -> RawDarkBackground
+                            else -> Color.White
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    isTimerMode -> {
+                        if (uiState.isTimerRunning && uiState.timerRemainingSeconds != null) {
+                            Text(
+                                text = "${uiState.timerRemainingSeconds}",
+                                color = RawAmber,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Timer,
+                                contentDescription = "Self-timer",
+                                tint = RawAmber,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    isBracketingMode -> {
+                        Text(
+                            text = uiState.bracketingLabel,
+                            color = RawAmber,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    isTimelapseMode -> {
+                        if (uiState.isTimelapseRunning) {
+                            val totalPlanned = if (uiState.timelapseDurationMinutes > 0 && uiState.timelapseIntervalSeconds > 0) {
+                                (uiState.timelapseDurationMinutes * 60) / uiState.timelapseIntervalSeconds
+                            } else 0
+
+                            val displayText = if (totalPlanned > 0) {
+                                maxOf(0, totalPlanned - uiState.timelapseShotCount).toString()
+                            } else {
+                                uiState.timelapseShotCount.toString()
+                            }
+
+                            Text(
+                                text = displayText,
+                                color = Color.Black,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Timelapse,
+                                contentDescription = "Timelapse",
+                                tint = RawAmber,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    isBurstMode -> {
+                        if (uiState.isBurstRunning) {
+                            Text(
+                                text = "...",
+                                color = Color.Black,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.BurstMode,
+                                contentDescription = "Burst",
+                                tint = RawAmber,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Kruhový volič (180 dp) ako vrstva nad (zIndex = 100f)
+        if (uiState.isShutterModeSelectorOpen) {
+            Box(
+                modifier = Modifier
+                    .wrapContentSize(unbounded = true)
+                    .requiredSize(180.dp)
+                    .zIndex(100f)
+                    .clip(CircleShape)
+                    .background(RawDarkBackground.copy(alpha = 0.95f))
+                    .border(1.5.dp, RawAmber, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                // 1. HORE: Časozber
+                val isTlActive = activeHighlight == ShutterMode.TIMELAPSE
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(if (isTlActive) RawAmber else RawSurfaceDark)
+                        .clickable {
+                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.TIMELAPSE.name, "Tap na ikonu Časozber")
+                            onSetShutterMode(ShutterMode.TIMELAPSE)
+                            onToggleSelector(false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Timelapse,
+                        contentDescription = "Timelapse",
+                        tint = if (isTlActive) Color.Black else Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 2. DOLU: Séria (Burst)
+                val isBurstActive = activeHighlight == ShutterMode.BURST
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(if (isBurstActive) RawAmber else RawSurfaceDark)
+                        .clickable {
+                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.BURST.name, "Tap na ikonu Burst")
+                            onSetShutterMode(ShutterMode.BURST)
+                            onToggleSelector(false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.BurstMode,
+                        contentDescription = "Burst",
+                        tint = if (isBurstActive) Color.Black else Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 3. NAĽAVO: Samospúšť
+                val isTimerActive = activeHighlight == ShutterMode.TIMER
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 10.dp)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(if (isTimerActive) RawAmber else RawSurfaceDark)
+                        .clickable {
+                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.TIMER.name, "Tap na ikonu Samospúšť")
+                            onSetShutterMode(ShutterMode.TIMER)
+                            onToggleSelector(false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Timer,
+                        contentDescription = "Self-timer",
+                        tint = if (isTimerActive) Color.Black else Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 4. NAPRAVO: Bracketing
+                val isBrakActive = activeHighlight == ShutterMode.BRACKETING
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 10.dp)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(if (isBrakActive) RawAmber else RawSurfaceDark)
+                        .clickable {
+                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.BRACKETING.name, "Tap na ikonu Bracketing")
+                            onSetShutterMode(ShutterMode.BRACKETING)
+                            onToggleSelector(false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "±EV",
+                        color = if (isBrakActive) Color.Black else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                // 5. STRED: Štandardný režim
+                val isNormActive = activeHighlight == ShutterMode.NORMAL
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(if (isNormActive) RawAmber else RawSurfaceDark)
+                        .clickable {
+                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.NORMAL.name, "Tap na stred Normal")
+                            onSetShutterMode(ShutterMode.NORMAL)
+                            onToggleSelector(false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (isNormActive) Color.Black else Color.White)
+                    )
+                }
+            }
+        }
+    }
+}

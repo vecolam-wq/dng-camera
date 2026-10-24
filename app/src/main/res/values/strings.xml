@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">PureRAW Camera</string>
+    <string name="camera_permission_required">PureRAW Camera requires camera permission to capture RAW sensor photos.</string>
+    <string name="camera_permission_rationale">Without camera permission, the viewfinder and DNG RAW capture cannot operate.</string>
+    <string name="grant_permission">Grant Camera Permission</string>
+    <string name="shutter_button_desc">Capture RAW DNG Photo</string>
+    <string name="switch_camera_desc">Switch Camera Sensor</string>
+    <string name="ae_lock_badge">AE/AF LOCK</string>
+    <string name="lens_ultra_wide">UW</string>
+    <string name="lens_wide">1x</string>
+    <string name="lens_telephoto">3x</string>
+    <string name="lens_front">Selfie</string>
+    <string name="dng_saved_format">Saved: %1$s (%2$s)</string>
+    <string name="no_raw_cameras_found">No camera sensors supporting RAW_SENSOR were found on this device.</string>
+</resources>
