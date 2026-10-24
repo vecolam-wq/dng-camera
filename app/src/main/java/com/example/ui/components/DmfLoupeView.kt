@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ fun DmfLoupeView(
     cropBitmap: Bitmap?,
     initialFocusDistance: Float,
     onAdjustFocus: (Float) -> Float,
+    onLimitReached: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -63,6 +65,8 @@ fun DmfLoupeView(
     var lastAngle by remember { mutableFloatStateOf(0f) }
     var ringRotationAngle by remember { mutableFloatStateOf(0f) }
     var currentDistanceDiopters by remember(initialFocusDistance) { mutableFloatStateOf(initialFocusDistance) }
+    // Haptika na hranici sa spustí raz pri dosiahnutí hranice, znova až po odchode od nej
+    var isAtLimit by remember { mutableStateOf(false) }
 
     fun formatDistanceLabel(dpt: Float): String {
         return if (dpt <= 0.05f) {
@@ -126,6 +130,9 @@ fun DmfLoupeView(
                                     val deltaDegrees = Math.toDegrees(deltaAngle.toDouble()).toFloat() * ratio
                                     ringRotationAngle = (ringRotationAngle + deltaDegrees) % 360f
                                 }
+                                val hitLimit = abs(applied) < abs(diopterStep) - 0.0001f
+                                if (hitLimit && !isAtLimit) onLimitReached()
+                                isAtLimit = hitLimit
                                 currentDistanceDiopters = newDist
                                 lastAngle = currentAngle
                             }

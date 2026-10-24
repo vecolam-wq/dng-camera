@@ -91,6 +91,10 @@ data class CameraUiState(
     val isShutterVibrationEnabled: Boolean = false,     // Predvolene vypnuté pre maximálnu ostrosť bez otrasu
     val isShutterFlashScreenEnabled: Boolean = false,   // Predvolene vypnuté bez rušivého blikania
 
+    // Haptika: ovládacie prvky (slidery, tlačidlá) a krúžok ostrenia v lupe zvlášť
+    val isControlHapticsEnabled: Boolean = true,
+    val isFocusRingHapticsEnabled: Boolean = true,
+
     // Režimy spúšte: Normál, Samospúšť, Bracketing, Časozber, Séria
     val shutterMode: ShutterMode = ShutterMode.NORMAL,
     val isShutterModeSelectorOpen: Boolean = false,

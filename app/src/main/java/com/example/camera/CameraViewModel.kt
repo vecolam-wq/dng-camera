@@ -74,7 +74,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setManualIso(iso: Int) {
-        performHapticClick()
+        if (controller.uiState.value.manualIso != iso) performHapticTick()
         controller.setManualIso(iso)
     }
 
@@ -84,7 +84,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setManualExposureTime(nanoseconds: Long) {
-        performHapticClick()
+        if (controller.uiState.value.manualExposureTimeNs != nanoseconds) performHapticTick()
         controller.setManualExposureTime(nanoseconds)
     }
 
@@ -104,12 +104,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setMaxAutoIsoLimit(iso: Int) {
-        performHapticClick()
+        if (controller.uiState.value.maxAutoIsoLimit != iso) performHapticTick()
         controller.setMaxAutoIsoLimit(iso)
     }
 
     fun setAntiBlurMinShutterSpeed(timeNs: Long) {
-        performHapticClick()
+        if (controller.uiState.value.antiBlurMinShutterSpeedNs != timeNs) performHapticTick()
         controller.setAntiBlurMinShutterSpeed(timeNs)
     }
 
@@ -153,9 +153,26 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.setShutterFlashScreenEnabled(enabled)
     }
 
+    fun setControlHapticsEnabled(enabled: Boolean) {
+        controller.setControlHapticsEnabled(enabled)
+        if (enabled) performHapticClick()
+    }
+
+    fun setFocusRingHapticsEnabled(enabled: Boolean) {
+        controller.setFocusRingHapticsEnabled(enabled)
+        if (enabled) performFocusLimitTick()
+    }
+
+    fun setShutterMode(mode: ShutterMode) {
+        // Prepnutie režimu spúšte: výraznejšia odozva než bežné tlačidlá
+        performHapticHeavyClick()
+        controller.setShutterMode(mode)
+    }
+
     fun takePicture() {
+        // Spätná väzba spúšte má vlastný prepínač (Shutter Vibration), nie prepínač ovládacích prvkov
         controller.takeRawPicture {
-            performHapticHeavyClick()
+            vibrateHeavy()
         }
     }
 
@@ -183,6 +200,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun performHapticClick() {
+        if (!controller.uiState.value.isControlHapticsEnabled) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
@@ -193,7 +211,38 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         } catch (_: Exception) {}
     }
 
+    /** Jemné ťuknutie pre slidery (krok hodnoty), slabšie než klik tlačidla. */
+    private fun performHapticTick() {
+        if (!controller.uiState.value.isControlHapticsEnabled) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(8)
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun performHapticHeavyClick() {
+        if (!controller.uiState.value.isControlHapticsEnabled) return
+        vibrateHeavy()
+    }
+
+    /** Jemné ťuknutie, keď krúžok ostrenia v lupe narazí na hranicu rozsahu. */
+    fun performFocusLimitTick() {
+        if (!controller.uiState.value.isFocusRingHapticsEnabled) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(10)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun vibrateHeavy() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))

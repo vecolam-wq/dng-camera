@@ -182,6 +182,8 @@ class Camera2RawController(
         val savedActiveSlot = if (prefs.contains("active_slot")) prefs.getInt("active_slot", -1).takeIf { it in 1..3 } else null
         val vibEnabled = prefs.getBoolean("shutter_vib", false)
         val flashScreenEnabled = prefs.getBoolean("shutter_flash_screen", false)
+        val controlHaptics = prefs.getBoolean("haptics_controls", true)
+        val focusRingHaptics = prefs.getBoolean("haptics_focus_ring", true)
         val timerDuration = prefs.getInt("timer_duration", 5).coerceIn(1, 60)
         val timerBeep = prefs.getBoolean("timer_beep", true)
         val timerFlash = prefs.getBoolean("timer_flash", true)
@@ -209,6 +211,8 @@ class Camera2RawController(
                 activeQuickPresetSlot = savedActiveSlot,
                 isShutterVibrationEnabled = vibEnabled,
                 isShutterFlashScreenEnabled = flashScreenEnabled,
+                isControlHapticsEnabled = controlHaptics,
+                isFocusRingHapticsEnabled = focusRingHaptics,
                 timerDurationSeconds = timerDuration,
                 isTimerBeepEnabled = timerBeep,
                 isTimerFlashBlinkEnabled = timerFlash,
@@ -419,6 +423,18 @@ class Camera2RawController(
         context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
             .edit().putBoolean("shutter_vib", enabled).apply()
         _uiState.update { it.copy(isShutterVibrationEnabled = enabled) }
+    }
+
+    fun setControlHapticsEnabled(enabled: Boolean) {
+        context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
+            .edit().putBoolean("haptics_controls", enabled).apply()
+        _uiState.update { it.copy(isControlHapticsEnabled = enabled) }
+    }
+
+    fun setFocusRingHapticsEnabled(enabled: Boolean) {
+        context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
+            .edit().putBoolean("haptics_focus_ring", enabled).apply()
+        _uiState.update { it.copy(isFocusRingHapticsEnabled = enabled) }
     }
 
     fun setShutterFlashScreenEnabled(enabled: Boolean) {

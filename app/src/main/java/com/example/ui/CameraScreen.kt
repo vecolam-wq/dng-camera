@@ -283,6 +283,10 @@ private fun CameraContent(
             activeQuickPresetSlot = uiState.activeQuickPresetSlot,
             isShutterVibrationEnabled = uiState.isShutterVibrationEnabled,
             isShutterFlashScreenEnabled = uiState.isShutterFlashScreenEnabled,
+            isControlHapticsEnabled = uiState.isControlHapticsEnabled,
+            isFocusRingHapticsEnabled = uiState.isFocusRingHapticsEnabled,
+            onToggleControlHaptics = { enabled -> viewModel.setControlHapticsEnabled(enabled) },
+            onToggleFocusRingHaptics = { enabled -> viewModel.setFocusRingHapticsEnabled(enabled) },
             timerDurationSeconds = uiState.timerDurationSeconds,
             isTimerBeepEnabled = uiState.isTimerBeepEnabled,
             isTimerFlashBlinkEnabled = uiState.isTimerFlashBlinkEnabled,
@@ -652,7 +656,7 @@ private fun LandscapeCameraLayout(
                     ShutterButton(
                         uiState = uiState,
                         onShutterClick = { viewModel.takePicture() },
-                        onSetShutterMode = { viewModel.controller.setShutterMode(it) },
+                        onSetShutterMode = { viewModel.setShutterMode(it) },
                         onToggleSelector = { viewModel.controller.toggleShutterModeSelector(it) }
                     )
 
@@ -880,6 +884,7 @@ private fun ViewfinderSurface(
                     onAdjustFocus = { delta ->
                         viewModel.controller.adjustManualFocusDistance(delta)
                     },
+                    onLimitReached = { viewModel.performFocusLimitTick() },
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }
@@ -1290,7 +1295,7 @@ private fun BottomCameraControls(
             ShutterButton(
                 uiState = uiState,
                 onShutterClick = onShutterClick,
-                onSetShutterMode = { viewModel.controller.setShutterMode(it) },
+                onSetShutterMode = { viewModel.setShutterMode(it) },
                 onToggleSelector = { viewModel.controller.toggleShutterModeSelector(it) }
             )
 

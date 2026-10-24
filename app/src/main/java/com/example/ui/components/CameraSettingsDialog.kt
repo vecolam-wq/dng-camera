@@ -102,6 +102,10 @@ fun CameraSettingsDialog(
     activeQuickPresetSlot: Int? = null,
     isShutterVibrationEnabled: Boolean = false,
     isShutterFlashScreenEnabled: Boolean = false,
+    isControlHapticsEnabled: Boolean = true,
+    isFocusRingHapticsEnabled: Boolean = true,
+    onToggleControlHaptics: (Boolean) -> Unit = {},
+    onToggleFocusRingHaptics: (Boolean) -> Unit = {},
     timerDurationSeconds: Int = 5,
     isTimerBeepEnabled: Boolean = true,
     isTimerFlashBlinkEnabled: Boolean = true,
@@ -1157,6 +1161,42 @@ fun CameraSettingsDialog(
                                 Switch(
                                     checked = isShutterFlashScreenEnabled,
                                     onCheckedChange = { onToggleShutterFlashScreen(it) },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = RawAmber)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Control Haptics", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Vibration for sliders and buttons", color = Color.White.copy(alpha = 0.5f), fontSize = 9.sp)
+                                }
+                                Switch(
+                                    checked = isControlHapticsEnabled,
+                                    onCheckedChange = { onToggleControlHaptics(it) },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = RawAmber)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Focus Ring Haptics", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Soft tick when the 1:1 focus ring hits its limit", color = Color.White.copy(alpha = 0.5f), fontSize = 9.sp)
+                                }
+                                Switch(
+                                    checked = isFocusRingHapticsEnabled,
+                                    onCheckedChange = { onToggleFocusRingHaptics(it) },
                                     colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = RawAmber)
                                 )
                             }
