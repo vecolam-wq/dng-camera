@@ -139,6 +139,11 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.loadQuickPreset(slot)
     }
 
+    fun renameQuickPreset(slot: Int, name: String) {
+        performHapticClick()
+        controller.renameQuickPreset(slot, name)
+    }
+
     fun saveQuickPreset(slot: Int, name: String) {
         performHapticClick()
         controller.saveQuickPreset(slot, name)

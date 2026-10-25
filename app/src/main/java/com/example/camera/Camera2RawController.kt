@@ -71,6 +71,8 @@ class Camera2RawController(
 
         // Najbližšie ostrenie 3x: 40,1 cm (tesne nad deklarovaným limitom 40 cm)
         private const val TELE_MIN_FOCUS_DPT = 1f / 0.401f
+
+        const val QUICK_PRESET_COUNT = 6
     }
 
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -176,10 +178,8 @@ class Camera2RawController(
         }
 
         val prefs = context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
-        val p1 = loadPresetFromPrefs(prefs, 1, "Predvoľba 1")
-        val p2 = loadPresetFromPrefs(prefs, 2, "Predvoľba 2")
-        val p3 = loadPresetFromPrefs(prefs, 3, "Predvoľba 3")
-        val savedActiveSlot = if (prefs.contains("active_slot")) prefs.getInt("active_slot", -1).takeIf { it in 1..3 } else null
+        val presets = (1..QUICK_PRESET_COUNT).map { loadPresetFromPrefs(prefs, it, "Preset $it") }
+        val savedActiveSlot = if (prefs.contains("active_slot")) prefs.getInt("active_slot", -1).takeIf { it in 1..QUICK_PRESET_COUNT } else null
         val vibEnabled = prefs.getBoolean("shutter_vib", false)
         val flashScreenEnabled = prefs.getBoolean("shutter_flash_screen", false)
         val controlHaptics = prefs.getBoolean("haptics_controls", true)
@@ -207,7 +207,7 @@ class Camera2RawController(
                 manualExposureTimeNs = savedManualExp,
                 savedProfiles = savedProfiles,
                 activeProfileName = activeProfile,
-                quickPresets = listOf(p1, p2, p3),
+                quickPresets = presets,
                 activeQuickPresetSlot = savedActiveSlot,
                 isShutterVibrationEnabled = vibEnabled,
                 isShutterFlashScreenEnabled = flashScreenEnabled,
@@ -305,7 +305,7 @@ class Camera2RawController(
     }
 
     fun saveQuickPreset(slot: Int, name: String) {
-        val trimmedName = name.trim().ifEmpty { "Predvoľba $slot" }
+        val trimmedName = name.trim().ifEmpty { "Preset $slot" }
         val lenses = _uiState.value.availableLenses
         val limitsMap = mutableMapOf<String, LensLimitItem>()
         for (lens in lenses) {
@@ -334,6 +334,27 @@ class Camera2RawController(
         }
         CameraDiagnostics.log("PRESET", "Uložená nová konfigurácia do rýchlej predvoľby $slot: '$trimmedName'")
     }
+
+    /** Premenuje predvoľbu bez zmeny jej uložených limitov. */
+    fun renameQuickPreset(slot: Int, name: String) {
+        val preset = _uiState.value.quickPresets.find { it.slot == slot } ?: return
+        val renamed = preset.copy(name = name.trim().ifEmpty { "Preset $slot" })
+        savePresetToPrefs(renamed)
+        _uiState.update { state ->
+            state.copy(quickPresets = state.quickPresets.map { if (it.slot == slot) renamed else it })
+        }
+        CameraDiagnostics.log("PRESET", "Predvoľba $slot premenovaná na '${renamed.name}'")
+    }
+
+    /** Aktuálne limity všetkých objektívov (na porovnanie pred prepisom predvoľby). */
+    fun getCurrentLimits(): Map<String, LensLimitItem> =
+        _uiState.value.availableLenses.associate { lens ->
+            lens.uniqueKey to LensLimitItem(
+                lens.uniqueKey,
+                preferences.getMaxAutoIso(lens.uniqueKey),
+                preferences.getAntiBlurMinShutterSpeed(lens.uniqueKey)
+            )
+        }
 
     // --- Správa režimov spúšte a nastavení ---
     fun setShutterMode(mode: ShutterMode) {
@@ -858,9 +879,17 @@ class Camera2RawController(
             val minExp = expRange?.lower ?: 125_000L
             val maxExp = maxOf(expRange?.upper ?: 30_000_000_000L, 30_000_000_000L)
 
-            val isFlashAvail = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            val hasRearFlash = try {
+                cameraManager.getCameraCharacteristics("0").get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } catch (_: Exception) { false }
+
+            val isFlashAvail = if (lens.isFrontFacing) {
+                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } else {
+                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true || hasRearFlash
+            }
             val aeModes = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES) ?: intArrayOf()
-            val autoFlashAvail = aeModes.contains(CameraCharacteristics.CONTROL_AE_MODE_ON_AUTO_FLASH)
+            val autoFlashAvail = aeModes.contains(CameraCharacteristics.CONTROL_AE_MODE_ON_AUTO_FLASH) || (!lens.isFrontFacing && hasRearFlash)
 
             _uiState.update { state ->
                 state.copy(
@@ -1320,12 +1349,6 @@ class Camera2RawController(
             }
             builder.set(CaptureRequest.CONTROL_AE_MODE, aeMode)
 
-            if (state.flashMode == FlashMode.TORCH) {
-                builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
-            } else {
-                builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
-            }
-
             val availableFpsRanges = currentCharacteristics?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
             val lowestFpsRange = availableFpsRanges?.filter { it.upper >= 30 }?.minByOrNull { it.lower }
             if (lowestFpsRange != null) {
@@ -1340,6 +1363,13 @@ class Camera2RawController(
                 previewExp = lastMeasuredExpTime,
                 frameDuration = 33_333_333L
             )
+        }
+
+        // Blesk / baterka (Torch) musí spoľahlivo fungovať v Auto, v plne Manuálnom režime aj pri AE Lock
+        if (state.flashMode == FlashMode.TORCH) {
+            builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+        } else {
+            builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
         }
     }
 
@@ -1361,6 +1391,17 @@ class Camera2RawController(
         if (!_uiState.value.isFlashAvailable) return
         _uiState.update { it.copy(flashMode = mode) }
         updatePreviewExposure()
+        updateStandaloneTorchState(mode == FlashMode.TORCH)
+    }
+
+    private fun updateStandaloneTorchState(enabled: Boolean) {
+        val openedId = cameraDevice?.id
+        val isFront = _uiState.value.selectedLens?.isFrontFacing == true
+        if (openedId != null && openedId != "0" && !isFront) {
+            try {
+                cameraManager.setTorchMode("0", enabled)
+            } catch (_: Exception) {}
+        }
     }
 
     fun cycleFlashMode() {
@@ -1835,10 +1876,12 @@ class Camera2RawController(
         try {
             builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+            updateStandaloneTorchState(true)
             coroutineScope.launch {
                 delay(durationMs)
                 builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
                 session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+                updateStandaloneTorchState(false)
             }
         } catch (_: Exception) {}
     }
@@ -1850,6 +1893,7 @@ class Camera2RawController(
         try {
             builder.set(CaptureRequest.FLASH_MODE, if (on) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+            updateStandaloneTorchState(on)
         } catch (_: Exception) {}
     }
 
@@ -2491,6 +2535,9 @@ class Camera2RawController(
 
     fun closeCamera() {
         try {
+            try {
+                cameraManager.setTorchMode("0", false)
+            } catch (_: Exception) {}
             cancelTimer()
             aeLockJob?.cancel()
             exposureCountdownJob?.cancel()

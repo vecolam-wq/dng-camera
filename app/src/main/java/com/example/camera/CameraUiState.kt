@@ -22,7 +22,7 @@ enum class ShutterMode {
 }
 
 data class QuickPreset(
-    val slot: Int, // 1, 2, 3
+    val slot: Int, // 1 až 6
     val name: String,
     val limits: Map<String, LensLimitItem> = emptyMap()
 )
@@ -81,9 +81,12 @@ data class CameraUiState(
 
     // 3 Rýchle predvoľby limitov pre všetky objektívy
     val quickPresets: List<QuickPreset> = listOf(
-        QuickPreset(1, "Predvoľba 1", emptyMap()),
-        QuickPreset(2, "Predvoľba 2", emptyMap()),
-        QuickPreset(3, "Predvoľba 3", emptyMap())
+        QuickPreset(1, "Preset 1", emptyMap()),
+        QuickPreset(2, "Preset 2", emptyMap()),
+        QuickPreset(3, "Preset 3", emptyMap()),
+        QuickPreset(4, "Preset 4", emptyMap()),
+        QuickPreset(5, "Preset 5", emptyMap()),
+        QuickPreset(6, "Preset 6", emptyMap())
     ),
     val activeQuickPresetSlot: Int? = null,
 

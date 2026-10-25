@@ -52,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
@@ -300,6 +301,8 @@ private fun CameraContent(
             onResetAllToDefaults = { viewModel.resetAllLimitsToDefault() },
             onLoadQuickPreset = { slot -> viewModel.loadQuickPreset(slot) },
             onSaveQuickPreset = { slot, name -> viewModel.saveQuickPreset(slot, name) },
+            onRenameQuickPreset = { slot, name -> viewModel.renameQuickPreset(slot, name) },
+            currentLimitsProvider = { viewModel.controller.getCurrentLimits() },
             onToggleShutterVibration = { enabled -> viewModel.setShutterVibrationEnabled(enabled) },
             onToggleShutterFlashScreen = { enabled -> viewModel.setShutterFlashScreenEnabled(enabled) },
             onChangeTimerDuration = { sec -> viewModel.controller.setTimerDurationSeconds(sec) },
@@ -1567,12 +1570,31 @@ private fun FullscreenPhotoViewer(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconButton(
                     onClick = {
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "image/x-adobe-dng"
-                            putExtra(Intent.EXTRA_STREAM, saveResult.uri)
+                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(saveResult.uri, "image/x-adobe-dng")
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, "Open in Lightroom"))
+                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
+                            setDataAndType(saveResult.uri, "image/x-adobe-dng")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        val chooser = Intent.createChooser(viewIntent, "Otvoriť v Lightroome / editore").apply {
+                            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(editIntent))
+                        }
+                        try {
+                            context.startActivity(chooser)
+                        } catch (_: Exception) {
+                            try {
+                                val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(saveResult.uri, "image/*")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(Intent.createChooser(fallbackIntent, "Otvoriť v editore"))
+                            } catch (_: Exception) {}
+                        }
                     },
                     modifier = Modifier
                         .size(36.dp)
@@ -1580,8 +1602,8 @@ private fun FullscreenPhotoViewer(
                         .background(RawDarkBackground.copy(alpha = 0.75f))
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "Share to Lightroom",
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Otvoriť v Lightroome",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
