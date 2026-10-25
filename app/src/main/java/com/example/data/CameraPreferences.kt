@@ -178,70 +178,11 @@ class CameraPreferences(context: Context) {
         persistProfiles(profiles)
     }
 
-    // --- Profily aplikácie (všetky nastavenia) ---
-    fun getAppProfiles(): List<AppProfile> {
-        val jsonStr = prefs.getString(SettingsBackup.KEY_APP_PROFILES, null) ?: return emptyList()
-        return try {
-            val arr = org.json.JSONArray(jsonStr)
-            (0 until arr.length()).map { SettingsBackup.appProfileFromJson(arr.getJSONObject(it)) }
-        } catch (e: Exception) {
-            android.util.Log.e("CameraPreferences", "Chyba načítania profilov aplikácie", e)
-            emptyList()
-        }
+    /** Zmaže údaje zrušených profilov aplikácie (ak ešte zostali z testovania). */
+    fun removeLegacyAppProfiles() {
+        prefs.edit().remove(SettingsBackup.KEY_APP_PROFILES).remove(SettingsBackup.KEY_ACTIVE_APP_PROFILE).apply()
     }
 
-    private fun persistAppProfiles(profiles: List<AppProfile>) {
-        val arr = org.json.JSONArray(profiles.map { SettingsBackup.appProfileToJson(it) })
-        prefs.edit().putString(SettingsBackup.KEY_APP_PROFILES, arr.toString()).commit()
-    }
-
-    fun replaceAllAppProfiles(profiles: List<AppProfile>) = persistAppProfiles(profiles)
-
-    fun getActiveAppProfileName(): String? = prefs.getString(SettingsBackup.KEY_ACTIVE_APP_PROFILE, null)
-
-    fun setActiveAppProfileName(name: String?) {
-        val editor = prefs.edit()
-        if (name != null) editor.putString(SettingsBackup.KEY_ACTIVE_APP_PROFILE, name)
-        else editor.remove(SettingsBackup.KEY_ACTIVE_APP_PROFILE)
-        editor.commit()
-    }
-
-    fun appProfileNameExists(name: String, exceptName: String? = null): Boolean =
-        getAppProfiles().any {
-            it.name.equals(name.trim(), ignoreCase = true) &&
-                (exceptName == null || !it.name.equals(exceptName, ignoreCase = true))
-        }
-
-    fun nextFreeAppProfileName(baseName: String): String {
-        val base = baseName.trim()
-        if (!appProfileNameExists(base)) return base
-        var i = 2
-        while (appProfileNameExists("$base ($i)")) i++
-        return "$base ($i)"
-    }
-
-    /** Uloží profil aplikácie; existujúci profil s rovnakým názvom (bez ohľadu na veľkosť písmen) nahradí na jeho mieste. */
-    fun saveAppProfile(profile: AppProfile) {
-        val list = getAppProfiles().toMutableList()
-        val index = list.indexOfFirst { it.name.equals(profile.name, ignoreCase = true) }
-        if (index >= 0) list[index] = profile else list.add(0, profile)
-        persistAppProfiles(list)
-    }
-
-    fun renameAppProfile(oldName: String, newName: String): Boolean {
-        val list = getAppProfiles().toMutableList()
-        val index = list.indexOfFirst { it.name.equals(oldName, ignoreCase = true) }
-        if (index < 0 || appProfileNameExists(newName, exceptName = oldName)) return false
-        list[index] = list[index].copy(name = newName.trim())
-        persistAppProfiles(list)
-        if (getActiveAppProfileName().equals(oldName, ignoreCase = true)) setActiveAppProfileName(newName.trim())
-        return true
-    }
-
-    fun deleteAppProfile(name: String) {
-        persistAppProfiles(getAppProfiles().filterNot { it.name.equals(name, ignoreCase = true) })
-        if (getActiveAppProfileName().equals(name, ignoreCase = true)) setActiveAppProfileName(null)
-    }
 
     fun resetAllLensLimits(lensKeys: List<String>) {
         val editor = prefs.edit()

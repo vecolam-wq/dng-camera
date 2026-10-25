@@ -36,7 +36,6 @@ import com.example.data.DngSaveResult
 import com.example.data.DngStorageService
 import com.example.data.LensLimitItem
 import com.example.data.LimitsProfile
-import com.example.data.AppProfile
 import com.example.data.ImportedFile
 import com.example.data.SettingsBackup
 import com.example.model.CameraSensorInfo
@@ -180,6 +179,7 @@ class Camera2RawController(
             Log.w(TAG, "Cannot enable orientation listener", e)
         }
 
+        preferences.removeLegacyAppProfiles()
         loadSettingsFromPrefs()
         refreshStorageInfo()
         discoverCameras()
@@ -190,7 +190,7 @@ class Camera2RawController(
         val prefs = context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
         val presets = (1..QUICK_PRESET_COUNT).map { loadPresetFromPrefs(prefs, it, "Preset $it") }
         val savedActiveSlot = if (prefs.contains("active_slot")) prefs.getInt("active_slot", -1).takeIf { it in 1..QUICK_PRESET_COUNT } else null
-        val vibEnabled = prefs.getBoolean("shutter_vib", false)
+        val shutterSoundEnabled = prefs.getBoolean("shutter_sound", true)
         val flashScreenEnabled = prefs.getBoolean("shutter_flash_screen", false)
         val controlHaptics = prefs.getBoolean("haptics_controls", true)
         val focusRingHaptics = prefs.getBoolean("haptics_focus_ring", true)
@@ -222,7 +222,7 @@ class Camera2RawController(
                 activeProfileName = activeProfile,
                 quickPresets = presets,
                 activeQuickPresetSlot = savedActiveSlot,
-                isShutterVibrationEnabled = vibEnabled,
+                isShutterSoundEnabled = shutterSoundEnabled,
                 isShutterFlashScreenEnabled = flashScreenEnabled,
                 isControlHapticsEnabled = controlHaptics,
                 isFocusRingHapticsEnabled = focusRingHaptics,
@@ -233,8 +233,6 @@ class Camera2RawController(
                 timelapseIntervalSeconds = savedTimelapseInterval,
                 timelapseDurationMinutes = savedTimelapseDuration,
                 dngProfileName = profileName,
-                appProfiles = preferences.getAppProfiles(),
-                activeAppProfileName = preferences.getActiveAppProfileName(),
                 isUnderExposureShortcutEnabled = underExpEnabled,
                 underExposureEvThreshold = underExpThreshold,
                 underExposureDelaySeconds = underExpDelay
@@ -256,62 +254,23 @@ class Camera2RawController(
         reopenCurrentCamera()
     }
 
-    // --- Profily aplikácie, export/import a kompletná záloha ---
+    // --- Export/import profilov limitov a kompletná záloha ---
 
     private fun refreshProfileLists() {
         _uiState.update {
             it.copy(
                 savedProfiles = preferences.getProfiles(),
-                activeProfileName = preferences.getActiveProfileName(),
-                appProfiles = preferences.getAppProfiles(),
-                activeAppProfileName = preferences.getActiveAppProfileName()
+                activeProfileName = preferences.getActiveProfileName()
             )
         }
-    }
-
-    fun appProfileNameExists(name: String): Boolean = preferences.appProfileNameExists(name)
-
-    fun nextFreeAppProfileName(baseName: String): String = preferences.nextFreeAppProfileName(baseName)
-
-    /** Uloží aktuálne nastavenia ako profil aplikácie (rovnaký názov = prepis, UI sa pýta vopred). */
-    fun saveAppProfile(name: String) {
-        val trimmed = name.trim().ifEmpty { "Setup ${System.currentTimeMillis() % 10000}" }
-        val snapshot = SettingsBackup.snapshot(context)
-        preferences.saveAppProfile(AppProfile(trimmed, System.currentTimeMillis(), snapshot.toString()))
-        preferences.setActiveAppProfileName(trimmed)
-        refreshProfileLists()
-        CameraDiagnostics.log("APP_PROFILE", "Uložený profil aplikácie '$trimmed'")
-    }
-
-    fun loadAppProfile(name: String) {
-        val profile = preferences.getAppProfiles().find { it.name == name } ?: return
-        SettingsBackup.apply(context, JSONObject(profile.settingsJson))
-        preferences.setActiveAppProfileName(profile.name)
-        reloadAllFromPreferences()
-        CameraDiagnostics.log("APP_PROFILE", "Načítaný profil aplikácie '${profile.name}'")
-    }
-
-    fun renameAppProfile(oldName: String, newName: String): Boolean {
-        val ok = preferences.renameAppProfile(oldName, newName)
-        if (ok) refreshProfileLists()
-        return ok
-    }
-
-    fun deleteAppProfile(name: String) {
-        preferences.deleteAppProfile(name)
-        refreshProfileLists()
     }
 
     fun exportLimitsProfile(name: String): String? =
         preferences.getProfiles().find { it.name == name }?.let { SettingsBackup.limitsProfileFile(it) }
 
-    fun exportAppProfile(name: String): String? =
-        preferences.getAppProfiles().find { it.name == name }?.let { SettingsBackup.appProfileFile(it) }
-
     fun exportBackup(): String = SettingsBackup.backupFile(
         SettingsBackup.snapshot(context),
-        preferences.getProfiles(),
-        preferences.getAppProfiles()
+        preferences.getProfiles()
     )
 
     fun parseImportFile(text: String): ImportedFile = SettingsBackup.parseFile(text)
@@ -324,20 +283,12 @@ class Camera2RawController(
         CameraDiagnostics.log("IMPORT", "Importovaný profil limitov '$name'")
     }
 
-    fun addImportedAppProfile(profile: AppProfile, name: String) {
-        preferences.saveAppProfile(profile.copy(name = name.trim(), timestamp = System.currentTimeMillis()))
-        refreshProfileLists()
-        CameraDiagnostics.log("IMPORT", "Importovaný profil aplikácie '$name'")
-    }
-
-    /** Obnoví kompletnú zálohu: všetky nastavenia aj obe knižnice profilov. */
+    /** Obnoví kompletnú zálohu: všetky nastavenia aj knižnicu profilov limitov. */
     fun restoreBackup(backup: ImportedFile.BackupFile) {
         SettingsBackup.apply(context, backup.settings)
         preferences.replaceAllProfiles(backup.limitsProfiles)
-        preferences.replaceAllAppProfiles(backup.appProfiles)
-        preferences.setActiveAppProfileName(null)
         reloadAllFromPreferences()
-        CameraDiagnostics.log("IMPORT", "Obnovená záloha: ${backup.limitsProfiles.size} profilov limitov, ${backup.appProfiles.size} profilov aplikácie")
+        CameraDiagnostics.log("IMPORT", "Obnovená záloha: ${backup.limitsProfiles.size} profilov limitov")
     }
 
     // --- JSON Serializácia pre 3 Rýchle predvoľby ---
@@ -554,10 +505,10 @@ class Camera2RawController(
         _uiState.update { it.copy(bracketingEvStep = step) }
     }
 
-    fun setShutterVibrationEnabled(enabled: Boolean) {
+    fun setShutterSoundEnabled(enabled: Boolean) {
         context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
-            .edit().putBoolean("shutter_vib", enabled).apply()
-        _uiState.update { it.copy(isShutterVibrationEnabled = enabled) }
+            .edit().putBoolean("shutter_sound", enabled).apply()
+        _uiState.update { it.copy(isShutterSoundEnabled = enabled) }
     }
 
     fun setControlHapticsEnabled(enabled: Boolean) {
@@ -2347,7 +2298,7 @@ class Camera2RawController(
         exposureCountdownJob?.cancel()
         stillCaptureDeferred = CompletableDeferred()
 
-        if (state.isShutterVibrationEnabled) {
+        if (state.isShutterSoundEnabled) {
             onShutterFeedback()
         }
 

@@ -91,12 +91,8 @@ data class CameraUiState(
     val activeQuickPresetSlot: Int? = null,
 
     // Nastavenia správania spúšte
-    val isShutterVibrationEnabled: Boolean = false,     // Predvolene vypnuté pre maximálnu ostrosť bez otrasu
+    val isShutterSoundEnabled: Boolean = true,      // Zvuk uzávierky (nahrádza vibráciu, ktorá mohla rozochvieť záber)
     val isShutterFlashScreenEnabled: Boolean = false,   // Predvolene vypnuté bez rušivého blikania
-
-    // Profily aplikácie (všetky nastavenia)
-    val appProfiles: List<com.example.data.AppProfile> = emptyList(),
-    val activeAppProfileName: String? = null,
 
     // Haptika: ovládacie prvky (slidery, tlačidlá) a krúžok ostrenia v lupe zvlášť
     val isControlHapticsEnabled: Boolean = true,

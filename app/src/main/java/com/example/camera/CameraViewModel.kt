@@ -1,6 +1,7 @@
 package com.example.camera
 
 import android.app.Application
+import android.media.MediaActionSound
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -128,23 +129,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         return controller.updateLimitsProfile(oldName, newName, limits)
     }
 
-    fun saveAppProfile(name: String) {
-        performHapticClick()
-        controller.saveAppProfile(name)
-    }
-
-    fun loadAppProfile(name: String) {
-        performHapticClick()
-        controller.loadAppProfile(name)
-    }
-
-    fun renameAppProfile(oldName: String, newName: String): Boolean = controller.renameAppProfile(oldName, newName)
-
-    fun deleteAppProfile(name: String) {
-        performHapticHeavyClick()
-        controller.deleteAppProfile(name)
-    }
-
     fun deleteLimitsProfile(name: String) {
         performHapticHeavyClick()
         controller.deleteLimitsProfile(name)
@@ -172,8 +156,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Prepínače vibrácie a bieleho záblesku displeja
-    fun setShutterVibrationEnabled(enabled: Boolean) {
-        controller.setShutterVibrationEnabled(enabled)
+    fun setShutterSoundEnabled(enabled: Boolean) {
+        controller.setShutterSoundEnabled(enabled)
     }
 
     fun setShutterFlashScreenEnabled(enabled: Boolean) {
@@ -209,10 +193,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun takePicture() {
-        // Spätná väzba spúšte má vlastný prepínač (Shutter Vibration), nie prepínač ovládacích prvkov
+        // Spätná väzba spúšte: zvuk uzávierky (prepínač Shutter sound). Vibrácia by mohla rozochvieť záber.
         controller.takeRawPicture {
-            vibrateHeavy()
+            playShutterSound()
         }
+    }
+
+    private val shutterSound = MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
+
+    private fun playShutterSound() {
+        try {
+            shutterSound.play(MediaActionSound.SHUTTER_CLICK)
+        } catch (_: Exception) {}
     }
 
     fun dismissLastSaved() {
@@ -294,6 +286,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        shutterSound.release()
         controller.release()
     }
 }

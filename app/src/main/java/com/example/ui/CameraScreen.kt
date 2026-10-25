@@ -291,7 +291,7 @@ private fun CameraContent(
             activeProfileName = uiState.activeProfileName,
             quickPresets = uiState.quickPresets,
             activeQuickPresetSlot = uiState.activeQuickPresetSlot,
-            isShutterVibrationEnabled = uiState.isShutterVibrationEnabled,
+            isShutterSoundEnabled = uiState.isShutterSoundEnabled,
             isShutterFlashScreenEnabled = uiState.isShutterFlashScreenEnabled,
             isControlHapticsEnabled = uiState.isControlHapticsEnabled,
             isFocusRingHapticsEnabled = uiState.isFocusRingHapticsEnabled,
@@ -311,20 +311,10 @@ private fun CameraContent(
             profileNameExists = { name -> viewModel.controller.profileNameExists(name) },
             nextFreeProfileName = { name -> viewModel.controller.nextFreeProfileName(name) },
             profileIo = ProfileIo(
-                appProfiles = uiState.appProfiles,
-                activeAppProfileName = uiState.activeAppProfileName,
-                saveAppProfile = { name -> viewModel.saveAppProfile(name) },
-                loadAppProfile = { name -> viewModel.loadAppProfile(name) },
-                renameAppProfile = { old, new -> viewModel.renameAppProfile(old, new) },
-                deleteAppProfile = { name -> viewModel.deleteAppProfile(name) },
-                appProfileNameExists = { name -> viewModel.controller.appProfileNameExists(name) },
-                nextFreeAppProfileName = { name -> viewModel.controller.nextFreeAppProfileName(name) },
                 exportLimitsProfile = { name -> viewModel.controller.exportLimitsProfile(name) },
-                exportAppProfile = { name -> viewModel.controller.exportAppProfile(name) },
                 exportBackup = { viewModel.controller.exportBackup() },
                 parseImport = { text -> viewModel.controller.parseImportFile(text) },
                 addImportedLimitsProfile = { profile, name -> viewModel.controller.addImportedLimitsProfile(profile, name) },
-                addImportedAppProfile = { profile, name -> viewModel.controller.addImportedAppProfile(profile, name) },
                 restoreBackup = { backup -> viewModel.controller.restoreBackup(backup) }
             ),
             onResetAllToDefaults = { viewModel.resetAllLimitsToDefault() },
@@ -332,7 +322,7 @@ private fun CameraContent(
             onSaveQuickPreset = { slot, name -> viewModel.saveQuickPreset(slot, name) },
             onRenameQuickPreset = { slot, name -> viewModel.renameQuickPreset(slot, name) },
             currentLimitsProvider = { viewModel.controller.getCurrentLimits() },
-            onToggleShutterVibration = { enabled -> viewModel.setShutterVibrationEnabled(enabled) },
+            onToggleShutterSound = { enabled -> viewModel.setShutterSoundEnabled(enabled) },
             onToggleShutterFlashScreen = { enabled -> viewModel.setShutterFlashScreenEnabled(enabled) },
             onChangeTimerDuration = { sec -> viewModel.controller.setTimerDurationSeconds(sec) },
             onToggleTimerBeep = { enabled -> viewModel.controller.setTimerBeepEnabled(enabled) },
@@ -925,7 +915,10 @@ private fun ViewfinderSurface(
 
                             val rawCrop = Bitmap.createBitmap(fullBmp, left, top, cropSize, cropSize)
                             if (isLandscape) {
-                                val rotMatrix = Matrix().apply { postRotate(270f) }
+                                // Obrátený landscape (rotácia displeja 270°) potrebuje opačné otočenie, rovnako ako náhľad v configureTransform
+                                val rotation = tv.display?.rotation ?: Surface.ROTATION_90
+                                val angle = if (rotation == Surface.ROTATION_270) 90f else 270f
+                                val rotMatrix = Matrix().apply { postRotate(angle) }
                                 dmfCropBitmap = Bitmap.createBitmap(rawCrop, 0, 0, cropSize, cropSize, rotMatrix, true)
                             } else {
                                 dmfCropBitmap = rawCrop

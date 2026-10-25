@@ -2,7 +2,6 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.AppProfile
 import com.example.data.CameraPreferences
 import com.example.data.ImportedFile
 import com.example.data.LensLimitItem
@@ -70,57 +69,34 @@ class SettingsBackupTest {
     fun applyingSnapshotKeepsProfileLibraries() {
         val snap = SettingsBackup.snapshot(context)
         prefs.saveProfile(LimitsProfile("Night", 1L, mapOf("k" to LensLimitItem("k", 800, 0L))))
-        prefs.saveAppProfile(AppProfile("Street", 1L, "{}"))
 
         SettingsBackup.apply(context, snap)
 
         assertEquals(listOf("Night"), prefs.getProfiles().map { it.name })
-        assertEquals(listOf("Street"), prefs.getAppProfiles().map { it.name })
     }
 
     @Test
     fun snapshotDoesNotContainProfileLibraries() {
         prefs.saveProfile(LimitsProfile("Night", 1L, emptyMap()))
-        prefs.saveAppProfile(AppProfile("Street", 1L, "{}"))
 
         val text = SettingsBackup.snapshot(context).toString()
 
         assertFalse(text.contains(SettingsBackup.KEY_LIMITS_PROFILES))
-        assertFalse(text.contains(SettingsBackup.KEY_APP_PROFILES))
     }
 
     @Test
     fun filesAreRecognisedByType() {
         val limits = LimitsProfile("Night", 5L, mapOf("cam_0_wide_1x" to LensLimitItem("cam_0_wide_1x", 400, 33_333_333L)))
-        val app = AppProfile("Street", 6L, SettingsBackup.snapshot(context).toString())
 
         val l = SettingsBackup.parseFile(SettingsBackup.limitsProfileFile(limits))
         assertTrue(l is ImportedFile.LimitsProfileFile)
         assertEquals(400, (l as ImportedFile.LimitsProfileFile).profile.limits["cam_0_wide_1x"]?.maxAutoIso)
 
-        val a = SettingsBackup.parseFile(SettingsBackup.appProfileFile(app))
-        assertTrue(a is ImportedFile.AppProfileFile)
-        assertEquals("Street", (a as ImportedFile.AppProfileFile).profile.name)
-
-        val b = SettingsBackup.parseFile(SettingsBackup.backupFile(SettingsBackup.snapshot(context), listOf(limits), listOf(app)))
+        val b = SettingsBackup.parseFile(SettingsBackup.backupFile(SettingsBackup.snapshot(context), listOf(limits)))
         assertTrue(b is ImportedFile.BackupFile)
         assertEquals(1, (b as ImportedFile.BackupFile).limitsProfiles.size)
-        assertEquals(1, b.appProfiles.size)
 
         assertTrue(SettingsBackup.parseFile("{\"type\":\"something\"}") is ImportedFile.Invalid)
         assertTrue(SettingsBackup.parseFile("not json") is ImportedFile.Invalid)
-    }
-
-    @Test
-    fun appProfileRenameRejectsDuplicates() {
-        prefs.saveAppProfile(AppProfile("Street", 1L, "{}"))
-        prefs.saveAppProfile(AppProfile("Night", 2L, "{}"))
-
-        assertFalse(prefs.renameAppProfile("Night", "street"))
-        assertTrue(prefs.renameAppProfile("Night", "Tripod"))
-        assertEquals(setOf("Street", "Tripod"), prefs.getAppProfiles().map { it.name }.toSet())
-        assertEquals("Tripod (2)", prefs.nextFreeAppProfileName("Tripod"))
-        prefs.saveAppProfile(AppProfile("Tripod (2)", 3L, "{}"))
-        assertEquals("Tripod (3)", prefs.nextFreeAppProfileName("Tripod"))
     }
 }

@@ -4,21 +4,12 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Pomenovaný profil aplikácie: snímka všetkých nastavení (bez zoznamov profilov). */
-data class AppProfile(
-    val name: String,
-    val timestamp: Long = System.currentTimeMillis(),
-    val settingsJson: String
-)
-
 /** Obsah súboru vybraného pri importe. */
 sealed interface ImportedFile {
     data class LimitsProfileFile(val profile: LimitsProfile) : ImportedFile
-    data class AppProfileFile(val profile: AppProfile) : ImportedFile
     data class BackupFile(
         val settings: JSONObject,
         val limitsProfiles: List<LimitsProfile>,
-        val appProfiles: List<AppProfile>,
         val created: Long
     ) : ImportedFile
     data class Invalid(val reason: String) : ImportedFile
@@ -34,6 +25,7 @@ object SettingsBackup {
     private val PREF_FILES = listOf(PREFS_LIMITS, PREFS_SETTINGS)
 
     const val KEY_LIMITS_PROFILES = "limits_profiles_json"
+    // Kľúče zrušených profilov aplikácie: do snímky nepatria a pri štarte sa zmažú
     const val KEY_APP_PROFILES = "app_profiles_json"
     const val KEY_ACTIVE_APP_PROFILE = "active_app_profile_name"
 
@@ -41,7 +33,6 @@ object SettingsBackup {
     private val EXCLUDED_KEYS = setOf(KEY_LIMITS_PROFILES, KEY_APP_PROFILES, KEY_ACTIVE_APP_PROFILE)
 
     private const val TYPE_LIMITS_PROFILE = "pureraw.limitsProfile"
-    private const val TYPE_APP_PROFILE = "pureraw.appProfile"
     private const val TYPE_BACKUP = "pureraw.backup"
     private const val FORMAT_VERSION = 1
 
@@ -137,19 +128,6 @@ object SettingsBackup {
         return LimitsProfile(obj.getString("name"), obj.optLong("timestamp", System.currentTimeMillis()), limitsMap)
     }
 
-    // ---------- Profily aplikácie ----------
-
-    fun appProfileToJson(p: AppProfile): JSONObject = JSONObject()
-        .put("name", p.name)
-        .put("timestamp", p.timestamp)
-        .put("settings", JSONObject(p.settingsJson))
-
-    fun appProfileFromJson(obj: JSONObject): AppProfile = AppProfile(
-        name = obj.getString("name"),
-        timestamp = obj.optLong("timestamp", System.currentTimeMillis()),
-        settingsJson = (obj.optJSONObject("settings") ?: JSONObject()).toString()
-    )
-
     // ---------- Súbory ----------
 
     private fun header(type: String) = JSONObject()
@@ -160,15 +138,11 @@ object SettingsBackup {
     fun limitsProfileFile(p: LimitsProfile): String =
         header(TYPE_LIMITS_PROFILE).put("profile", limitsProfileToJson(p)).toString(2)
 
-    fun appProfileFile(p: AppProfile): String =
-        header(TYPE_APP_PROFILE).put("profile", appProfileToJson(p)).toString(2)
-
-    fun backupFile(settings: JSONObject, limitsProfiles: List<LimitsProfile>, appProfiles: List<AppProfile>): String =
+    fun backupFile(settings: JSONObject, limitsProfiles: List<LimitsProfile>): String =
         header(TYPE_BACKUP)
             .put("created", System.currentTimeMillis())
             .put("settings", settings)
             .put("limitsProfiles", JSONArray(limitsProfiles.map { limitsProfileToJson(it) }))
-            .put("appProfiles", JSONArray(appProfiles.map { appProfileToJson(it) }))
             .toString(2)
 
     fun parseFile(text: String): ImportedFile {
@@ -176,18 +150,15 @@ object SettingsBackup {
             val root = JSONObject(text)
             when (root.optString("type")) {
                 TYPE_LIMITS_PROFILE -> ImportedFile.LimitsProfileFile(limitsProfileFromJson(root.getJSONObject("profile")))
-                TYPE_APP_PROFILE -> ImportedFile.AppProfileFile(appProfileFromJson(root.getJSONObject("profile")))
                 TYPE_BACKUP -> {
                     val lp = root.optJSONArray("limitsProfiles") ?: JSONArray()
-                    val ap = root.optJSONArray("appProfiles") ?: JSONArray()
                     ImportedFile.BackupFile(
                         settings = root.optJSONObject("settings") ?: JSONObject(),
                         limitsProfiles = (0 until lp.length()).map { limitsProfileFromJson(lp.getJSONObject(it)) },
-                        appProfiles = (0 until ap.length()).map { appProfileFromJson(ap.getJSONObject(it)) },
                         created = root.optLong("created", 0L)
                     )
                 }
-                else -> ImportedFile.Invalid("This is not a PureRAW profile or backup file.")
+                else -> ImportedFile.Invalid("This is not a PureRAW limit profile or backup file.")
             }
         } catch (e: Exception) {
             ImportedFile.Invalid("The file can't be read: ${e.message}")

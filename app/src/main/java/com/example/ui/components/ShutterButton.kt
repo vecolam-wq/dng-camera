@@ -47,6 +47,9 @@ import com.example.ui.theme.RawSurfaceDark
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+/** Ako dlho musí prst zostať na režime vo voliči, kým sa prepne. */
+private const val SELECT_DWELL_MS = 350L
+
 @Composable
 fun ShutterButton(
     uiState: CameraUiState,
@@ -123,11 +126,33 @@ fun ShutterButton(
 
                             var hasDraggedOutside = false
                             var currentTarget: ShutterMode? = null
+                            var targetSinceMs = 0L
+                            var committed = false
                             dragHighlightedMode = null
+
+                            // Prst podržaný na režime: po krátkej chvíli sa režim prepne (s vibráciou) ešte pred pustením
+                            fun commitTarget(target: ShutterMode, reason: String) {
+                                CameraDiagnostics.logShutterGesture("DWELL_SELECT", "$reason: $target")
+                                CameraDiagnostics.logShutterModeChange(currentUiState.shutterMode.name, target.name, reason)
+                                currentOnSetShutterMode(target)
+                                currentOnToggleSelector(false)
+                                dragHighlightedMode = null
+                                committed = true
+                            }
 
                             // Sledovanie pohybu prsta
                             while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                val target = currentTarget
+                                val event = if (!committed && target != null) {
+                                    val remaining = SELECT_DWELL_MS - (System.currentTimeMillis() - targetSinceMs)
+                                    withTimeoutOrNull(remaining.coerceAtLeast(1L)) { awaitPointerEvent(PointerEventPass.Main) }
+                                } else {
+                                    awaitPointerEvent(PointerEventPass.Main)
+                                }
+                                if (event == null) {
+                                    if (target != null) commitTarget(target, "Podržanie prsta na režime")
+                                    continue
+                                }
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
 
                                 val dx = change.position.x - centerPx.x
@@ -136,6 +161,13 @@ fun ShutterButton(
 
                                 if (dist >= thresholdPx) {
                                     hasDraggedOutside = true
+                                }
+
+                                if (committed) {
+                                    // Režim už je prepnutý, len počkať na pustenie prsta
+                                    change.consume()
+                                    if (!change.pressed) break
+                                    continue
                                 }
 
                                 if (!change.pressed) {
@@ -158,6 +190,7 @@ fun ShutterButton(
                                         if (newTarget != currentTarget) {
                                             CameraDiagnostics.logShutterGesture("DRAG_MOVE", "Cieľ: $newTarget")
                                             currentTarget = newTarget
+                                            targetSinceMs = System.currentTimeMillis()
                                             dragHighlightedMode = newTarget
                                         }
                                     }
