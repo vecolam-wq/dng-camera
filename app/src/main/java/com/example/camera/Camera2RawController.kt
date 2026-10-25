@@ -467,7 +467,7 @@ class Camera2RawController(
             val estimatedShots = (safeBytesForRaw / avgDngBytes).toInt()
 
             val gbFree = safeBytesForRaw / (1024.0 * 1024.0 * 1024.0)
-            val formatted = String.format(Locale.US, "%.1f GB (cca %d RAW fotiek)", gbFree, estimatedShots)
+            val formatted = String.format(Locale.US, "%.1f GB (≈ %d RAW photos)", gbFree, estimatedShots)
 
             _uiState.update {
                 it.copy(
@@ -653,7 +653,7 @@ class Camera2RawController(
                                     rawSize = largestRaw,
                                     supportsRaw = supportsRaw,
                                     isVisible = !hiddenIds.contains(uniqueKey),
-                                    details = "ID $id • Predný snímač (${String.format(Locale.US, "%.1fmm", focalLength)})",
+                                    details = "ID $id • Front sensor (${String.format(Locale.US, "%.1fmm", focalLength)})",
                                     uniqueKey = uniqueKey
                                 )
                             )
@@ -676,7 +676,7 @@ class Camera2RawController(
                                         logicalParentId = "0",
                                         zoomRatio = 3.0f,
                                         isVisible = !hiddenIds.contains(uniqueKey),
-                                        details = "ID $id • 3x Optický teleobjektív (${String.format(Locale.US, "%.1fmm", if (focalLength > 6.0f) focalLength else 7.0f)})",
+                                        details = "ID $id • 3x optical telephoto (${String.format(Locale.US, "%.1fmm", if (focalLength > 6.0f) focalLength else 7.0f)})",
                                         uniqueKey = uniqueKey
                                     )
                                 )
@@ -693,7 +693,7 @@ class Camera2RawController(
                                         rawSize = largestRaw,
                                         supportsRaw = supportsRaw,
                                         isVisible = !hiddenIds.contains(uniqueKey),
-                                        details = "ID $id • Ultra-širokouhlý snímač (${String.format(Locale.US, "%.1fmm", if (focalLength in 0.1f..3.0f) focalLength else 2.2f)})",
+                                        details = "ID $id • Ultra-wide sensor (${String.format(Locale.US, "%.1fmm", if (focalLength in 0.1f..3.0f) focalLength else 2.2f)})",
                                         uniqueKey = uniqueKey
                                     )
                                 )
@@ -710,7 +710,7 @@ class Camera2RawController(
                                         rawSize = largestRaw,
                                         supportsRaw = supportsRaw,
                                         isVisible = !hiddenIds.contains(uniqueKey),
-                                        details = "ID $id • Hlavný širokouhlý snímač (${String.format(Locale.US, "%.1fmm", if (focalLength in 3.1f..6.0f) focalLength else 5.4f)})",
+                                        details = "ID $id • Main wide sensor (${String.format(Locale.US, "%.1fmm", if (focalLength in 3.1f..6.0f) focalLength else 5.4f)})",
                                         uniqueKey = uniqueKey
                                     )
                                 )
@@ -750,7 +750,7 @@ class Camera2RawController(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Chyba detekcie kamier", e)
-            _uiState.update { it.copy(errorMessage = "Chyba detekcie kamier: ${e.message}") }
+            _uiState.update { it.copy(errorMessage = "Camera detection failed: ${e.message}") }
         }
     }
 
@@ -785,7 +785,7 @@ class Camera2RawController(
                     rawSize = rawSize,
                     supportsRaw = true,
                     isVisible = !hiddenIds.contains(uniqueKey),
-                    details = "ID $id • 3x Optický teleobjektív, samostatný snímač (${String.format(Locale.US, "%.1fmm", focal)})",
+                    details = "ID $id • 3x optical telephoto, standalone sensor (${String.format(Locale.US, "%.1fmm", focal)})",
                     uniqueKey = uniqueKey
                 )
             } catch (e: Exception) {
@@ -822,7 +822,7 @@ class Camera2RawController(
                             logicalParentId = "0",
                             zoomRatio = 3.0f,
                             isVisible = !hiddenIds.contains(teleKey),
-                            details = "ID $physId • 3x Optický teleobjektív (${String.format(Locale.US, "%.1fmm", if (physFocal > 6.0f) physFocal else 7.0f)})",
+                            details = "ID $physId • 3x optical telephoto (${String.format(Locale.US, "%.1fmm", if (physFocal > 6.0f) physFocal else 7.0f)})",
                             uniqueKey = teleKey
                         )
                     }
@@ -1031,7 +1031,7 @@ class Camera2RawController(
 
         } catch (e: Exception) {
             Log.e(TAG, "Chyba pri otváraní kamery ${lens.id}", e)
-            _uiState.update { it.copy(errorMessage = "Nepodarilo sa otvoriť kameru: ${e.message}") }
+            _uiState.update { it.copy(errorMessage = "Could not open the camera: ${e.message}") }
         }
     }
     @SuppressLint("MissingPermission")
@@ -1058,12 +1058,12 @@ class Camera2RawController(
                     camera.close()
                     cameraDevice = null
                     if (onFail != null) onFail()
-                    else _uiState.update { it.copy(errorMessage = "Chyba kamery (kód $error)") }
+                    else _uiState.update { it.copy(errorMessage = "Camera error (code $error)") }
                 }
             }, backgroundHandler)
         } catch (e: Exception) {
             if (onFail != null) onFail()
-            else _uiState.update { it.copy(errorMessage = "Chyba kamery: ${e.message}") }
+            else _uiState.update { it.copy(errorMessage = "Camera error: ${e.message}") }
         }
     }
 
@@ -1142,7 +1142,7 @@ class Camera2RawController(
                         return
                     }
                     CameraDiagnostics.log("LENS_OPEN", "Konfigurácia streamov pre ID ${lens.id} zlyhala")
-                    _uiState.update { it.copy(errorMessage = "Konfigurácia náhľadu zlyhala.") }
+                    _uiState.update { it.copy(errorMessage = "Preview setup failed.") }
                 }
             }, backgroundHandler)
         } catch (e: Exception) {
@@ -1916,7 +1916,7 @@ class Camera2RawController(
 
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
 
-            val formattedDist = if (newDist <= 0.05f) "∞ Nekonečno" else {
+            val formattedDist = if (newDist <= 0.05f) "∞" else {
                 val meters = 1.0f / newDist
                 when {
                     meters < 0.20f -> "${(meters * 1000).toInt()} mm"
@@ -2129,7 +2129,7 @@ class Camera2RawController(
         refreshStorageInfo()
         val state = _uiState.value
         if (state.timelapseSafeRemainingShots <= 5) {
-            _uiState.update { it.copy(errorMessage = "Nedostatok miesta v úložisku (dosiahnutý 95% bezpečnostný limit).") }
+            _uiState.update { it.copy(errorMessage = "Not enough storage (95 % safety limit reached).") }
             return
         }
 
@@ -2172,7 +2172,7 @@ class Camera2RawController(
                     refreshStorageInfo()
                     if (_uiState.value.timelapseSafeRemainingShots <= 2) {
                         _uiState.update {
-                            it.copy(errorMessage = "Časozber zastavený: dosiahnutý 95% bezpečnostný limit úložiska.")
+                            it.copy(errorMessage = "Timelapse stopped: 95 % storage safety limit reached.")
                         }
                         break
                     }
@@ -2470,7 +2470,7 @@ class Camera2RawController(
                         pendingStillImage = null
                         pendingCustomFileName = null
                     }
-                    _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = "Zlyhalo snímanie RAW dát.") }
+                    _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = "RAW capture failed.") }
                     stillCaptureDeferred?.complete(Unit)
                 }
             }, backgroundHandler)
@@ -2478,7 +2478,7 @@ class Camera2RawController(
         } catch (e: Exception) {
             Log.e(TAG, "Chyba pri snímaní RAW", e)
             exposureCountdownJob?.cancel()
-            _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = "Chyba spúšte: ${e.message}") }
+            _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = "Shutter error: ${e.message}") }
             stillCaptureDeferred?.complete(Unit)
         }
     }
@@ -2525,7 +2525,7 @@ class Camera2RawController(
                 CameraDiagnostics.logDngSaveBenchmark(isSuccess = false, errorMessage = err.message)
                 _uiState.update {
                     it.copy(
-                        errorMessage = "Chyba uloženia DNG: ${err.message}",
+                        errorMessage = "Saving the DNG failed: ${err.message}",
                         isCapturing = false,
                         exposureCountdownText = null
                     )

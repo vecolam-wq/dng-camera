@@ -1234,8 +1234,8 @@ private fun ColumnScope.GeneralTab(
     SectionHeader("LOW-LIGHT CAMERA SHORTCUT")
     SettingsCard {
         SwitchRow(
-            title = "Otvoriť inú kameru pri podexpozícii",
-            subtitle = "Zobrazí skratku v hľadáčiku pri nedostatku svetla",
+            title = "Low-light camera shortcut",
+            subtitle = "When the scene is too dark, a button in the viewfinder opens another camera app (e.g. Night mode)",
             checked = isUnderExposureShortcutEnabled,
             onCheckedChange = onToggleUnderExposureShortcut,
             divider = isUnderExposureShortcutEnabled
@@ -1247,7 +1247,7 @@ private fun ColumnScope.GeneralTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Prah EV odchýlky", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Show below", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(String.format(Locale.US, "%.1f EV", underExposureEvThreshold), color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1265,7 +1265,7 @@ private fun ColumnScope.GeneralTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Oneskorenie zobrazenia", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Show after", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text("${underExposureDelaySeconds}s", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 }
                 Spacer(modifier = Modifier.height(8.dp))

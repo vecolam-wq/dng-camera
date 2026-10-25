@@ -70,7 +70,7 @@ fun DmfLoupeView(
 
     fun formatDistanceLabel(dpt: Float): String {
         return if (dpt <= 0.05f) {
-            "∞ Nekonečno"
+            "∞ Infinity"
         } else {
             val meters = 1.0f / dpt
             when {

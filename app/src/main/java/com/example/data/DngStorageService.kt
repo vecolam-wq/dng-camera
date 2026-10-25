@@ -104,7 +104,7 @@ class DngStorageService(private val context: Context) {
 
             val fileSize = tempFile.length()
             if (fileSize <= 0L) {
-                throw IllegalStateException("DngCreator vytvoril prázdny súbor (0B).")
+                throw IllegalStateException("DngCreator wrote an empty file (0 B).")
             }
 
             // 3. Publikovanie do DCIM/RawCamera cez MediaStore
@@ -121,14 +121,14 @@ class DngStorageService(private val context: Context) {
             }
 
             val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
-                ?: throw IllegalStateException("Nepodarilo sa vytvoriť záznam v MediaStore")
+                ?: throw IllegalStateException("Could not create the MediaStore entry")
 
             contentResolver.openOutputStream(uri, "wt")?.use { os ->
                 tempFile.inputStream().use { input ->
                     input.copyTo(os)
                 }
                 os.flush()
-            } ?: throw IllegalStateException("Nepodarilo sa otvoriť stream pre MediaStore URI: $uri")
+            } ?: throw IllegalStateException("Could not open the MediaStore stream: $uri")
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val finishValues = ContentValues().apply {

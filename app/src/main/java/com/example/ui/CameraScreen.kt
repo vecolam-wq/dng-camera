@@ -439,7 +439,7 @@ private fun CameraContent(
                     }
 
                     Text(
-                        text = "${uiState.timelapseShotCount} snímok",
+                        text = "${uiState.timelapseShotCount} shots",
                         color = Color.White,
                         fontSize = if (isLandscape) 26.sp else 32.sp,
                         fontWeight = FontWeight.Bold,
@@ -452,13 +452,13 @@ private fun CameraContent(
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text(
-                                text = "Uplynulo: $elapsedText",
+                                text = "Elapsed: $elapsedText",
                                 color = Color.White.copy(alpha = 0.65f),
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace
                             )
                             Text(
-                                text = "Zostáva: $remainingText",
+                                text = "Remaining: $remainingText",
                                 color = RawAmber.copy(alpha = 0.85f),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -471,13 +471,13 @@ private fun CameraContent(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Uplynulo: $elapsedText",
+                                text = "Elapsed: $elapsedText",
                                 color = Color.White.copy(alpha = 0.65f),
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.Monospace
                             )
                             Text(
-                                text = if (durationMin > 0) "Zostáva: $remainingText" else "Trvanie: Neobmedzené",
+                                text = if (durationMin > 0) "Remaining: $remainingText" else "Duration: unlimited",
                                 color = RawAmber.copy(alpha = 0.85f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -489,7 +489,7 @@ private fun CameraContent(
                     Spacer(modifier = Modifier.height(if (isLandscape) 6.dp else 14.dp))
 
                     Text(
-                        text = "Ťukni kdekoľvek pre prebudenie",
+                        text = "Tap anywhere to wake the screen",
                         color = Color.White.copy(alpha = 0.4f),
                         fontSize = 11.sp
                     )
@@ -640,7 +640,7 @@ private fun LandscapeCameraLayout(
             ) {
                 Icon(
                     imageVector = Icons.Default.Settings,
-                    contentDescription = "Nastavenia",
+                    contentDescription = "Settings",
                     tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -1086,7 +1086,7 @@ private fun ViewfinderSurface(
                                 val cameraIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
-                                context.startActivity(Intent.createChooser(cameraIntent, "Otvoriť fotoaparát"))
+                                context.startActivity(Intent.createChooser(cameraIntent, "Open camera app"))
                             } catch (_: Exception) {}
                         }
                 ) {
@@ -1102,7 +1102,7 @@ private fun ViewfinderSurface(
                     ) {
                         Icon(
                             imageVector = Icons.Default.CameraAlt,
-                            contentDescription = "Otvoriť inú kameru",
+                            contentDescription = "Open another camera app",
                             tint = RawAmber,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1765,7 +1765,7 @@ private fun FullscreenPhotoViewer(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
-                        val chooser = Intent.createChooser(viewIntent, "Otvoriť v Lightroome / editore").apply {
+                        val chooser = Intent.createChooser(viewIntent, "Open in Lightroom / editor").apply {
                             putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(editIntent))
                         }
                         try {
@@ -1777,7 +1777,7 @@ private fun FullscreenPhotoViewer(
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
-                                context.startActivity(Intent.createChooser(fallbackIntent, "Otvoriť v editore"))
+                                context.startActivity(Intent.createChooser(fallbackIntent, "Open in editor"))
                             } catch (_: Exception) {}
                         }
                     },
@@ -1788,7 +1788,7 @@ private fun FullscreenPhotoViewer(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Otvoriť v Lightroome",
+                        contentDescription = "Open in Lightroom",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
