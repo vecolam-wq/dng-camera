@@ -128,6 +128,23 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         return controller.updateLimitsProfile(oldName, newName, limits)
     }
 
+    fun saveAppProfile(name: String) {
+        performHapticClick()
+        controller.saveAppProfile(name)
+    }
+
+    fun loadAppProfile(name: String) {
+        performHapticClick()
+        controller.loadAppProfile(name)
+    }
+
+    fun renameAppProfile(oldName: String, newName: String): Boolean = controller.renameAppProfile(oldName, newName)
+
+    fun deleteAppProfile(name: String) {
+        performHapticHeavyClick()
+        controller.deleteAppProfile(name)
+    }
+
     fun deleteLimitsProfile(name: String) {
         performHapticHeavyClick()
         controller.deleteLimitsProfile(name)
@@ -161,6 +178,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setShutterFlashScreenEnabled(enabled: Boolean) {
         controller.setShutterFlashScreenEnabled(enabled)
+    }
+
+    fun setUnderExposureShortcutEnabled(enabled: Boolean) {
+        controller.setUnderExposureShortcutEnabled(enabled)
+    }
+
+    fun setUnderExposureEvThreshold(threshold: Float) {
+        controller.setUnderExposureEvThreshold(threshold)
+    }
+
+    fun setUnderExposureDelaySeconds(seconds: Int) {
+        controller.setUnderExposureDelaySeconds(seconds)
     }
 
     fun setControlHapticsEnabled(enabled: Boolean) {

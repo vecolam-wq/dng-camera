@@ -94,6 +94,10 @@ data class CameraUiState(
     val isShutterVibrationEnabled: Boolean = false,     // Predvolene vypnuté pre maximálnu ostrosť bez otrasu
     val isShutterFlashScreenEnabled: Boolean = false,   // Predvolene vypnuté bez rušivého blikania
 
+    // Profily aplikácie (všetky nastavenia)
+    val appProfiles: List<com.example.data.AppProfile> = emptyList(),
+    val activeAppProfileName: String? = null,
+
     // Haptika: ovládacie prvky (slidery, tlačidlá) a krúžok ostrenia v lupe zvlášť
     val isControlHapticsEnabled: Boolean = true,
     val isFocusRingHapticsEnabled: Boolean = true,
@@ -128,7 +132,13 @@ data class CameraUiState(
     // Interný Fullscreen prehliadač poslednej snímky
     val isFullscreenViewerOpen: Boolean = false,
     val fullscreenPhotoResult: DngSaveResult? = null,
-    val dngProfileName: String = "PureRaw"
+    val dngProfileName: String = "PureRaw",
+
+    // Skratka na inú kameru pri silnej podexpozícii
+    val isUnderExposureShortcutEnabled: Boolean = true,
+    val underExposureEvThreshold: Float = -2.5f,
+    val underExposureDelaySeconds: Int = 2,
+    val rawEvDiff: Double = 0.0
 ) {
     val isIsoLocked: Boolean
         get() = manualIso != null

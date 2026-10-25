@@ -19,9 +19,15 @@ import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.MediaStore
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +57,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Camera
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashAuto
@@ -111,6 +118,7 @@ import com.example.camera.SliderMode
 import com.example.data.DngSaveResult
 import com.example.model.CameraSensorInfo
 import com.example.ui.components.CameraSettingsDialog
+import com.example.ui.components.ProfileIo
 import com.example.ui.components.DmfLoupeView
 import com.example.ui.components.FocusIndicatorView
 import com.example.ui.components.LensSelectorPills
@@ -122,6 +130,7 @@ import com.example.ui.theme.RawSurfaceDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @Composable
 fun CameraScreen(
@@ -301,6 +310,23 @@ private fun CameraContent(
             onUpdateProfile = { oldName, newName, limits -> viewModel.updateLimitsProfile(oldName, newName, limits) },
             profileNameExists = { name -> viewModel.controller.profileNameExists(name) },
             nextFreeProfileName = { name -> viewModel.controller.nextFreeProfileName(name) },
+            profileIo = ProfileIo(
+                appProfiles = uiState.appProfiles,
+                activeAppProfileName = uiState.activeAppProfileName,
+                saveAppProfile = { name -> viewModel.saveAppProfile(name) },
+                loadAppProfile = { name -> viewModel.loadAppProfile(name) },
+                renameAppProfile = { old, new -> viewModel.renameAppProfile(old, new) },
+                deleteAppProfile = { name -> viewModel.deleteAppProfile(name) },
+                appProfileNameExists = { name -> viewModel.controller.appProfileNameExists(name) },
+                nextFreeAppProfileName = { name -> viewModel.controller.nextFreeAppProfileName(name) },
+                exportLimitsProfile = { name -> viewModel.controller.exportLimitsProfile(name) },
+                exportAppProfile = { name -> viewModel.controller.exportAppProfile(name) },
+                exportBackup = { viewModel.controller.exportBackup() },
+                parseImport = { text -> viewModel.controller.parseImportFile(text) },
+                addImportedLimitsProfile = { profile, name -> viewModel.controller.addImportedLimitsProfile(profile, name) },
+                addImportedAppProfile = { profile, name -> viewModel.controller.addImportedAppProfile(profile, name) },
+                restoreBackup = { backup -> viewModel.controller.restoreBackup(backup) }
+            ),
             onResetAllToDefaults = { viewModel.resetAllLimitsToDefault() },
             onLoadQuickPreset = { slot -> viewModel.loadQuickPreset(slot) },
             onSaveQuickPreset = { slot, name -> viewModel.saveQuickPreset(slot, name) },
@@ -315,6 +341,12 @@ private fun CameraContent(
             timelapseIntervalSeconds = uiState.timelapseIntervalSeconds,
             timelapseDurationMinutes = uiState.timelapseDurationMinutes,
             storageAvailableFormatted = uiState.storageAvailableFormatted,
+            isUnderExposureShortcutEnabled = uiState.isUnderExposureShortcutEnabled,
+            underExposureEvThreshold = uiState.underExposureEvThreshold,
+            underExposureDelaySeconds = uiState.underExposureDelaySeconds,
+            onToggleUnderExposureShortcut = { enabled -> viewModel.setUnderExposureShortcutEnabled(enabled) },
+            onChangeUnderExposureEvThreshold = { threshold -> viewModel.setUnderExposureEvThreshold(threshold) },
+            onChangeUnderExposureDelaySeconds = { sec -> viewModel.setUnderExposureDelaySeconds(sec) },
             onChangeTimelapseInterval = { sec -> viewModel.controller.setTimelapseInterval(sec) },
             onChangeTimelapseDuration = { mins -> viewModel.controller.setTimelapseDuration(mins) },
             onDismiss = { showSettingsDialog = false }
@@ -342,8 +374,44 @@ private fun CameraContent(
             )
         }
 
-        // Eco OLED Blackout overlay počas aktívneho časozberu
+        // Eco OLED Blackout overlay počas aktívneho časozberu (s orientáciou, batériou a časom)
         if (uiState.isTimelapseOledDimmed) {
+            val context = LocalContext.current
+            val batteryManager = remember(context) { context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager }
+            var batteryPct by remember { mutableIntStateOf(batteryManager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1) }
+
+            val startTimeMs = remember(uiState.isTimelapseRunning) { System.currentTimeMillis() }
+            var elapsedSec by remember { mutableStateOf(0L) }
+
+            LaunchedEffect(uiState.isTimelapseRunning) {
+                while (uiState.isTimelapseRunning) {
+                    elapsedSec = maxOf(0L, (System.currentTimeMillis() - startTimeMs) / 1000L)
+                    batteryManager?.let {
+                        batteryPct = it.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    }
+                    delay(1000L)
+                }
+            }
+
+            fun formatDuration(seconds: Long): String {
+                val h = seconds / 3600
+                val m = (seconds % 3600) / 60
+                val s = seconds % 60
+                return if (h > 0) String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+                else String.format(Locale.US, "%02d:%02d", m, s)
+            }
+
+            val durationMin = uiState.timelapseDurationMinutes
+            val remainingText = if (durationMin > 0) {
+                val totalSec = durationMin * 60L
+                val remSec = maxOf(0L, totalSec - elapsedSec)
+                formatDuration(remSec)
+            } else {
+                "∞"
+            }
+            val elapsedText = formatDuration(elapsedSec)
+            val batteryText = if (batteryPct >= 0) "🔋 $batteryPct %" else ""
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -354,27 +422,85 @@ private fun CameraContent(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 10.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp)
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "TIMELAPSE ACTIVE",
+                            color = RawAmber.copy(alpha = 0.85f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 2.sp
+                        )
+                        if (batteryText.isNotEmpty()) {
+                            Text(
+                                text = "•  $batteryText",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+
                     Text(
-                        text = "TIMELAPSE ACTIVE",
-                        color = RawAmber.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 2.sp
-                    )
-                    Text(
-                        text = "${uiState.timelapseShotCount} shots captured",
+                        text = "${uiState.timelapseShotCount} snímok",
                         color = Color.White,
-                        fontSize = 28.sp,
+                        fontSize = if (isLandscape) 26.sp else 32.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+
+                    if (isLandscape) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Text(
+                                text = "Uplynulo: $elapsedText",
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(
+                                text = "Zostáva: $remainingText",
+                                color = RawAmber.copy(alpha = 0.85f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Uplynulo: $elapsedText",
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(
+                                text = if (durationMin > 0) "Zostáva: $remainingText" else "Trvanie: Neobmedzené",
+                                color = RawAmber.copy(alpha = 0.85f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(if (isLandscape) 6.dp else 14.dp))
+
                     Text(
-                        text = "Tap anywhere to wake & stop",
-                        color = Color.White.copy(alpha = 0.5f),
+                        text = "Ťukni kdekoľvek pre prebudenie",
+                        color = Color.White.copy(alpha = 0.4f),
                         fontSize = 11.sp
                     )
                 }
@@ -580,23 +706,22 @@ private fun LandscapeCameraLayout(
                 .zIndex(if (uiState.isShutterModeSelectorOpen) 20f else 0f),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (uiState.activeSlider != SliderMode.NONE) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(44.dp)
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ManualControlSliders(
-                        uiState = uiState,
-                        onSetManualIso = { viewModel.setManualIso(it) },
-                        onUnlockIso = { viewModel.unlockIso() },
-                        onSetManualExposureTime = { viewModel.setManualExposureTime(it) },
-                        onUnlockExposureTime = { viewModel.unlockExposureTime() },
-                        isVertical = true
-                    )
-                }
+            // Pevný vyhradený slot 44 dp – tlačidlá menu vpravo už nikdy neodskočia
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(44.dp)
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                ManualControlSliders(
+                    uiState = uiState,
+                    onSetManualIso = { viewModel.setManualIso(it) },
+                    onUnlockIso = { viewModel.unlockIso() },
+                    onSetManualExposureTime = { viewModel.setManualExposureTime(it) },
+                    onUnlockExposureTime = { viewModel.unlockExposureTime() },
+                    isVertical = true
+                )
             }
 
             Column(
@@ -739,12 +864,26 @@ private fun ViewfinderSurface(
             Pair(containerWidthPx, containerWidthPx / sensorAspectRatio)
         }
 
+        val context = LocalContext.current
         val density = LocalDensity.current
         val targetWidthDp = with(density) { targetWidthPx.toDp() }
         val targetHeightDp = with(density) { targetHeightPx.toDp() }
 
         val viewWidthInt = targetWidthPx.toInt()
         val viewHeightInt = targetHeightPx.toInt()
+
+        val isSevereUnderExposed = uiState.isUnderExposureShortcutEnabled &&
+                uiState.rawEvDiff <= uiState.underExposureEvThreshold.toDouble()
+        var showUnderExposureButton by remember { mutableStateOf(false) }
+
+        LaunchedEffect(isSevereUnderExposed, uiState.underExposureDelaySeconds, isDmfOpen) {
+            if (isSevereUnderExposed && !isDmfOpen) {
+                delay(uiState.underExposureDelaySeconds * 1000L)
+                showUnderExposureButton = true
+            } else {
+                showUnderExposureButton = false
+            }
+        }
 
         val activeFocusPoint = uiState.focusPoint ?: Offset(viewWidthInt / 2f, viewHeightInt / 2f)
 
@@ -934,6 +1073,50 @@ private fun ViewfinderSurface(
                 }
             }
 
+            // Diskrétne tlačidlo inej kamery pri silnej podexpozícii v pravom hornom rohu hľadáčika (štýlovo rovnaké ako 1:1)
+            AnimatedVisibility(
+                visible = showUnderExposureButton,
+                enter = fadeIn(animationSpec = tween(300)) + scaleIn(animationSpec = tween(300), initialScale = 0.8f),
+                exit = fadeOut(animationSpec = tween(200)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .zIndex(58f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            try {
+                                val cameraIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(Intent.createChooser(cameraIntent, "Otvoriť fotoaparát"))
+                            } catch (_: Exception) {}
+                        }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(RawDarkBackground.copy(alpha = 0.75f))
+                            .border(1.dp, RawAmber.copy(alpha = 0.9f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CameraAlt,
+                            contentDescription = "Otvoriť inú kameru",
+                            tint = RawAmber,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
             if (uiState.exposureCountdownText != null) {
                 Box(
                     modifier = Modifier
@@ -986,7 +1169,13 @@ private fun configureTransform(
         matrix.setRectToRect(viewRect, bufferRect, Matrix.ScaleToFit.FILL)
         val scale = maxOf(viewHeight.toFloat() / previewH, viewWidth.toFloat() / previewW)
         matrix.postScale(scale, scale, centerX, centerY)
-        matrix.postRotate(270f, centerX, centerY)
+        val displayRotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            textureView.context.display?.rotation ?: Surface.ROTATION_0
+        } else {
+            (textureView.context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.rotation
+        }
+        val rotationAngle = if (displayRotation == Surface.ROTATION_270) 90f else 270f
+        matrix.postRotate(rotationAngle, centerX, centerY)
     } else {
         matrix.reset()
     }

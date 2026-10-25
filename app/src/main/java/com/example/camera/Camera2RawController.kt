@@ -36,6 +36,9 @@ import com.example.data.DngSaveResult
 import com.example.data.DngStorageService
 import com.example.data.LensLimitItem
 import com.example.data.LimitsProfile
+import com.example.data.AppProfile
+import com.example.data.ImportedFile
+import com.example.data.SettingsBackup
 import com.example.model.CameraSensorInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -177,6 +180,13 @@ class Camera2RawController(
             Log.w(TAG, "Cannot enable orientation listener", e)
         }
 
+        loadSettingsFromPrefs()
+        refreshStorageInfo()
+        discoverCameras()
+    }
+
+    /** Načíta všetky nastavenia z preferencií do stavu (pri štarte a po načítaní profilu aplikácie / zálohy). */
+    private fun loadSettingsFromPrefs() {
         val prefs = context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
         val presets = (1..QUICK_PRESET_COUNT).map { loadPresetFromPrefs(prefs, it, "Preset $it") }
         val savedActiveSlot = if (prefs.contains("active_slot")) prefs.getInt("active_slot", -1).takeIf { it in 1..QUICK_PRESET_COUNT } else null
@@ -198,6 +208,9 @@ class Camera2RawController(
         val activeProfile = preferences.getActiveProfileName()
         val savedTimelapseInterval = preferences.getTimelapseInterval().coerceIn(3, 10)
         val savedTimelapseDuration = preferences.getTimelapseDuration()
+        val underExpEnabled = preferences.isUnderExposureShortcutEnabled()
+        val underExpThreshold = preferences.getUnderExposureEvThreshold()
+        val underExpDelay = preferences.getUnderExposureDelaySeconds()
 
         _uiState.update {
             it.copy(
@@ -219,11 +232,112 @@ class Camera2RawController(
                 bracketingEvStep = bracketingStep,
                 timelapseIntervalSeconds = savedTimelapseInterval,
                 timelapseDurationMinutes = savedTimelapseDuration,
-                dngProfileName = profileName
+                dngProfileName = profileName,
+                appProfiles = preferences.getAppProfiles(),
+                activeAppProfileName = preferences.getActiveAppProfileName(),
+                isUnderExposureShortcutEnabled = underExpEnabled,
+                underExposureEvThreshold = underExpThreshold,
+                underExposureDelaySeconds = underExpDelay
             )
         }
-        refreshStorageInfo()
+    }
+
+    /** Po zmene všetkých nastavení naraz: znova načítať stav, objektívy a otvoriť kameru. */
+    private fun reloadAllFromPreferences() {
+        loadSettingsFromPrefs()
         discoverCameras()
+        val lensKey = _uiState.value.selectedLens?.uniqueKey ?: "default"
+        _uiState.update {
+            it.copy(
+                maxAutoIsoLimit = preferences.getMaxAutoIso(lensKey),
+                antiBlurMinShutterSpeedNs = preferences.getAntiBlurMinShutterSpeed(lensKey)
+            )
+        }
+        reopenCurrentCamera()
+    }
+
+    // --- Profily aplikácie, export/import a kompletná záloha ---
+
+    private fun refreshProfileLists() {
+        _uiState.update {
+            it.copy(
+                savedProfiles = preferences.getProfiles(),
+                activeProfileName = preferences.getActiveProfileName(),
+                appProfiles = preferences.getAppProfiles(),
+                activeAppProfileName = preferences.getActiveAppProfileName()
+            )
+        }
+    }
+
+    fun appProfileNameExists(name: String): Boolean = preferences.appProfileNameExists(name)
+
+    fun nextFreeAppProfileName(baseName: String): String = preferences.nextFreeAppProfileName(baseName)
+
+    /** Uloží aktuálne nastavenia ako profil aplikácie (rovnaký názov = prepis, UI sa pýta vopred). */
+    fun saveAppProfile(name: String) {
+        val trimmed = name.trim().ifEmpty { "Setup ${System.currentTimeMillis() % 10000}" }
+        val snapshot = SettingsBackup.snapshot(context)
+        preferences.saveAppProfile(AppProfile(trimmed, System.currentTimeMillis(), snapshot.toString()))
+        preferences.setActiveAppProfileName(trimmed)
+        refreshProfileLists()
+        CameraDiagnostics.log("APP_PROFILE", "Uložený profil aplikácie '$trimmed'")
+    }
+
+    fun loadAppProfile(name: String) {
+        val profile = preferences.getAppProfiles().find { it.name == name } ?: return
+        SettingsBackup.apply(context, JSONObject(profile.settingsJson))
+        preferences.setActiveAppProfileName(profile.name)
+        reloadAllFromPreferences()
+        CameraDiagnostics.log("APP_PROFILE", "Načítaný profil aplikácie '${profile.name}'")
+    }
+
+    fun renameAppProfile(oldName: String, newName: String): Boolean {
+        val ok = preferences.renameAppProfile(oldName, newName)
+        if (ok) refreshProfileLists()
+        return ok
+    }
+
+    fun deleteAppProfile(name: String) {
+        preferences.deleteAppProfile(name)
+        refreshProfileLists()
+    }
+
+    fun exportLimitsProfile(name: String): String? =
+        preferences.getProfiles().find { it.name == name }?.let { SettingsBackup.limitsProfileFile(it) }
+
+    fun exportAppProfile(name: String): String? =
+        preferences.getAppProfiles().find { it.name == name }?.let { SettingsBackup.appProfileFile(it) }
+
+    fun exportBackup(): String = SettingsBackup.backupFile(
+        SettingsBackup.snapshot(context),
+        preferences.getProfiles(),
+        preferences.getAppProfiles()
+    )
+
+    fun parseImportFile(text: String): ImportedFile = SettingsBackup.parseFile(text)
+
+    /** Pridá importovaný profil limitov pod zvoleným názvom (prípadný prepis potvrdil používateľ). */
+    fun addImportedLimitsProfile(profile: LimitsProfile, name: String) {
+        val list = preferences.getProfiles().filterNot { it.name.equals(name, ignoreCase = true) }
+        preferences.replaceAllProfiles(listOf(profile.copy(name = name.trim(), timestamp = System.currentTimeMillis())) + list)
+        refreshProfileLists()
+        CameraDiagnostics.log("IMPORT", "Importovaný profil limitov '$name'")
+    }
+
+    fun addImportedAppProfile(profile: AppProfile, name: String) {
+        preferences.saveAppProfile(profile.copy(name = name.trim(), timestamp = System.currentTimeMillis()))
+        refreshProfileLists()
+        CameraDiagnostics.log("IMPORT", "Importovaný profil aplikácie '$name'")
+    }
+
+    /** Obnoví kompletnú zálohu: všetky nastavenia aj obe knižnice profilov. */
+    fun restoreBackup(backup: ImportedFile.BackupFile) {
+        SettingsBackup.apply(context, backup.settings)
+        preferences.replaceAllProfiles(backup.limitsProfiles)
+        preferences.replaceAllAppProfiles(backup.appProfiles)
+        preferences.setActiveAppProfileName(null)
+        reloadAllFromPreferences()
+        CameraDiagnostics.log("IMPORT", "Obnovená záloha: ${backup.limitsProfiles.size} profilov limitov, ${backup.appProfiles.size} profilov aplikácie")
     }
 
     // --- JSON Serializácia pre 3 Rýchle predvoľby ---
@@ -462,6 +576,22 @@ class Camera2RawController(
         context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
             .edit().putBoolean("shutter_flash_screen", enabled).apply()
         _uiState.update { it.copy(isShutterFlashScreenEnabled = enabled) }
+    }
+
+    fun setUnderExposureShortcutEnabled(enabled: Boolean) {
+        preferences.setUnderExposureShortcutEnabled(enabled)
+        _uiState.update { it.copy(isUnderExposureShortcutEnabled = enabled) }
+    }
+
+    fun setUnderExposureEvThreshold(threshold: Float) {
+        preferences.setUnderExposureEvThreshold(threshold)
+        _uiState.update { it.copy(underExposureEvThreshold = threshold) }
+    }
+
+    fun setUnderExposureDelaySeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(1, 5)
+        preferences.setUnderExposureDelaySeconds(clamped)
+        _uiState.update { it.copy(underExposureDelaySeconds = clamped) }
     }
 
     // --- Interný Fullscreen prehliadač fotografií ---
@@ -1283,6 +1413,7 @@ class Camera2RawController(
                     exposureTimeNs = displayExpTime,
                     exposureTimeFormatted = expFormatted,
                     evOffsetFormatted = evFormatted,
+                    rawEvDiff = evDiff,
                     isFocused = isAfFocused
                 )
             }

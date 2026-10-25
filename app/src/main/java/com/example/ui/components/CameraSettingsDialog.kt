@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
@@ -81,6 +84,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.camera.CameraDiagnostics
 import com.example.camera.CameraUtils
 import com.example.camera.QuickPreset
+import com.example.data.AppProfile
+import com.example.data.ImportedFile
 import com.example.data.LensLimitItem
 import com.example.data.LimitsProfile
 import com.example.model.CameraSensorInfo
@@ -139,6 +144,12 @@ fun CameraSettingsDialog(
     timelapseDurationMinutes: Int = 0,
     storageAvailableFormatted: String = "",
     currentLimitsProvider: () -> Map<String, LensLimitItem> = { emptyMap() },
+    isUnderExposureShortcutEnabled: Boolean = true,
+    underExposureEvThreshold: Float = -2.5f,
+    underExposureDelaySeconds: Int = 2,
+    onToggleUnderExposureShortcut: (Boolean) -> Unit = {},
+    onChangeUnderExposureEvThreshold: (Float) -> Unit = {},
+    onChangeUnderExposureDelaySeconds: (Int) -> Unit = {},
     onToggleVisibility: (String, Boolean) -> Unit,
     onSelectMaxIso: (Int) -> Unit,
     onSelectAntiBlurShutter: (Long) -> Unit,
@@ -148,6 +159,7 @@ fun CameraSettingsDialog(
     onUpdateProfile: (String, String, Map<String, LensLimitItem>) -> Boolean = { _, _, _ -> false },
     profileNameExists: (String) -> Boolean = { false },
     nextFreeProfileName: (String) -> String = { it },
+    profileIo: ProfileIo = ProfileIo(),
     onResetAllToDefaults: () -> Unit = {},
     onLoadQuickPreset: (Int) -> Unit = {},
     onSaveQuickPreset: (Int, String) -> Unit = { _, _ -> },
@@ -281,7 +293,8 @@ fun CameraSettingsDialog(
                         SettingsTab.PROFILES -> ProfilesTab(
                             savedProfiles, activeProfileName, lenses,
                             onSaveProfile, onLoadProfile, onDeleteProfile,
-                            onUpdateProfile, profileNameExists, nextFreeProfileName
+                            onUpdateProfile, profileNameExists, nextFreeProfileName,
+                            profileIo
                         )
                         SettingsTab.MODES -> ModesTab(
                             timelapseIntervalSeconds, timelapseDurationMinutes, storageAvailableFormatted,
@@ -295,7 +308,10 @@ fun CameraSettingsDialog(
                             isFocusRingHapticsEnabled, onToggleFocusRingHaptics,
                             isShutterVibrationEnabled, onToggleShutterVibration,
                             isShutterFlashScreenEnabled, onToggleShutterFlashScreen,
-                            lenses, onToggleVisibility
+                            lenses, onToggleVisibility,
+                            isUnderExposureShortcutEnabled, onToggleUnderExposureShortcut,
+                            underExposureEvThreshold, onChangeUnderExposureEvThreshold,
+                            underExposureDelaySeconds, onChangeUnderExposureDelaySeconds
                         )
                         SettingsTab.HELP -> HelpTab()
                         SettingsTab.LOGS -> LogsTab()
@@ -620,12 +636,45 @@ private fun LimitSliderCard(
     }
 }
 
-/** Krok v práci s profilom: konflikt názvu pri ukladaní, úprava alebo mazanie. */
+/** Funkcie pre profily aplikácie, súbory a zálohu (spojené, aby dialóg nemal desiatky parametrov). */
+class ProfileIo(
+    val appProfiles: List<AppProfile> = emptyList(),
+    val activeAppProfileName: String? = null,
+    val saveAppProfile: (String) -> Unit = {},
+    val loadAppProfile: (String) -> Unit = {},
+    val renameAppProfile: (String, String) -> Boolean = { _, _ -> false },
+    val deleteAppProfile: (String) -> Unit = {},
+    val appProfileNameExists: (String) -> Boolean = { false },
+    val nextFreeAppProfileName: (String) -> String = { it },
+    val exportLimitsProfile: (String) -> String? = { null },
+    val exportAppProfile: (String) -> String? = { null },
+    val exportBackup: () -> String = { "" },
+    val parseImport: (String) -> ImportedFile = { ImportedFile.Invalid("Not available") },
+    val addImportedLimitsProfile: (LimitsProfile, String) -> Unit = { _, _ -> },
+    val addImportedAppProfile: (AppProfile, String) -> Unit = { _, _ -> },
+    val restoreBackup: (ImportedFile.BackupFile) -> Unit = {}
+)
+
+/** Krok v práci s profilmi: konflikty názvov, úpravy, mazanie, import a obnova. */
 private sealed interface ProfileAction {
     data class NameTaken(val name: String) : ProfileAction
     data class Edit(val profile: LimitsProfile) : ProfileAction
+    data class LimitsMenu(val profile: LimitsProfile) : ProfileAction
     data class ConfirmDelete(val name: String) : ProfileAction
+    data class AppNameTaken(val name: String) : ProfileAction
+    data class AppMenu(val profile: AppProfile) : ProfileAction
+    data class AppRename(val profile: AppProfile) : ProfileAction
+    data class AppConfirmLoad(val profile: AppProfile) : ProfileAction
+    data class AppConfirmUpdate(val profile: AppProfile) : ProfileAction
+    data class AppConfirmDelete(val profile: AppProfile) : ProfileAction
+    data class ImportLimits(val profile: LimitsProfile) : ProfileAction
+    data class ImportApp(val profile: AppProfile) : ProfileAction
+    data class ConfirmRestore(val backup: ImportedFile.BackupFile) : ProfileAction
+    data class Message(val title: String, val text: String) : ProfileAction
 }
+
+private fun fileStamp(): String = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+private fun safeFileName(name: String): String = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "profile" }
 
 @Composable
 private fun ProfilesTab(
@@ -637,89 +686,165 @@ private fun ProfilesTab(
     onDeleteProfile: (String) -> Unit,
     onUpdateProfile: (String, String, Map<String, LensLimitItem>) -> Boolean,
     profileNameExists: (String) -> Boolean,
-    nextFreeProfileName: (String) -> String
+    nextFreeProfileName: (String) -> String,
+    io: ProfileIo
 ) {
+    val context = LocalContext.current
     var profileNameInput by remember { mutableStateOf("") }
+    var appNameInput by remember { mutableStateOf("") }
     var action by remember { mutableStateOf<ProfileAction?>(null) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var pendingExport by remember { mutableStateOf<String?>(null) }
 
-    fun trySave() {
-        val name = profileNameInput.trim().ifEmpty {
-            "Profile ${SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())}"
+    // Zápis exportu do súboru, ktorý si používateľ vybral (Storage Access Framework)
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val text = pendingExport
+        pendingExport = null
+        if (uri != null && text != null) {
+            statusText = try {
+                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                "Saved to file."
+            } catch (e: Exception) {
+                "Export failed: ${e.message}"
+            }
         }
-        if (profileNameExists(name)) {
-            action = ProfileAction.NameTaken(name)
-        } else {
+    }
+    fun export(fileName: String, text: String?) {
+        if (text == null) return
+        pendingExport = text
+        exportLauncher.launch(fileName)
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = try {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        } catch (e: Exception) {
+            null
+        }
+        if (text == null) {
+            action = ProfileAction.Message("Import failed", "The file can't be opened.")
+            return@rememberLauncherForActivityResult
+        }
+        when (val parsed = io.parseImport(text)) {
+            is ImportedFile.LimitsProfileFile -> {
+                if (profileNameExists(parsed.profile.name)) action = ProfileAction.ImportLimits(parsed.profile)
+                else {
+                    io.addImportedLimitsProfile(parsed.profile, parsed.profile.name)
+                    statusText = "Imported limit profile “${parsed.profile.name}”."
+                }
+            }
+            is ImportedFile.AppProfileFile -> {
+                if (io.appProfileNameExists(parsed.profile.name)) action = ProfileAction.ImportApp(parsed.profile)
+                else {
+                    io.addImportedAppProfile(parsed.profile, parsed.profile.name)
+                    statusText = "Imported app profile “${parsed.profile.name}”."
+                }
+            }
+            is ImportedFile.BackupFile -> action = ProfileAction.ConfirmRestore(parsed)
+            is ImportedFile.Invalid -> action = ProfileAction.Message("Import failed", parsed.reason)
+        }
+    }
+
+    fun trySaveLimits() {
+        val name = profileNameInput.trim().ifEmpty { "Profile ${SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())}" }
+        if (profileNameExists(name)) action = ProfileAction.NameTaken(name)
+        else {
             onSaveProfile(name)
             profileNameInput = ""
         }
     }
 
-    SectionHeader("SAVE CURRENT LIMITS AS PROFILE", first = true)
-    SettingsCard(verticalPadding = 10.dp) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AppTextField(
-                value = profileNameInput,
-                onValueChange = { profileNameInput = it },
-                placeholder = "Profile name",
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = { trySave() },
-                colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(Icons.Default.Save, contentDescription = "Save", tint = Color.Black, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Save", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
+    fun trySaveApp() {
+        val name = appNameInput.trim().ifEmpty { "Setup ${SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())}" }
+        if (io.appProfileNameExists(name)) action = ProfileAction.AppNameTaken(name)
+        else {
+            io.saveAppProfile(name)
+            appNameInput = ""
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            "A profile stores Max auto ISO and the anti-blur limit of every lens. An existing name is never overwritten without asking.",
-            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-        )
     }
 
-    SectionHeader("SAVED PROFILES")
-    if (savedProfiles.isEmpty()) {
-        Text("No profiles yet.", color = DimText, fontSize = 11.sp)
-    }
+    // ===== Profily limitov =====
+    SectionHeader("LIMIT PROFILES", first = true)
+    Text(
+        "Max auto ISO and the anti-blur limit of every lens.",
+        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    SaveNameRow(value = profileNameInput, onValueChange = { profileNameInput = it }, placeholder = "New limit profile name", onSave = { trySaveLimits() })
+    Spacer(modifier = Modifier.height(6.dp))
+    if (savedProfiles.isEmpty()) Text("No limit profiles yet.", color = DimText, fontSize = 11.sp)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         savedProfiles.forEach { profile ->
-            val isActive = profile.name == activeProfileName
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(RawSurfaceVariant)
-                    .border(if (isActive) 1.5.dp else 0.dp, if (isActive) RawAmber else Color.Transparent, RoundedCornerShape(12.dp))
-                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(profile.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val dateStr = SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(profile.timestamp))
-                    Text("Saved $dateStr", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                }
-                Button(
-                    onClick = { onLoadProfile(profile.name) },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (isActive) RawDarkBackground else RawAmber),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.height(30.dp)
-                ) {
-                    Text(if (isActive) "Loaded" else "Load", color = if (isActive) RawAmber else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                IconButton(onClick = { action = ProfileAction.Edit(profile) }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = { action = ProfileAction.ConfirmDelete(profile.name) }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = DangerText, modifier = Modifier.size(16.dp))
-                }
-            }
+            ProfileRow(
+                name = profile.name,
+                timestamp = profile.timestamp,
+                isActive = profile.name == activeProfileName,
+                onLoad = { onLoadProfile(profile.name) },
+                onMenu = { action = ProfileAction.LimitsMenu(profile) }
+            )
         }
     }
 
+    // ===== Profily aplikácie =====
+    SectionHeader("APP PROFILES")
+    Text(
+        "Everything at once: haptics, modes, shutter feedback, visible lenses, current limits and presets 1–6.",
+        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    SaveNameRow(value = appNameInput, onValueChange = { appNameInput = it }, placeholder = "New app profile name", onSave = { trySaveApp() })
+    Spacer(modifier = Modifier.height(6.dp))
+    if (io.appProfiles.isEmpty()) Text("No app profiles yet.", color = DimText, fontSize = 11.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        io.appProfiles.forEach { profile ->
+            ProfileRow(
+                name = profile.name,
+                timestamp = profile.timestamp,
+                isActive = profile.name == io.activeAppProfileName,
+                onLoad = { action = ProfileAction.AppConfirmLoad(profile) },
+                onMenu = { action = ProfileAction.AppMenu(profile) }
+            )
+        }
+    }
+
+    // ===== Súbory a záloha =====
+    SectionHeader("FILES & BACKUP")
+    SettingsCard(verticalPadding = 10.dp) {
+        Text(
+            "A full backup contains all settings, presets and both profile libraries. Import recognises limit profiles, app profiles and backups.",
+            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.FileOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Import file", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Button(
+                onClick = { export("pureraw-backup-${fileStamp()}.json", io.exportBackup()) },
+                colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.Save, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Full backup", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        statusText?.let {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(it, color = RawAmber, fontSize = 11.sp)
+        }
+    }
+
+    // ===== Dialógy =====
     when (val a = action) {
         null -> Unit
         is ProfileAction.NameTaken -> {
@@ -729,29 +854,29 @@ private fun ProfilesTab(
                 message = "Overwrite the saved profile with the current limits, or keep it and save a new one as “$newName”?",
                 confirmLabel = "Overwrite",
                 danger = true,
-                onConfirm = {
-                    onSaveProfile(a.name)
-                    profileNameInput = ""
-                    action = null
-                },
+                onConfirm = { onSaveProfile(a.name); profileNameInput = ""; action = null },
                 onDismiss = { action = null },
                 secondaryLabel = "Save as new",
-                onSecondary = {
-                    onSaveProfile(newName)
-                    profileNameInput = ""
-                    action = null
-                }
+                onSecondary = { onSaveProfile(newName); profileNameInput = ""; action = null }
             )
+        }
+        is ProfileAction.LimitsMenu -> BottomSheetDialog(onDismiss = { action = null }) {
+            Text(a.profile.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Limit profile", color = DimText, fontSize = 10.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            SheetAction(Icons.Default.Edit, "Edit", "Name and limits of every lens") { action = ProfileAction.Edit(a.profile) }
+            SheetAction(Icons.Default.Share, "Export to file", "Save as a .json file (backup, other phone)") {
+                action = null
+                export("pureraw-limits-${safeFileName(a.profile.name)}.json", io.exportLimitsProfile(a.profile.name))
+            }
+            SheetAction(Icons.Default.Delete, "Delete", "Asks for confirmation", danger = true) { action = ProfileAction.ConfirmDelete(a.profile.name) }
         }
         is ProfileAction.ConfirmDelete -> ConfirmDialog(
             title = "Delete “${a.name}”?",
             message = "The profile is removed. Current limits and presets are not changed.",
             confirmLabel = "Delete",
             danger = true,
-            onConfirm = {
-                onDeleteProfile(a.name)
-                action = null
-            },
+            onConfirm = { onDeleteProfile(a.name); action = null },
             onDismiss = { action = null }
         )
         is ProfileAction.Edit -> ProfileEditorDialog(
@@ -761,6 +886,166 @@ private fun ProfilesTab(
             onSave = { newName, limits -> onUpdateProfile(a.profile.name, newName, limits) },
             onClose = { action = null }
         )
+        is ProfileAction.AppNameTaken -> {
+            val newName = remember(a) { io.nextFreeAppProfileName(a.name) }
+            ConfirmDialog(
+                title = "“${a.name}” already exists",
+                message = "Overwrite the saved app profile with the current settings, or keep it and save a new one as “$newName”?",
+                confirmLabel = "Overwrite",
+                danger = true,
+                onConfirm = { io.saveAppProfile(a.name); appNameInput = ""; action = null },
+                onDismiss = { action = null },
+                secondaryLabel = "Save as new",
+                onSecondary = { io.saveAppProfile(newName); appNameInput = ""; action = null }
+            )
+        }
+        is ProfileAction.AppMenu -> BottomSheetDialog(onDismiss = { action = null }) {
+            Text(a.profile.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("App profile", color = DimText, fontSize = 10.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            SheetAction(Icons.Default.Edit, "Rename", "Changes only the name") { action = ProfileAction.AppRename(a.profile) }
+            SheetAction(Icons.Default.Save, "Save current settings here", "Asks before overwriting “${a.profile.name}”") { action = ProfileAction.AppConfirmUpdate(a.profile) }
+            SheetAction(Icons.Default.Share, "Export to file", "Save as a .json file (backup, other phone)") {
+                action = null
+                export("pureraw-setup-${safeFileName(a.profile.name)}.json", io.exportAppProfile(a.profile.name))
+            }
+            SheetAction(Icons.Default.Delete, "Delete", "Asks for confirmation", danger = true) { action = ProfileAction.AppConfirmDelete(a.profile) }
+        }
+        is ProfileAction.AppRename -> {
+            var name by remember(a) { mutableStateOf(a.profile.name) }
+            var error by remember(a) { mutableStateOf<String?>(null) }
+            ConfirmDialog(
+                title = "Rename app profile",
+                message = "Only the name changes. The stored settings stay as they are.",
+                confirmLabel = "Rename",
+                onConfirm = {
+                    when {
+                        name.isBlank() -> error = "The name can't be empty."
+                        io.renameAppProfile(a.profile.name, name) -> action = null
+                        else -> error = "Another app profile is already called “${name.trim()}”."
+                    }
+                },
+                onDismiss = { action = null }
+            ) {
+                AppTextField(value = name, onValueChange = { name = it; error = null }, placeholder = "App profile name")
+                error?.let { Text(it, color = DangerText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+            }
+        }
+        is ProfileAction.AppConfirmLoad -> ConfirmDialog(
+            title = "Load “${a.profile.name}”?",
+            message = "All current settings, limits and presets 1–6 are replaced by this app profile. Save the current setup first if you want to keep it.",
+            confirmLabel = "Load",
+            onConfirm = { io.loadAppProfile(a.profile.name); action = null },
+            onDismiss = { action = null }
+        )
+        is ProfileAction.AppConfirmUpdate -> ConfirmDialog(
+            title = "Overwrite “${a.profile.name}”?",
+            message = "The app profile will store the current settings, limits and presets instead of the saved ones.",
+            confirmLabel = "Overwrite",
+            danger = true,
+            onConfirm = { io.saveAppProfile(a.profile.name); action = null },
+            onDismiss = { action = null }
+        )
+        is ProfileAction.AppConfirmDelete -> ConfirmDialog(
+            title = "Delete “${a.profile.name}”?",
+            message = "The app profile is removed. Current settings are not changed.",
+            confirmLabel = "Delete",
+            danger = true,
+            onConfirm = { io.deleteAppProfile(a.profile.name); action = null },
+            onDismiss = { action = null }
+        )
+        is ProfileAction.ImportLimits -> {
+            val newName = remember(a) { nextFreeProfileName(a.profile.name) }
+            ConfirmDialog(
+                title = "“${a.profile.name}” already exists",
+                message = "Replace your limit profile with the one from the file, or import it as “$newName”?",
+                confirmLabel = "Replace",
+                danger = true,
+                onConfirm = { io.addImportedLimitsProfile(a.profile, a.profile.name); statusText = "Imported limit profile “${a.profile.name}”."; action = null },
+                onDismiss = { action = null },
+                secondaryLabel = "Import as new",
+                onSecondary = { io.addImportedLimitsProfile(a.profile, newName); statusText = "Imported limit profile “$newName”."; action = null }
+            )
+        }
+        is ProfileAction.ImportApp -> {
+            val newName = remember(a) { io.nextFreeAppProfileName(a.profile.name) }
+            ConfirmDialog(
+                title = "“${a.profile.name}” already exists",
+                message = "Replace your app profile with the one from the file, or import it as “$newName”?",
+                confirmLabel = "Replace",
+                danger = true,
+                onConfirm = { io.addImportedAppProfile(a.profile, a.profile.name); statusText = "Imported app profile “${a.profile.name}”."; action = null },
+                onDismiss = { action = null },
+                secondaryLabel = "Import as new",
+                onSecondary = { io.addImportedAppProfile(a.profile, newName); statusText = "Imported app profile “$newName”."; action = null }
+            )
+        }
+        is ProfileAction.ConfirmRestore -> {
+            val created = if (a.backup.created > 0) SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(a.backup.created)) else "unknown date"
+            ConfirmDialog(
+                title = "Restore full backup?",
+                message = "Backup from $created with ${a.backup.limitsProfiles.size} limit profiles and ${a.backup.appProfiles.size} app profiles. " +
+                    "It replaces ALL current settings, presets and profiles. Export a backup of the current state first if you may need it.",
+                confirmLabel = "Restore",
+                danger = true,
+                onConfirm = { io.restoreBackup(a.backup); statusText = "Backup restored."; action = null },
+                onDismiss = { action = null }
+            )
+        }
+        is ProfileAction.Message -> ConfirmDialog(
+            title = a.title,
+            message = a.text,
+            confirmLabel = "OK",
+            onConfirm = { action = null },
+            onDismiss = { action = null }
+        )
+    }
+}
+
+@Composable
+private fun SaveNameRow(value: String, onValueChange: (String) -> Unit, placeholder: String, onSave: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        AppTextField(value = value, onValueChange = onValueChange, placeholder = placeholder, modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.width(8.dp))
+        Button(
+            onClick = onSave,
+            colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Icon(Icons.Default.Save, contentDescription = "Save", tint = Color.Black, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Save", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ProfileRow(name: String, timestamp: Long, isActive: Boolean, onLoad: () -> Unit, onMenu: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(RawSurfaceVariant)
+            .border(if (isActive) 1.5.dp else 0.dp, if (isActive) RawAmber else Color.Transparent, RoundedCornerShape(12.dp))
+            .padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val dateStr = SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(timestamp))
+            Text("Saved $dateStr", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        }
+        Button(
+            onClick = onLoad,
+            colors = ButtonDefaults.buttonColors(containerColor = if (isActive) RawDarkBackground else RawAmber),
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier.height(30.dp)
+        ) {
+            Text(if (isActive) "Loaded" else "Load", color = if (isActive) RawAmber else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Profile options", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -961,7 +1246,13 @@ private fun ColumnScope.GeneralTab(
     isShutterFlashScreenEnabled: Boolean,
     onToggleShutterFlashScreen: (Boolean) -> Unit,
     lenses: List<CameraSensorInfo>,
-    onToggleVisibility: (String, Boolean) -> Unit
+    onToggleVisibility: (String, Boolean) -> Unit,
+    isUnderExposureShortcutEnabled: Boolean,
+    onToggleUnderExposureShortcut: (Boolean) -> Unit,
+    underExposureEvThreshold: Float,
+    onChangeUnderExposureEvThreshold: (Float) -> Unit,
+    underExposureDelaySeconds: Int,
+    onChangeUnderExposureDelaySeconds: (Int) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -987,6 +1278,55 @@ private fun ColumnScope.GeneralTab(
                 onCheckedChange = { onToggleVisibility(lens.uniqueKey, it) },
                 divider = i < lenses.lastIndex
             )
+        }
+    }
+
+    SectionHeader("LOW-LIGHT CAMERA SHORTCUT")
+    SettingsCard {
+        SwitchRow(
+            title = "Otvoriť inú kameru pri podexpozícii",
+            subtitle = "Zobrazí skratku v hľadáčiku pri nedostatku svetla",
+            checked = isUnderExposureShortcutEnabled,
+            onCheckedChange = onToggleUnderExposureShortcut,
+            divider = isUnderExposureShortcutEnabled
+        )
+        if (isUnderExposureShortcutEnabled) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Prah EV odchýlky", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(String.format(Locale.US, "%.1f EV", underExposureEvThreshold), color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                ChipRow(
+                    items = listOf(-2.0f, -2.5f, -3.0f, -3.5f, -4.0f),
+                    isSelected = { abs(underExposureEvThreshold - it) < 0.1f },
+                    label = { String.format(Locale.US, "%.1f", it) },
+                    onClick = onChangeUnderExposureEvThreshold,
+                    spread = true
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Oneskorenie zobrazenia", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("${underExposureDelaySeconds}s", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                ChipRow(
+                    items = listOf(1, 2, 3, 4, 5),
+                    isSelected = { underExposureDelaySeconds == it },
+                    label = { "${it}s" },
+                    onClick = onChangeUnderExposureDelaySeconds,
+                    spread = true
+                )
+            }
         }
     }
 

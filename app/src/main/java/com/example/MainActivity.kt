@@ -30,6 +30,18 @@ class MainActivity : ComponentActivity() {
         // Inicializácia ViewModelu pre spracovanie hardvérovej spúšte
         cameraViewModel = ViewModelProvider(this)[CameraViewModel::class.java]
 
+        // Podpora zobrazenia a prebudenia obrazovky pri zamknutom telefóne (dvojklik bočného tlačidla)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
+
         // Úplný fullscreen režim bez lišty s časom a batériou
         hideSystemBars()
 

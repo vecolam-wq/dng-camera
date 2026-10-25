@@ -112,28 +112,7 @@ class CameraPreferences(context: Context) {
         val jsonStr = prefs.getString(KEY_PROFILES_JSON, null) ?: return emptyList()
         return try {
             val jsonArray = org.json.JSONArray(jsonStr)
-            val list = mutableListOf<LimitsProfile>()
-            for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-                val name = obj.getString("name")
-                val timestamp = obj.optLong("timestamp", System.currentTimeMillis())
-                val limitsObj = obj.optJSONObject("limits")
-                val limitsMap = mutableMapOf<String, LensLimitItem>()
-                if (limitsObj != null) {
-                    val keys = limitsObj.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        val itemObj = limitsObj.getJSONObject(key)
-                        limitsMap[key] = LensLimitItem(
-                            lensKey = key,
-                            maxAutoIso = itemObj.optInt("maxAutoIso", 0),
-                            antiBlurMinShutterNs = itemObj.optLong("antiBlurMinShutterNs", 0L)
-                        )
-                    }
-                }
-                list.add(LimitsProfile(name, timestamp, limitsMap))
-            }
-            list
+            (0 until jsonArray.length()).map { SettingsBackup.limitsProfileFromJson(jsonArray.getJSONObject(it)) }
         } catch (e: Exception) {
             android.util.Log.e("CameraPreferences", "Chyba načítania JSON profilov", e)
             emptyList()
@@ -190,26 +169,78 @@ class CameraPreferences(context: Context) {
     }
 
     private fun persistProfiles(profiles: List<LimitsProfile>) {
-        try {
-            val jsonArray = org.json.JSONArray()
-            for (p in profiles) {
-                val obj = org.json.JSONObject()
-                obj.put("name", p.name)
-                obj.put("timestamp", p.timestamp)
-                val limitsObj = org.json.JSONObject()
-                for ((key, item) in p.limits) {
-                    val itemObj = org.json.JSONObject()
-                    itemObj.put("maxAutoIso", item.maxAutoIso)
-                    itemObj.put("antiBlurMinShutterNs", item.antiBlurMinShutterNs)
-                    limitsObj.put(key, itemObj)
-                }
-                obj.put("limits", limitsObj)
-                jsonArray.put(obj)
-            }
-            prefs.edit().putString(KEY_PROFILES_JSON, jsonArray.toString()).apply()
+        val jsonArray = org.json.JSONArray(profiles.map { SettingsBackup.limitsProfileToJson(it) })
+        prefs.edit().putString(KEY_PROFILES_JSON, jsonArray.toString()).apply()
+    }
+
+    /** Nahradí celú knižnicu profilov limitov (obnova zo zálohy). */
+    fun replaceAllProfiles(profiles: List<LimitsProfile>) {
+        persistProfiles(profiles)
+    }
+
+    // --- Profily aplikácie (všetky nastavenia) ---
+    fun getAppProfiles(): List<AppProfile> {
+        val jsonStr = prefs.getString(SettingsBackup.KEY_APP_PROFILES, null) ?: return emptyList()
+        return try {
+            val arr = org.json.JSONArray(jsonStr)
+            (0 until arr.length()).map { SettingsBackup.appProfileFromJson(arr.getJSONObject(it)) }
         } catch (e: Exception) {
-            android.util.Log.e("CameraPreferences", "Chyba ukladania JSON profilov", e)
+            android.util.Log.e("CameraPreferences", "Chyba načítania profilov aplikácie", e)
+            emptyList()
         }
+    }
+
+    private fun persistAppProfiles(profiles: List<AppProfile>) {
+        val arr = org.json.JSONArray(profiles.map { SettingsBackup.appProfileToJson(it) })
+        prefs.edit().putString(SettingsBackup.KEY_APP_PROFILES, arr.toString()).commit()
+    }
+
+    fun replaceAllAppProfiles(profiles: List<AppProfile>) = persistAppProfiles(profiles)
+
+    fun getActiveAppProfileName(): String? = prefs.getString(SettingsBackup.KEY_ACTIVE_APP_PROFILE, null)
+
+    fun setActiveAppProfileName(name: String?) {
+        val editor = prefs.edit()
+        if (name != null) editor.putString(SettingsBackup.KEY_ACTIVE_APP_PROFILE, name)
+        else editor.remove(SettingsBackup.KEY_ACTIVE_APP_PROFILE)
+        editor.commit()
+    }
+
+    fun appProfileNameExists(name: String, exceptName: String? = null): Boolean =
+        getAppProfiles().any {
+            it.name.equals(name.trim(), ignoreCase = true) &&
+                (exceptName == null || !it.name.equals(exceptName, ignoreCase = true))
+        }
+
+    fun nextFreeAppProfileName(baseName: String): String {
+        val base = baseName.trim()
+        if (!appProfileNameExists(base)) return base
+        var i = 2
+        while (appProfileNameExists("$base ($i)")) i++
+        return "$base ($i)"
+    }
+
+    /** Uloží profil aplikácie; existujúci profil s rovnakým názvom (bez ohľadu na veľkosť písmen) nahradí na jeho mieste. */
+    fun saveAppProfile(profile: AppProfile) {
+        val list = getAppProfiles().toMutableList()
+        val index = list.indexOfFirst { it.name.equals(profile.name, ignoreCase = true) }
+        if (index >= 0) list[index] = profile else list.add(0, profile)
+        persistAppProfiles(list)
+    }
+
+    fun renameAppProfile(oldName: String, newName: String): Boolean {
+        val list = getAppProfiles().toMutableList()
+        val index = list.indexOfFirst { it.name.equals(oldName, ignoreCase = true) }
+        if (index < 0 || appProfileNameExists(newName, exceptName = oldName)) return false
+        list[index] = list[index].copy(name = newName.trim())
+        persistAppProfiles(list)
+        if (getActiveAppProfileName().equals(oldName, ignoreCase = true)) setActiveAppProfileName(newName.trim())
+        return true
+    }
+
+    fun deleteAppProfile(name: String) {
+        persistAppProfiles(getAppProfiles().filterNot { it.name.equals(name, ignoreCase = true) })
+        if (getActiveAppProfileName().equals(name, ignoreCase = true)) setActiveAppProfileName(null)
     }
 
     fun resetAllLensLimits(lensKeys: List<String>) {
@@ -228,6 +259,16 @@ class CameraPreferences(context: Context) {
     fun setTimelapseInterval(seconds: Int) = prefs.edit().putInt("timelapse_interval", seconds).apply()
     fun getTimelapseDuration(): Int = prefs.getInt("timelapse_duration", 0)
     fun setTimelapseDuration(minutes: Int) = prefs.edit().putInt("timelapse_duration", minutes).apply()
+
+    // --- Skratka na inú kameru pri silnej podexpozícii ---
+    fun isUnderExposureShortcutEnabled(): Boolean = prefs.getBoolean("underexp_shortcut_enabled", true)
+    fun setUnderExposureShortcutEnabled(enabled: Boolean) = prefs.edit().putBoolean("underexp_shortcut_enabled", enabled).apply()
+
+    fun getUnderExposureEvThreshold(): Float = prefs.getFloat("underexp_ev_threshold", -2.5f)
+    fun setUnderExposureEvThreshold(threshold: Float) = prefs.edit().putFloat("underexp_ev_threshold", threshold).apply()
+
+    fun getUnderExposureDelaySeconds(): Int = prefs.getInt("underexp_delay_seconds", 2).coerceIn(1, 5)
+    fun setUnderExposureDelaySeconds(seconds: Int) = prefs.edit().putInt("underexp_delay_seconds", seconds.coerceIn(1, 5)).apply()
 }
 
 data class LensLimitItem(
