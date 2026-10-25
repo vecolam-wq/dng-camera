@@ -145,6 +145,9 @@ fun CameraSettingsDialog(
     onSaveProfile: (String) -> Unit = {},
     onLoadProfile: (String) -> Unit = {},
     onDeleteProfile: (String) -> Unit = {},
+    onUpdateProfile: (String, String, Map<String, LensLimitItem>) -> Boolean = { _, _, _ -> false },
+    profileNameExists: (String) -> Boolean = { false },
+    nextFreeProfileName: (String) -> String = { it },
     onResetAllToDefaults: () -> Unit = {},
     onLoadQuickPreset: (Int) -> Unit = {},
     onSaveQuickPreset: (Int, String) -> Unit = { _, _ -> },
@@ -275,7 +278,11 @@ fun CameraSettingsDialog(
                             lenses, selectedLens, onSelectLensForLimits,
                             currentMaxIso, currentAntiBlurShutterNs, onSelectMaxIso, onSelectAntiBlurShutter
                         )
-                        SettingsTab.PROFILES -> ProfilesTab(savedProfiles, activeProfileName, onSaveProfile, onLoadProfile, onDeleteProfile)
+                        SettingsTab.PROFILES -> ProfilesTab(
+                            savedProfiles, activeProfileName, lenses,
+                            onSaveProfile, onLoadProfile, onDeleteProfile,
+                            onUpdateProfile, profileNameExists, nextFreeProfileName
+                        )
                         SettingsTab.MODES -> ModesTab(
                             timelapseIntervalSeconds, timelapseDurationMinutes, storageAvailableFormatted,
                             onChangeTimelapseInterval, onChangeTimelapseDuration,
@@ -613,15 +620,39 @@ private fun LimitSliderCard(
     }
 }
 
+/** Krok v práci s profilom: konflikt názvu pri ukladaní, úprava alebo mazanie. */
+private sealed interface ProfileAction {
+    data class NameTaken(val name: String) : ProfileAction
+    data class Edit(val profile: LimitsProfile) : ProfileAction
+    data class ConfirmDelete(val name: String) : ProfileAction
+}
+
 @Composable
 private fun ProfilesTab(
     savedProfiles: List<LimitsProfile>,
     activeProfileName: String?,
+    lenses: List<CameraSensorInfo>,
     onSaveProfile: (String) -> Unit,
     onLoadProfile: (String) -> Unit,
-    onDeleteProfile: (String) -> Unit
+    onDeleteProfile: (String) -> Unit,
+    onUpdateProfile: (String, String, Map<String, LensLimitItem>) -> Boolean,
+    profileNameExists: (String) -> Boolean,
+    nextFreeProfileName: (String) -> String
 ) {
     var profileNameInput by remember { mutableStateOf("") }
+    var action by remember { mutableStateOf<ProfileAction?>(null) }
+
+    fun trySave() {
+        val name = profileNameInput.trim().ifEmpty {
+            "Profile ${SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())}"
+        }
+        if (profileNameExists(name)) {
+            action = ProfileAction.NameTaken(name)
+        } else {
+            onSaveProfile(name)
+            profileNameInput = ""
+        }
+    }
 
     SectionHeader("SAVE CURRENT LIMITS AS PROFILE", first = true)
     SettingsCard(verticalPadding = 10.dp) {
@@ -634,13 +665,7 @@ private fun ProfilesTab(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Button(
-                onClick = {
-                    val name = profileNameInput.trim().ifEmpty {
-                        "Profile_${SimpleDateFormat("MMM_dd_HH_mm", Locale.US).format(Date())}"
-                    }
-                    onSaveProfile(name)
-                    profileNameInput = ""
-                },
+                onClick = { trySave() },
                 colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
                 shape = RoundedCornerShape(8.dp)
             ) {
@@ -649,6 +674,11 @@ private fun ProfilesTab(
                 Text("Save", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            "A profile stores Max auto ISO and the anti-blur limit of every lens. An existing name is never overwritten without asking.",
+            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+        )
     }
 
     SectionHeader("SAVED PROFILES")
@@ -664,11 +694,11 @@ private fun ProfilesTab(
                     .clip(RoundedCornerShape(12.dp))
                     .background(RawSurfaceVariant)
                     .border(if (isActive) 1.5.dp else 0.dp, if (isActive) RawAmber else Color.Transparent, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(profile.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(profile.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val dateStr = SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(profile.timestamp))
                     Text("Saved $dateStr", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 }
@@ -680,9 +710,158 @@ private fun ProfilesTab(
                 ) {
                     Text(if (isActive) "Loaded" else "Load", color = if (isActive) RawAmber else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-                IconButton(onClick = { onDeleteProfile(profile.name) }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DangerText, modifier = Modifier.size(16.dp))
+                IconButton(onClick = { action = ProfileAction.Edit(profile) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = { action = ProfileAction.ConfirmDelete(profile.name) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = DangerText, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+
+    when (val a = action) {
+        null -> Unit
+        is ProfileAction.NameTaken -> {
+            val newName = remember(a) { nextFreeProfileName(a.name) }
+            ConfirmDialog(
+                title = "“${a.name}” already exists",
+                message = "Overwrite the saved profile with the current limits, or keep it and save a new one as “$newName”?",
+                confirmLabel = "Overwrite",
+                danger = true,
+                onConfirm = {
+                    onSaveProfile(a.name)
+                    profileNameInput = ""
+                    action = null
+                },
+                onDismiss = { action = null },
+                secondaryLabel = "Save as new",
+                onSecondary = {
+                    onSaveProfile(newName)
+                    profileNameInput = ""
+                    action = null
+                }
+            )
+        }
+        is ProfileAction.ConfirmDelete -> ConfirmDialog(
+            title = "Delete “${a.name}”?",
+            message = "The profile is removed. Current limits and presets are not changed.",
+            confirmLabel = "Delete",
+            danger = true,
+            onConfirm = {
+                onDeleteProfile(a.name)
+                action = null
+            },
+            onDismiss = { action = null }
+        )
+        is ProfileAction.Edit -> ProfileEditorDialog(
+            profile = a.profile,
+            lenses = lenses,
+            isLoaded = a.profile.name == activeProfileName,
+            onSave = { newName, limits -> onUpdateProfile(a.profile.name, newName, limits) },
+            onClose = { action = null }
+        )
+    }
+}
+
+/** Editor profilu: názov a limity každého objektívu. */
+@Composable
+private fun ProfileEditorDialog(
+    profile: LimitsProfile,
+    lenses: List<CameraSensorInfo>,
+    isLoaded: Boolean,
+    onSave: (String, Map<String, LensLimitItem>) -> Boolean,
+    onClose: () -> Unit
+) {
+    var name by remember(profile) { mutableStateOf(profile.name) }
+    var limits by remember(profile) {
+        mutableStateOf(lenses.associate { lens ->
+            lens.uniqueKey to (profile.limits[lens.uniqueKey] ?: LensLimitItem(lens.uniqueKey))
+        })
+    }
+    var nameError by remember { mutableStateOf<String?>(null) }
+
+    val isoSteps = CameraUtils.STANDARD_ISO_VALUES.filter { it <= 3200 }
+    val shutterSteps = CameraUtils.STANDARD_EXPOSURE_TIMES_NS
+
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = RawSurfaceDark,
+            modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 720.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Edit profile", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                if (isLoaded) {
+                    Text("This profile is loaded – saved changes apply right away.", color = RawAmber, fontSize = 10.sp)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                AppTextField(value = name, onValueChange = { name = it; nameError = null }, placeholder = "Profile name")
+                nameError?.let { Text(it, color = DangerText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    lenses.forEach { lens ->
+                        val item = limits[lens.uniqueKey] ?: LensLimitItem(lens.uniqueKey)
+                        fun update(newItem: LensLimitItem) { limits = limits + (lens.uniqueKey to newItem) }
+
+                        SectionHeader("${lens.label.uppercase()} LENS")
+                        val isAutoIso = item.maxAutoIso <= 0
+                        val isoIndex = if (isAutoIso) isoSteps.indexOf(1600).coerceAtLeast(0)
+                        else isoSteps.indexOfLast { it <= item.maxAutoIso }.let { if (it == -1) isoSteps.indexOf(1600) else it }
+                        LimitSliderCard(
+                            title = "Max auto ISO",
+                            valueLabel = formatIsoLimit(item.maxAutoIso),
+                            isAuto = isAutoIso,
+                            onToggleAuto = { update(item.copy(maxAutoIso = if (isAutoIso) 1600 else 0)) },
+                            value = isoIndex.toFloat(),
+                            steps = isoSteps.size,
+                            minLabel = "50",
+                            maxLabel = "3200",
+                            onValueChange = { idx -> update(item.copy(maxAutoIso = isoSteps[idx])) }
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val isAutoShutter = item.antiBlurMinShutterNs <= 0L
+                        val shutterIndex = if (isAutoShutter) shutterSteps.indexOf(125_000_000L).coerceAtLeast(0)
+                        else shutterSteps.indexOfFirst { it >= item.antiBlurMinShutterNs }.let { if (it == -1) shutterSteps.indexOf(125_000_000L) else it }
+                        LimitSliderCard(
+                            title = "Slowest shutter",
+                            valueLabel = formatShutterLimit(item.antiBlurMinShutterNs),
+                            isAuto = isAutoShutter,
+                            onToggleAuto = { update(item.copy(antiBlurMinShutterNs = if (isAutoShutter) 125_000_000L else 0L)) },
+                            value = shutterIndex.toFloat(),
+                            steps = shutterSteps.size,
+                            minLabel = "1/8k",
+                            maxLabel = "30s",
+                            onValueChange = { idx -> update(item.copy(antiBlurMinShutterNs = shutterSteps[idx])) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button(
+                        onClick = onClose,
+                        colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
+                        shape = RoundedCornerShape(8.dp)
+                    ) { Text("Cancel", color = Color.White, fontSize = 12.sp) }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (name.isBlank()) {
+                                nameError = "The name can't be empty."
+                            } else if (onSave(name.trim(), limits)) {
+                                onClose()
+                            } else {
+                                nameError = "Another profile is already called “${name.trim()}”."
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
+                        shape = RoundedCornerShape(8.dp)
+                    ) { Text("Save changes", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -1113,6 +1292,8 @@ private fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     danger: Boolean = false,
+    secondaryLabel: String? = null,
+    onSecondary: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -1130,6 +1311,14 @@ private fun ConfirmDialog(
                         colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
                         shape = RoundedCornerShape(8.dp)
                     ) { Text("Cancel", color = Color.White, fontSize = 12.sp) }
+                    if (secondaryLabel != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onSecondary,
+                            colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
+                            shape = RoundedCornerShape(8.dp)
+                        ) { Text(secondaryLabel, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = onConfirm,

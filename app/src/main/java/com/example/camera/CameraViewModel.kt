@@ -123,6 +123,11 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.loadLimitsProfile(name)
     }
 
+    fun updateLimitsProfile(oldName: String, newName: String, limits: Map<String, com.example.data.LensLimitItem>): Boolean {
+        performHapticClick()
+        return controller.updateLimitsProfile(oldName, newName, limits)
+    }
+
     fun deleteLimitsProfile(name: String) {
         performHapticHeavyClick()
         controller.deleteLimitsProfile(name)

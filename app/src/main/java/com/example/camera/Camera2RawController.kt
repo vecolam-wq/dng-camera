@@ -2509,6 +2509,32 @@ class Camera2RawController(
         updatePreviewExposure()
     }
 
+    /**
+     * Upraví uložený profil. Hodnoty objektívov, ktoré v telefóne už nie sú, sa zachovajú.
+     * Ak bol profil načítaný, nové limity sa hneď použijú. Vráti false pri duplicitnom názve.
+     */
+    fun updateLimitsProfile(oldName: String, newName: String, limits: Map<String, LensLimitItem>): Boolean {
+        val existing = preferences.getProfiles().find { it.name == oldName } ?: return false
+        val trimmed = newName.trim().ifEmpty { oldName }
+        val merged = existing.limits + limits
+        val wasActive = preferences.getActiveProfileName() == oldName
+        val ok = preferences.updateProfile(oldName, LimitsProfile(trimmed, System.currentTimeMillis(), merged))
+        if (!ok) return false
+        _uiState.update {
+            it.copy(
+                savedProfiles = preferences.getProfiles(),
+                activeProfileName = preferences.getActiveProfileName()
+            )
+        }
+        CameraDiagnostics.log("PROFILE", "Profil '$oldName' upravený (nový názov '$trimmed', aktívny=$wasActive)")
+        if (wasActive) loadLimitsProfile(trimmed)
+        return true
+    }
+
+    fun nextFreeProfileName(baseName: String): String = preferences.nextFreeProfileName(baseName)
+
+    fun profileNameExists(name: String): Boolean = preferences.profileNameExists(name)
+
     fun deleteLimitsProfile(name: String) {
         preferences.deleteProfile(name)
         val activeProfile = preferences.getActiveProfileName()

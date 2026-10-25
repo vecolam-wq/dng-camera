@@ -148,6 +148,38 @@ class CameraPreferences(context: Context) {
         setActiveProfileName(profile.name)
     }
 
+    fun profileNameExists(name: String, exceptName: String? = null): Boolean =
+        getProfiles().any {
+            it.name.equals(name.trim(), ignoreCase = true) &&
+                (exceptName == null || !it.name.equals(exceptName, ignoreCase = true))
+        }
+
+    /** Voľný názov v tvare „Názov (2)“, „Názov (3)“… pre uloženie ako nový profil. */
+    fun nextFreeProfileName(baseName: String): String {
+        val base = baseName.trim()
+        if (!profileNameExists(base)) return base
+        var i = 2
+        while (profileNameExists("$base ($i)")) i++
+        return "$base ($i)"
+    }
+
+    /**
+     * Upraví existujúci profil (názov aj limity) na pôvodnom mieste v zozname.
+     * Vráti false, ak profil neexistuje alebo nový názov už patrí inému profilu.
+     */
+    fun updateProfile(oldName: String, updated: LimitsProfile): Boolean {
+        val profiles = getProfiles().toMutableList()
+        val index = profiles.indexOfFirst { it.name.equals(oldName, ignoreCase = true) }
+        if (index < 0) return false
+        if (profileNameExists(updated.name, exceptName = oldName)) return false
+        profiles[index] = updated
+        persistProfiles(profiles)
+        if (getActiveProfileName().equals(oldName, ignoreCase = true)) {
+            setActiveProfileName(updated.name)
+        }
+        return true
+    }
+
     fun deleteProfile(profileName: String) {
         val currentProfiles = getProfiles().toMutableList()
         currentProfiles.removeAll { it.name.equals(profileName, ignoreCase = true) }
