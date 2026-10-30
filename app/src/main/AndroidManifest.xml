@@ -22,8 +22,8 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:screenOrientation="fullUser"
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>

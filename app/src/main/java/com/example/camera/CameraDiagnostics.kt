@@ -23,14 +23,14 @@ object CameraDiagnostics {
     private val memoryLog = mutableListOf<String>()
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
-    // Stopky pre meranie časov a overenie expozície
+    // Timers for measurements and exposure verification
     private var shutterPressTimeMs: Long = 0L
     private var pureShutterLagMs: Long = 0L
     private var requestedIso: Int = 0
     private var requestedExpNs: Long = 0L
     private var dngSaveStartTimeMs: Long = 0L
 
-    // Posledné vyhodnotenie pre rýchle zobrazenie v UI
+    // Latest evaluation summary for quick UI display
     var lastEvaluationSummary: String = "No photo captured yet."
         private set
 
@@ -38,14 +38,42 @@ object CameraDiagnostics {
         try {
             val dir = context.getExternalFilesDir(null) ?: context.filesDir
             logFile = File(dir, LOG_FILE_NAME)
-            FileWriter(logFile, false).use { writer ->
-                writer.write("=== DIAGNOSTICS START: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())} ===\n")
+            
+            // Append mode so past sessions and crash logs are preserved
+            FileWriter(logFile, true).use { writer ->
+                writer.write("\n\n=== NEW SESSION START: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())} ===\n")
             }
             synchronized(memoryLog) {
                 memoryLog.clear()
-                memoryLog.add("=== DIAGNOSTICS START ===")
+                memoryLog.add("=== NEW SESSION START ===")
             }
             log("INIT", "Diagnostics initialized. File: ${logFile?.absolutePath}")
+
+            // Safety net: Global uncaught exception handler
+            val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, exception ->
+                try {
+                    val errorReport = buildString {
+                        append("CRASH OCCURRED!\n")
+                        append("Exception: ${exception.javaClass.name}\n")
+                        append("Message: ${exception.message}\n")
+                        append("Stack trace:\n")
+                        exception.stackTrace.forEach { append("  $it\n") }
+                    }
+                    log("FATAL_ERROR", errorReport)
+
+                    val prefs = context.getSharedPreferences("camera_settings_prefs", Context.MODE_PRIVATE)
+                    prefs.edit()
+                        .putBoolean("has_crashed_last_time", true)
+                        .putString("last_crash_message", "${exception.javaClass.simpleName}: ${exception.message}")
+                        .apply()
+                        
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to write crash dump", e)
+                }
+                
+                defaultHandler?.uncaughtException(thread, exception)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Diagnostics file init error", e)
         }
@@ -110,21 +138,21 @@ object CameraDiagnostics {
         }
     }
 
-    // --- Diagnostika dotykov a gest spúšte ---
+    // --- Shutter touch and gesture diagnostics ---
     fun logShutterGesture(action: String, details: String = "") {
         val extra = if (details.isNotEmpty()) " | $details" else ""
         log("SHUTTER_GESTURE", "$action$extra")
     }
 
     fun logShutterSelector(isOpen: Boolean, reason: String) {
-        log("SHUTTER_MENU", "Volič ${if (isOpen) "OTVORENÝ" else "ZATVORENÝ"} | Dôvod: $reason")
+        log("SHUTTER_MENU", "Selector ${if (isOpen) "OPEN" else "CLOSED"} | Reason: $reason")
     }
 
     fun logShutterModeChange(oldMode: String, newMode: String, trigger: String) {
-        log("SHUTTER_MODE", "Zmena režimu: $oldMode -> $newMode (vyvolal: $trigger)")
+        log("SHUTTER_MODE", "Mode change: $oldMode -> $newMode (triggered by: $trigger)")
     }
 
-    // --- Udalosti dotyku a AE locku ---
+    // --- Touch and AE lock events ---
     fun logLongPress(
         touchX: Float,
         touchY: Float,
@@ -138,10 +166,10 @@ object CameraDiagnostics {
     ) {
         log(
             "AE_LOCK_START",
-            "LongPress na [$touchX, $touchY] | Aktuálny stav: isAeLocked=$isAeLocked, " +
+            "LongPress at [$touchX, $touchY] | State: isAeLocked=$isAeLocked, " +
                     "Locked=[ISO $lockedIso, ${lockedExpNs?.let { CameraUtils.formatExposureSeconds(it) } ?: "--"}], " +
                     "Manual=[ISO $manualIso, ${manualExpNs?.let { CameraUtils.formatExposureSeconds(it) } ?: "--"}], " +
-                    "Limity=[MaxISO=$maxAutoIso, AntiBlur=${if (antiBlurNs > 0) CameraUtils.formatExposureSeconds(antiBlurNs) else "OFF"}]"
+                    "Limits=[MaxISO=$maxAutoIso, AntiBlur=${if (antiBlurNs > 0) CameraUtils.formatExposureSeconds(antiBlurNs) else "OFF"}]"
         )
     }
 
@@ -164,7 +192,7 @@ object CameraDiagnostics {
         }
         log(
             "FRAME_AE",
-            "Čas=$timeElapsedMs ms | Awaiting=$isAwaiting | AE_STATE=$aeStateName | Snímač nameral: ISO $measuredIso, ${CameraUtils.formatExposureSeconds(measuredExpTime)} ($measuredExpTime ns)"
+            "Time=$timeElapsedMs ms | Awaiting=$isAwaiting | AE_STATE=$aeStateName | Sensor measured: ISO $measuredIso, ${CameraUtils.formatExposureSeconds(measuredExpTime)} ($measuredExpTime ns)"
         )
     }
 
@@ -178,9 +206,9 @@ object CameraDiagnostics {
     ) {
         log(
             "LIMIT_CALC",
-            "Vstup: Surové [ISO $rawIso, ${CameraUtils.formatExposureSeconds(rawExpTime)}] -> " +
-                    "Aplikované limity [MaxISO=$maxAutoIsoLimit, AntiBlur=${if (antiBlurNs > 0) CameraUtils.formatExposureSeconds(antiBlurNs) else "OFF"}] -> " +
-                    "VÝSLEDOK ZÁMKU: [ISO ${resultIso ?: "Manual/Auto"}, ${resultExpNs?.let { CameraUtils.formatExposureSeconds(it) } ?: "Manual/Auto"}]"
+            "Input: Raw [ISO $rawIso, ${CameraUtils.formatExposureSeconds(rawExpTime)}] -> " +
+                    "Applied limits [MaxISO=$maxAutoIsoLimit, AntiBlur=${if (antiBlurNs > 0) CameraUtils.formatExposureSeconds(antiBlurNs) else "OFF"}] -> " +
+                    "LOCK RESULT: [ISO ${resultIso ?: "Manual/Auto"}, ${resultExpNs?.let { CameraUtils.formatExposureSeconds(it) } ?: "Manual/Auto"}]"
         )
     }
 
@@ -195,12 +223,12 @@ object CameraDiagnostics {
         val modeStr = if (aeMode == CaptureRequest.CONTROL_AE_MODE_OFF) "MODE_OFF (Manual/Locked)" else "MODE_ON (Auto)"
         log(
             "APPLY_HW",
-            "Režim: $modeStr | Cieľ: [ISO $targetIso, ${CameraUtils.formatExposureSeconds(targetExp)}] -> " +
-                    "Do HW poslané: [ISO $previewIso, ${CameraUtils.formatExposureSeconds(previewExp)}, FrameDur=${previewExp / 1_000_000}ms]"
+            "Mode: $modeStr | Target: [ISO $targetIso, ${CameraUtils.formatExposureSeconds(targetExp)}] -> " +
+                    "Sent to HW: [ISO $previewIso, ${CameraUtils.formatExposureSeconds(previewExp)}, FrameDur=${previewExp / 1_000_000}ms]"
         )
     }
 
-    // --- Meranie výkonu spúšte a overenie expozície ---
+    // --- Shutter performance measurement and exposure verification ---
     fun onShutterPressed(iso: Int, expNs: Long) {
         shutterPressTimeMs = System.currentTimeMillis()
         pureShutterLagMs = 0L
@@ -229,11 +257,20 @@ object CameraDiagnostics {
         val expMatch = actualExp == requestedExpNs
         val isFullMatch = isoMatch && expMatch
 
+        val shadingMode = result.get(CaptureResult.SHADING_MODE)
+        val shadingStr = when (shadingMode) {
+            0 -> "OFF (0)"
+            1 -> "FAST (1)"
+            2 -> "HIGH_QUALITY (2)"
+            else -> "UNKNOWN ($shadingMode)"
+        }
+
         val evaluation = buildString {
             append("• Pure shutter lag (sensor start): ${if (pureShutterLagMs > 0) "$pureShutterLagMs ms" else "< 30 ms"}\n")
             append("• Total exposure & readout time: ${totalCaptureTimeMs} ms\n")
             append("• Requested: ISO $requestedIso, ${CameraUtils.formatExposureSeconds(requestedExpNs)}\n")
             append("• Sensor executed: ISO $actualIso, ${CameraUtils.formatExposureSeconds(actualExp)}\n")
+            append("• Shading mode: $shadingStr\n")
             append("• Exposure verification: ${if (isFullMatch) "MATCH (100%)" else "MISMATCH (Deviation!)"}")
             if (!isoMatch) append(" [ISO diff: ${actualIso - requestedIso}]")
             if (!expMatch) append(" [Time diff: ${(actualExp - requestedExpNs) / 1_000_000} ms]")
@@ -268,10 +305,10 @@ object CameraDiagnostics {
         )
     }
 
-    // --- Kontrola EXIF a metadát pre DNG export ---
+    // --- Check EXIF and metadata for DNG export ---
     fun checkDngMetadata(characteristics: CameraCharacteristics?, result: TotalCaptureResult) {
         if (characteristics == null) {
-            log("DNG_METADATA_WARN", "CameraCharacteristics je NULL!")
+            log("DNG_METADATA_WARN", "CameraCharacteristics is NULL!")
             return
         }
 
@@ -286,10 +323,10 @@ object CameraDiagnostics {
         if (result.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT) == null) missingKeys.add("SENSOR_NEUTRAL_COLOR_POINT")
 
         if (missingKeys.isNotEmpty()) {
-            val warn = "Chýbajúce EXIF/DNG kľúče (môže zlyhať DngCreator): ${missingKeys.joinToString(", ")}"
+            val warn = "Missing EXIF/DNG keys (DngCreator may fail): ${missingKeys.joinToString(", ")}"
             log("DNG_METADATA_WARN", warn)
         } else {
-            log("DNG_METADATA_OK", "Všetky kľúčové EXIF a kalibračné metadáta pre DngCreator sú prítomné.")
+            log("DNG_METADATA_OK", "All key EXIF and calibration metadata for DngCreator are present.")
         }
     }
 }

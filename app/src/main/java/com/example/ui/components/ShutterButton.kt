@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BurstMode
 import androidx.compose.material.icons.filled.Timelapse
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,11 +66,11 @@ fun ShutterButton(
     val currentOnSetShutterMode by rememberUpdatedState(onSetShutterMode)
     val currentOnToggleSelector by rememberUpdatedState(onToggleSelector)
 
-    val isTimerMode = uiState.shutterMode == ShutterMode.TIMER
+    val isFocusMode = uiState.shutterMode == ShutterMode.FOCUS_BRACKETING
     val isBracketingMode = uiState.shutterMode == ShutterMode.BRACKETING
     val isTimelapseMode = uiState.shutterMode == ShutterMode.TIMELAPSE
     val isBurstMode = uiState.shutterMode == ShutterMode.BURST
-    val hasOrangeBorder = isTimerMode || isBracketingMode || isTimelapseMode || isBurstMode
+    val hasOrangeBorder = isFocusMode || isBracketingMode || isTimelapseMode || isBurstMode
 
     val activeHighlight = dragHighlightedMode ?: uiState.shutterMode
 
@@ -100,7 +100,7 @@ fun ShutterButton(
                             return if (dist < thresholdPx) {
                                 ShutterMode.NORMAL
                             } else if (abs(dx) > abs(dy)) {
-                                if (dx < 0) ShutterMode.TIMER else ShutterMode.BRACKETING
+                                if (dx < 0) ShutterMode.FOCUS_BRACKETING else ShutterMode.BRACKETING
                             } else {
                                 if (dy < 0) ShutterMode.TIMELAPSE else ShutterMode.BURST
                             }
@@ -230,23 +230,22 @@ fun ShutterButton(
                 contentAlignment = Alignment.Center
             ) {
                 when {
-                    isTimerMode -> {
-                        if (uiState.isTimerRunning && uiState.timerRemainingSeconds != null) {
-                            Text(
-                                text = "${uiState.timerRemainingSeconds}",
-                                color = RawAmber,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Timer,
-                                contentDescription = "Self-timer",
-                                tint = RawAmber,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                    uiState.isTimerRunning && uiState.timerRemainingSeconds != null -> {
+                        Text(
+                            text = "${uiState.timerRemainingSeconds}",
+                            color = RawAmber,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    isFocusMode -> {
+                        Icon(
+                            imageVector = Icons.Default.Layers,
+                            contentDescription = "Focus bracketing",
+                            tint = RawAmber,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
                     isBracketingMode -> {
                         Text(
@@ -367,26 +366,26 @@ fun ShutterButton(
                     )
                 }
 
-                // 3. NAĽAVO: Samospúšť
-                val isTimerActive = activeHighlight == ShutterMode.TIMER
+                // 3. NAĽAVO: Focus bracketing (3 roviny ostrosti)
+                val isFocusActive = activeHighlight == ShutterMode.FOCUS_BRACKETING
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .padding(start = 10.dp)
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(if (isTimerActive) RawAmber else RawSurfaceDark)
+                        .background(if (isFocusActive) RawAmber else RawSurfaceDark)
                         .clickable {
-                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.TIMER.name, "Tap na ikonu Samospúšť")
-                            onSetShutterMode(ShutterMode.TIMER)
+                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.FOCUS_BRACKETING.name, "Tap na ikonu Focus bracketing")
+                            onSetShutterMode(ShutterMode.FOCUS_BRACKETING)
                             onToggleSelector(false)
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Timer,
-                        contentDescription = "Self-timer",
-                        tint = if (isTimerActive) Color.Black else Color.White,
+                        imageVector = Icons.Default.Layers,
+                        contentDescription = "Focus bracketing",
+                        tint = if (isFocusActive) Color.Black else Color.White,
                         modifier = Modifier.size(22.dp)
                     )
                 }

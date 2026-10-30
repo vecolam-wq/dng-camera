@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +31,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -54,9 +60,13 @@ fun DmfLoupeView(
     initialFocusDistance: Float,
     onAdjustFocus: (Float) -> Float,
     onLimitReached: () -> Unit = {},
+    onMoveLoupe: ((Offset) -> Unit)? = null,
+    onTapRefocus: (() -> Unit)? = null,
+    isFocusFailed: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
 
     val visualSize = 180.dp
     val touchAreaSize = 220.dp
@@ -65,8 +75,17 @@ fun DmfLoupeView(
     var lastAngle by remember { mutableFloatStateOf(0f) }
     var ringRotationAngle by remember { mutableFloatStateOf(0f) }
     var currentDistanceDiopters by remember(initialFocusDistance) { mutableFloatStateOf(initialFocusDistance) }
-    // Haptika na hranici sa spustí raz pri dosiahnutí hranice, znova až po odchode od nej
     var isAtLimit by remember { mutableStateOf(false) }
+    var isTryingPastNearLimit by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialFocusDistance) {
+        currentDistanceDiopters = initialFocusDistance
+    }
+
+    val ringColor = when {
+        isTryingPastNearLimit || isFocusFailed -> Color(0xFFFF3B30)
+        else -> RawAmber
+    }
 
     fun formatDistanceLabel(dpt: Float): String {
         return if (dpt <= 0.05f) {
@@ -91,17 +110,22 @@ fun DmfLoupeView(
             }
             .requiredSize(touchAreaSize)
             .zIndex(60f)
-            // Čisté uhlové rotovanie bez kmitania
+            // Vonkajší prstenec: tangenciálne otáčanie zaostrenia zostáva 100% zachované
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { startOffset ->
                         val dx = startOffset.x - touchRadiusPx
                         val dy = startOffset.y - touchRadiusPx
                         val dist = sqrt(dx * dx + dy * dy)
-                        // Mŕtva zóna v strede (aby nevznikol 180° skok)
-                        if (dist > touchRadiusPx * 0.3f) {
+                        if (dist > touchRadiusPx * 0.35f) {
                             lastAngle = atan2(dy, dx)
                         }
+                    },
+                    onDragEnd = {
+                        isTryingPastNearLimit = false
+                    },
+                    onDragCancel = {
+                        isTryingPastNearLimit = false
                     },
                     onDrag = { change, _ ->
                         change.consume()
@@ -110,20 +134,17 @@ fun DmfLoupeView(
                         val dy = currentPos.y - touchRadiusPx
                         val dist = sqrt(dx * dx + dy * dy)
 
-                        if (dist > touchRadiusPx * 0.3f) {
+                        if (dist > touchRadiusPx * 0.35f) {
                             val currentAngle = atan2(dy, dx)
                             var deltaAngle = currentAngle - lastAngle
 
                             if (deltaAngle > PI) deltaAngle -= (2 * PI).toFloat()
                             if (deltaAngle < -PI) deltaAngle += (2 * PI).toFloat()
 
-                            // Ochrana pred veľkými skokmi a šumom
                             if (abs(deltaAngle) in 0.015f..0.8f) {
-                                // Čistý tangenciálny krok zaostrenia
                                 val diopterStep = (deltaAngle / (PI / 6f).toFloat()) * 0.18f
                                 val newDist = onAdjustFocus(diopterStep)
 
-                                // Na hranici rozsahu (∞ alebo min. vzdialenosť) sa prstenec ďalej neotáča
                                 val applied = newDist - currentDistanceDiopters
                                 if (abs(applied) > 0.0001f) {
                                     val ratio = (applied / diopterStep).coerceIn(0f, 1f)
@@ -133,6 +154,10 @@ fun DmfLoupeView(
                                 val hitLimit = abs(applied) < abs(diopterStep) - 0.0001f
                                 if (hitLimit && !isAtLimit) onLimitReached()
                                 isAtLimit = hitLimit
+
+                                // Červená iba ak sme na doraze a snažíme sa ostriť ešte bližšie (diopterStep > 0)
+                                isTryingPastNearLimit = hitLimit && diopterStep > 0f
+
                                 currentDistanceDiopters = newDist
                                 lastAngle = currentAngle
                             }
@@ -142,9 +167,55 @@ fun DmfLoupeView(
             },
         contentAlignment = Alignment.Center
     ) {
-        // Vizuálne 180 dp okno
+        // Vizuálne 180 dp okno lupy
         Box(
-            modifier = Modifier.requiredSize(visualSize),
+            modifier = Modifier
+                .requiredSize(visualSize)
+                // Zjednotený detektor pre okno lupy: krátky ťuk = preostrenie, nehybné podržanie + potiahnutie = posun lupy
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startPos = down.position
+                        val startTime = System.currentTimeMillis()
+                        val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+                        var isLongPressMode = false
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.find { it.id == down.id } ?: break
+
+                            if (!isLongPressMode) {
+                                val elapsed = System.currentTimeMillis() - startTime
+                                val dist = (change.position - startPos).getDistance()
+
+                                if (elapsed >= longPressTimeout && dist < viewConfiguration.touchSlop * 2) {
+                                    isLongPressMode = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                } else if (dist > viewConfiguration.touchSlop) {
+                                    // Začal sa rýchly pohyb bez podržania -> prenechávame točeniu prstenca
+                                    break
+                                }
+                            }
+
+                            if (isLongPressMode) {
+                                val dragDelta = change.positionChange()
+                                if (dragDelta != Offset.Zero) {
+                                    change.consume()
+                                    onMoveLoupe?.invoke(dragDelta)
+                                }
+                            }
+
+                            if (!change.pressed && change.previousPressed) {
+                                if (!isLongPressMode && (System.currentTimeMillis() - startTime) < longPressTimeout) {
+                                    // Bol to čistý krátky ťuk do lupy -> spustíme preostrenie na stred lupy
+                                    change.consume()
+                                    onTapRefocus?.invoke()
+                                }
+                                break
+                            }
+                        }
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
             // 1. Živý 1:1 výrez zo senzora
@@ -153,7 +224,7 @@ fun DmfLoupeView(
                     .fillMaxSize()
                     .clip(CircleShape)
                     .background(RawDarkBackground)
-                    .border(2.dp, RawAmber, CircleShape),
+                    .border(2.dp, ringColor, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (cropBitmap != null) {
@@ -172,13 +243,13 @@ fun DmfLoupeView(
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val crossSize = 7.dp.toPx()
                     drawLine(
-                        color = RawAmber.copy(alpha = 0.85f),
+                        color = ringColor.copy(alpha = 0.85f),
                         start = Offset(center.x - crossSize, center.y),
                         end = Offset(center.x + crossSize, center.y),
                         strokeWidth = 1.5.dp.toPx()
                     )
                     drawLine(
-                        color = RawAmber.copy(alpha = 0.85f),
+                        color = ringColor.copy(alpha = 0.85f),
                         start = Offset(center.x, center.y - crossSize),
                         end = Offset(center.x, center.y + crossSize),
                         strokeWidth = 1.5.dp.toPx()
@@ -207,7 +278,7 @@ fun DmfLoupeView(
                     val endY = center.y + (outerR - 2.dp.toPx()) * sin(angle)
 
                     drawLine(
-                        color = if (isMajor) RawAmber else RawAmber.copy(alpha = 0.45f),
+                        color = if (isMajor) ringColor else ringColor.copy(alpha = 0.45f),
                         start = Offset(startX, startY),
                         end = Offset(endX, endY),
                         strokeWidth = if (isMajor) 2.dp.toPx() else 1.dp.toPx(),
@@ -216,19 +287,19 @@ fun DmfLoupeView(
                 }
             }
 
-            // 3. Číselný štítok so vzdialenosťou v HORNEJ VNÚTORNEJ ČASTI KRUHU
+            // 3. Číselný štítok so vzdialenosťou
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 10.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(RawDarkBackground.copy(alpha = 0.85f))
-                    .border(1.dp, RawAmber, RoundedCornerShape(6.dp))
+                    .border(1.dp, ringColor, RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = formatDistanceLabel(currentDistanceDiopters),
-                    color = RawAmber,
+                    color = ringColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace

@@ -15,10 +15,23 @@ enum class SliderMode {
 
 enum class ShutterMode {
     NORMAL,
-    TIMER,
+    FOCUS_BRACKETING,
     BRACKETING,
     TIMELAPSE,
     BURST
+}
+
+/** Samospúšť ako predčasovač pred ľubovoľným režimom okrem časozberu. CUSTOM = čas z nastavení (1–60 s). */
+enum class SelfTimer(val fixedSeconds: Int?) {
+    OFF(null), CUSTOM(null), S2(2), S5(5), S10(10);
+
+    fun next(): SelfTimer = entries[(ordinal + 1) % entries.size]
+
+    fun seconds(customSeconds: Int): Int = when (this) {
+        OFF -> 0
+        CUSTOM -> customSeconds.coerceIn(1, 60)
+        else -> fixedSeconds ?: 0
+    }
 }
 
 data class QuickPreset(
@@ -38,6 +51,7 @@ data class CameraUiState(
     val isAeLocked: Boolean = false,
     val isAfLocked: Boolean = false,
     val isFocused: Boolean = false,
+    val isFocusFailed: Boolean = false,
     val focusPoint: Offset? = null,
     val showFocusRing: Boolean = false,
     val lockedIso: Int? = null,
@@ -103,7 +117,9 @@ data class CameraUiState(
     val isShutterModeSelectorOpen: Boolean = false,
 
     // Samospúšť (Self-Timer)
-    val timerDurationSeconds: Int = 5,                 // 1 až 60 sekúnd
+    val timerDurationSeconds: Int = 5,                 // 1 až 60 sekúnd (hodnota pre SelfTimer.CUSTOM)
+    val selfTimer: SelfTimer = SelfTimer.OFF,          // nepamätá sa: po štarte vždy OFF
+    val focusBracketStepMultiplier: Float = 1f,        // Fine 0.5 / Normal 1 / Wide 2
     val timerRemainingSeconds: Int? = null,            // Zostávajúce sekundy odpočítavania priamo v spúšti
     val isTimerRunning: Boolean = false,
     val isTimerBeepEnabled: Boolean = true,
@@ -134,7 +150,16 @@ data class CameraUiState(
     val isUnderExposureShortcutEnabled: Boolean = true,
     val underExposureEvThreshold: Float = -2.5f,
     val underExposureDelaySeconds: Int = 2,
-    val rawEvDiff: Double = 0.0
+    val rawEvDiff: Double = 0.0,
+
+    // Kalibrácia expozície a rýchlosť ostrenia lupy
+    val exposureCalibrationEv: Float = 0.0f,
+    val dmfSensitivity: Float = 1.0f,
+
+    // Testovacie prepínače hardvéru
+    val isZslEnabled: Boolean = false,
+    val isShadingModeOff: Boolean = true,
+    val viewfinderMinBrightness: Float = 0f
 ) {
     val isIsoLocked: Boolean
         get() = manualIso != null

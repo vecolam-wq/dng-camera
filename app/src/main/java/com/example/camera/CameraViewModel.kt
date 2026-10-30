@@ -59,9 +59,22 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.discoverCameras()
     }
 
+    fun checkLastSavedResultExists() {
+        controller.checkLastSavedResultExists()
+    }
+
+    fun clearLastSavedResult() {
+        controller.clearLastSavedResult()
+    }
+
     fun onTapToFocus(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
         performHapticClick()
         controller.onTapToFocus(touchX, touchY, viewWidth, viewHeight)
+    }
+
+    fun onRefocusAtLoupe(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
+        performHapticClick()
+        controller.refocusAtLoupe(touchX, touchY, viewWidth, viewHeight)
     }
 
     fun onLongPressLock(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
@@ -155,6 +168,11 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.saveQuickPreset(slot, name)
     }
 
+    fun swapQuickPresets(slotA: Int, slotB: Int) {
+        performHapticHeavyClick()
+        controller.swapQuickPresets(slotA, slotB)
+    }
+
     // Prepínače vibrácie a bieleho záblesku displeja
     fun setShutterSoundEnabled(enabled: Boolean) {
         controller.setShutterSoundEnabled(enabled)
@@ -190,6 +208,16 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         // Prepnutie režimu spúšte: výraznejšia odozva než bežné tlačidlá
         performHapticHeavyClick()
         controller.setShutterMode(mode)
+    }
+
+    fun cycleSelfTimer() {
+        performHapticClick()
+        controller.cycleSelfTimer()
+    }
+
+    fun turnOffSelfTimer() {
+        performHapticHeavyClick()
+        controller.turnOffSelfTimer()
     }
 
     fun takePicture() {

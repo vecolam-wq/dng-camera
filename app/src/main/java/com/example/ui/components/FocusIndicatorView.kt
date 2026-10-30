@@ -37,6 +37,7 @@ fun FocusIndicatorView(
     isAeLocked: Boolean,
     isAfLocked: Boolean,
     isFocused: Boolean = false,
+    isFocusFailed: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val scale = remember { Animatable(1.35f) }
@@ -54,8 +55,10 @@ fun FocusIndicatorView(
 
     val boxSize = 72.dp
     // Pri zaostrení (isFocused) je kruh zelený (0xFF22C55E).
+    // Pri zlyhaní zaostrenia (isFocusFailed) je kruh červený (0xFFFF3B30).
     // Ak sa meria s AE lockom, je oranžový (RawAmber), inak pri hľadaní biely.
     val ringColor = when {
+        isFocusFailed -> Color(0xFFFF3B30)
         isFocused -> Color(0xFF22C55E)
         isAeLocked -> RawAmber
         else -> Color.White

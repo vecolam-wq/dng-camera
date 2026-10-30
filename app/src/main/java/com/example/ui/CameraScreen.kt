@@ -20,6 +20,7 @@ import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -30,6 +31,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -56,6 +62,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
@@ -76,6 +84,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,10 +120,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.camera.CameraUiState
+import com.example.camera.SelfTimer
 import com.example.camera.CameraUtils
 import com.example.camera.CameraViewModel
 import com.example.camera.FlashMode
 import com.example.camera.SliderMode
+import com.example.camera.CameraDiagnostics
 import com.example.data.DngSaveResult
 import com.example.model.CameraSensorInfo
 import com.example.ui.components.CameraSettingsDialog
@@ -140,10 +151,26 @@ fun CameraScreen(
     val context = LocalContext.current
     val view = LocalView.current
 
-    DisposableEffect(Unit) {
+    val uiStateForBrightness by viewModel.uiState.collectAsStateWithLifecycle()
+    val activity = context as? android.app.Activity
+
+    DisposableEffect(uiStateForBrightness.viewfinderMinBrightness) {
         view.keepScreenOn = true
+        val minBrightness = uiStateForBrightness.viewfinderMinBrightness
+        if (minBrightness > 0f) {
+            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                screenBrightness = minBrightness
+            }
+        } else {
+            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
         onDispose {
             view.keepScreenOn = false
+            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
         }
     }
 
@@ -174,6 +201,7 @@ fun CameraScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.dismissError()
         viewModel.refreshCameras()
+        viewModel.checkLastSavedResultExists()
         resumeCounter++
     }
 
@@ -301,6 +329,11 @@ private fun CameraContent(
             isTimerBeepEnabled = uiState.isTimerBeepEnabled,
             isTimerFlashBlinkEnabled = uiState.isTimerFlashBlinkEnabled,
             bracketingEvStep = uiState.bracketingEvStep,
+            burstCount = uiState.burstCount,
+            onChangeBurstCount = { viewModel.controller.setBurstCount(it) },
+            focusBracketStepMultiplier = uiState.focusBracketStepMultiplier,
+            onChangeFocusBracketStep = { m -> viewModel.controller.setFocusBracketStepMultiplier(m) },
+            currentFocusStepProvider = { viewModel.controller.currentFocusBracketStep() },
             onToggleVisibility = { key, visible -> viewModel.toggleCameraVisibility(key, visible) },
             onSelectMaxIso = { iso -> viewModel.setMaxAutoIsoLimit(iso) },
             onSelectAntiBlurShutter = { speedNs -> viewModel.setAntiBlurMinShutterSpeed(speedNs) },
@@ -339,8 +372,32 @@ private fun CameraContent(
             onChangeUnderExposureDelaySeconds = { sec -> viewModel.setUnderExposureDelaySeconds(sec) },
             onChangeTimelapseInterval = { sec -> viewModel.controller.setTimelapseInterval(sec) },
             onChangeTimelapseDuration = { mins -> viewModel.controller.setTimelapseDuration(mins) },
+            minIso = uiState.minIso,
+            minExposureTimeNs = uiState.minExposureTimeNs,
+            exposureCalibrationEv = uiState.exposureCalibrationEv,
+            onChangeExposureCalibrationEv = { viewModel.controller.setExposureCalibrationEv(it) },
+            isZslEnabled = uiState.isZslEnabled,
+            onToggleZsl = { viewModel.controller.setZslEnabled(it) },
+            isShadingModeOff = uiState.isShadingModeOff,
+            onToggleShadingModeOff = { viewModel.controller.setShadingModeOff(it) },
+            viewfinderMinBrightness = uiState.viewfinderMinBrightness,
+            onChangeViewfinderMinBrightness = { viewModel.controller.setViewfinderMinBrightness(it) },
+            onSwapQuickPresets = { slotA, slotB -> viewModel.swapQuickPresets(slotA, slotB) },
             onDismiss = { showSettingsDialog = false }
         )
+    }
+
+    val viewfinderSlot = remember {
+        movableContentOf { lpLandscape: Boolean, lpAspect: Float ->
+            ViewfinderSurface(
+                uiState = uiState,
+                sensorAspectRatio = lpAspect,
+                viewModel = viewModel,
+                isLandscape = lpLandscape,
+                resumeTrigger = resumeTrigger,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
@@ -351,6 +408,7 @@ private fun CameraContent(
                 viewModel = viewModel,
                 resumeTrigger = resumeTrigger,
                 onOpenSettings = { showSettingsDialog = true },
+                viewfinderContent = { viewfinderSlot(true, sensorAspectRatio) },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -360,6 +418,7 @@ private fun CameraContent(
                 viewModel = viewModel,
                 resumeTrigger = resumeTrigger,
                 onOpenSettings = { showSettingsDialog = true },
+                viewfinderContent = { viewfinderSlot(false, sensorAspectRatio) },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -514,6 +573,7 @@ private fun PortraitCameraLayout(
     viewModel: CameraViewModel,
     resumeTrigger: Int,
     onOpenSettings: () -> Unit,
+    viewfinderContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -526,9 +586,8 @@ private fun PortraitCameraLayout(
             onOpenSettings = onOpenSettings,
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .height(44.dp)
-                .padding(horizontal = 16.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 4.dp)
         )
 
         if (uiState.errorMessage != null) {
@@ -545,14 +604,7 @@ private fun PortraitCameraLayout(
                 .clipToBounds(),
             contentAlignment = Alignment.Center
         ) {
-            ViewfinderSurface(
-                uiState = uiState,
-                sensorAspectRatio = sensorAspectRatio,
-                viewModel = viewModel,
-                isLandscape = false,
-                resumeTrigger = resumeTrigger,
-                modifier = Modifier.fillMaxSize()
-            )
+            viewfinderContent()
 
             if (uiState.activeSlider != SliderMode.NONE || uiState.isShutterModeSelectorOpen) {
                 Box(
@@ -615,8 +667,11 @@ private fun LandscapeCameraLayout(
     viewModel: CameraViewModel,
     resumeTrigger: Int,
     onOpenSettings: () -> Unit,
+    viewfinderContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     Row(
         modifier = modifier
             .fillMaxSize()
@@ -655,14 +710,7 @@ private fun LandscapeCameraLayout(
                 .clipToBounds(),
             contentAlignment = Alignment.Center
         ) {
-            ViewfinderSurface(
-                uiState = uiState,
-                sensorAspectRatio = sensorAspectRatio,
-                viewModel = viewModel,
-                isLandscape = true,
-                resumeTrigger = resumeTrigger,
-                modifier = Modifier.fillMaxSize()
-            )
+            viewfinderContent()
 
             if (uiState.activeSlider != SliderMode.NONE || uiState.isShutterModeSelectorOpen) {
                 Box(
@@ -772,12 +820,23 @@ private fun LandscapeCameraLayout(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    FlatFlashButton(uiState = uiState, viewModel = viewModel)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        SelfTimerButton(uiState = uiState, viewModel = viewModel)
+                        FlatFlashButton(uiState = uiState, viewModel = viewModel)
+                    }
 
                     ShutterButton(
                         uiState = uiState,
-                        onShutterClick = { viewModel.takePicture() },
-                        onSetShutterMode = { viewModel.setShutterMode(it) },
+                        onShutterClick = {
+                            viewModel.takePicture()
+                        },
+                        onSetShutterMode = { mode ->
+                            performDeviceHaptic(context, uiState.isControlHapticsEnabled)
+                            viewModel.controller.setShutterMode(mode)
+                        },
                         onToggleSelector = { viewModel.controller.toggleShutterModeSelector(it) }
                     )
 
@@ -817,10 +876,12 @@ private fun ViewfinderSurface(
     var boundTextureView by remember { mutableStateOf<TextureView?>(null) }
     var isDmfOpen by remember { mutableStateOf(false) }
     var dmfCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var customLoupeOffset by remember { mutableStateOf<Offset?>(null) }
 
     LaunchedEffect(uiState.selectedLens) {
         isDmfOpen = false
         dmfCropBitmap = null
+        customLoupeOffset = null
     }
 
     LaunchedEffect(resumeTrigger) {
@@ -876,9 +937,8 @@ private fun ViewfinderSurface(
         }
 
         val activeFocusPoint = uiState.focusPoint ?: Offset(viewWidthInt / 2f, viewHeightInt / 2f)
-
-        // 1. Matematické ohraničenie: lupa zostáva VŽDY 100 % celá vnútri hľadáčika
         val loupeRadiusPx = with(density) { 90.dp.toPx() }
+
         val clampedFocusPoint = remember(activeFocusPoint, viewWidthInt, viewHeightInt, loupeRadiusPx) {
             Offset(
                 x = activeFocusPoint.x.coerceIn(loupeRadiusPx, maxOf(loupeRadiusPx, viewWidthInt - loupeRadiusPx)),
@@ -886,42 +946,38 @@ private fun ViewfinderSurface(
             )
         }
 
-        // Živý odber 1:1 výrezu pre lupu s presným pomerom strán a orientáciou z TextureView
-        LaunchedEffect(isDmfOpen, clampedFocusPoint, isLandscape) {
+        // Aktuálny stred lupy (buď bod po zaostrení, alebo pozícia ručne posunutá dlhým podržaním)
+        val effectiveLoupePoint = customLoupeOffset ?: clampedFocusPoint
+
+        // Živý odber pre lupu naviazaný na skutočné natočenie a presúvaný stred
+        LaunchedEffect(isDmfOpen, effectiveLoupePoint) {
             while (isDmfOpen) {
                 val tv = boundTextureView
                 if (tv != null && tv.isAvailable) {
                     try {
-                        // getBitmap() ignoruje transformáciu TextureView: obsah je vždy orientovaný na výšku.
-                        // Na šírku preto treba bitmapu s prehodenými rozmermi, inak sa výrez stlačí.
-                        val bmpWidth = if (isLandscape) viewHeightInt else viewWidthInt
-                        val bmpHeight = if (isLandscape) viewWidthInt else viewHeightInt
-                        val fullBmp = tv.getBitmap(bmpWidth, bmpHeight)
-                        if (fullBmp != null) {
-                            val tvMatrix = Matrix()
-                            tv.getTransform(tvMatrix)
-                            val invMatrix = Matrix()
-                            val pts = floatArrayOf(clampedFocusPoint.x, clampedFocusPoint.y)
-                            if (tvMatrix.invert(invMatrix)) {
-                                invMatrix.mapPoints(pts)
+                        val rawBmp = tv.bitmap
+                        if (rawBmp != null) {
+                            val transformMatrix = Matrix()
+                            tv.getTransform(transformMatrix)
+                            val displayBmp = if (!transformMatrix.isIdentity) {
+                                Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, transformMatrix, true)
+                            } else {
+                                rawBmp
                             }
-                            // Body z netransformovaného zobrazenia (viewWidth x viewHeight) do súradníc bitmapy
-                            pts[0] = pts[0] * bmpWidth / viewWidthInt
-                            pts[1] = pts[1] * bmpHeight / viewHeightInt
+
+                            val scaleX = displayBmp.width.toFloat() / viewWidthInt.toFloat()
+                            val scaleY = displayBmp.height.toFloat() / viewHeightInt.toFloat()
+
+                            val bmpCenterX = (effectiveLoupePoint.x * scaleX).toInt()
+                            val bmpCenterY = (effectiveLoupePoint.y * scaleY).toInt()
 
                             val cropSize = 180
-                            val left = (pts[0].toInt() - cropSize / 2).coerceIn(0, maxOf(0, fullBmp.width - cropSize))
-                            val top = (pts[1].toInt() - cropSize / 2).coerceIn(0, maxOf(0, fullBmp.height - cropSize))
+                            val left = (bmpCenterX - cropSize / 2).coerceIn(0, maxOf(0, displayBmp.width - cropSize))
+                            val top = (bmpCenterY - cropSize / 2).coerceIn(0, maxOf(0, displayBmp.height - cropSize))
 
-                            val rawCrop = Bitmap.createBitmap(fullBmp, left, top, cropSize, cropSize)
-                            if (isLandscape) {
-                                // Obrátený landscape (rotácia displeja 270°) potrebuje opačné otočenie, rovnako ako náhľad v configureTransform
-                                val rotation = tv.display?.rotation ?: Surface.ROTATION_90
-                                val angle = if (rotation == Surface.ROTATION_270) 90f else 270f
-                                val rotMatrix = Matrix().apply { postRotate(angle) }
-                                dmfCropBitmap = Bitmap.createBitmap(rawCrop, 0, 0, cropSize, cropSize, rotMatrix, true)
-                            } else {
-                                dmfCropBitmap = rawCrop
+                            dmfCropBitmap = Bitmap.createBitmap(displayBmp, left, top, cropSize, cropSize)
+                            if (displayBmp != rawBmp) {
+                                rawBmp.recycle()
                             }
                         }
                     } catch (_: Exception) {}
@@ -989,7 +1045,7 @@ private fun ViewfinderSurface(
                         }
                 )
             } else {
-                // Keď je lupa otvorená: vrstva zachytí ťuknutie mimo lupy a iba lupu zatvorí (bez preostrenia)
+                // Keď je lupa otvorená: vrstva zachytí ťuknutie mimo lupy a zatvorí ju
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -997,39 +1053,50 @@ private fun ViewfinderSurface(
                         .pointerInput(Unit) {
                             detectTapGestures {
                                 isDmfOpen = false
+                                customLoupeOffset = null
                             }
                         }
                 )
             }
 
-            // Štandardný kruh zaostrenia (zobrazuje sa iba ak nie je otvorená 1:1 lupa)
+            // Štandardný kruh zaostrenia (zobrazuje sa iba ak nie je otvorená lupa)
             if (uiState.showFocusRing && uiState.focusPoint != null && !isDmfOpen) {
                 FocusIndicatorView(
                     point = uiState.focusPoint,
                     isAeLocked = uiState.isAeLocked,
                     isAfLocked = uiState.isAfLocked,
                     isFocused = uiState.isFocused,
+                    isFocusFailed = uiState.isFocusFailed,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }
 
-            // 180 dp kruhová lupa ukotvená bezpečne vnútri hľadáčika
+            // 180 dp kruhová lupa s podporou plynulého presúvania dlhým podržaním
             if (isDmfOpen) {
                 DmfLoupeView(
-                    focusPoint = clampedFocusPoint,
+                    focusPoint = effectiveLoupePoint,
                     cropBitmap = dmfCropBitmap,
                     initialFocusDistance = viewModel.controller.getLastFocusDistance(),
                     onAdjustFocus = { delta ->
                         viewModel.controller.adjustManualFocusDistance(delta)
                     },
                     onLimitReached = { viewModel.performFocusLimitTick() },
+                    onMoveLoupe = { delta ->
+                        val current = customLoupeOffset ?: clampedFocusPoint
+                        val newX = (current.x + delta.x).coerceIn(loupeRadiusPx, maxOf(loupeRadiusPx, viewWidthInt - loupeRadiusPx))
+                        val newY = (current.y + delta.y).coerceIn(loupeRadiusPx, maxOf(loupeRadiusPx, viewHeightInt - loupeRadiusPx))
+                        customLoupeOffset = Offset(newX, newY)
+                    },
+                    onTapRefocus = {
+                        viewModel.onRefocusAtLoupe(effectiveLoupePoint.x, effectiveLoupePoint.y, viewWidthInt, viewHeightInt)
+                    },
+                    isFocusFailed = uiState.isFocusFailed,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }
 
-            // Tlačidlo [ 1:1 ] v pravom dolnom rohu (zobrazuje sa IBA pre objektívy s AF – na UW je skryté)
+            // Tlačidlo [ 1:1 ] v pravom dolnom rohu
             if (viewModel.controller.hasAutofocus) {
-                // Neviditeľná dotyková plocha 72 dp; viditeľné tlačidlo 38 dp ostáva na pôvodnom mieste
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -1041,6 +1108,8 @@ private fun ViewfinderSurface(
                         ) {
                             if (!isDmfOpen) {
                                 viewModel.controller.lockFocusForManualDmf()
+                            } else {
+                                customLoupeOffset = null
                             }
                             isDmfOpen = !isDmfOpen
                         }
@@ -1066,7 +1135,7 @@ private fun ViewfinderSurface(
                 }
             }
 
-            // Diskrétne tlačidlo inej kamery pri silnej podexpozícii v pravom hornom rohu hľadáčika (štýlovo rovnaké ako 1:1)
+            // Diskrétne tlačidlo inej kamery pri silnej podexpozícii
             AnimatedVisibility(
                 visible = showUnderExposureButton,
                 enter = fadeIn(animationSpec = tween(300)) + scaleIn(animationSpec = tween(300), initialScale = 0.8f),
@@ -1156,19 +1225,23 @@ private fun configureTransform(
     val previewW = previewSize?.width?.toFloat() ?: 1440f
     val previewH = previewSize?.height?.toFloat() ?: 1080f
 
-    if (isLandscape) {
+    val displayRotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        textureView.context.display?.rotation ?: Surface.ROTATION_0
+    } else {
+        @Suppress("DEPRECATION")
+        (textureView.context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.rotation
+    }
+
+    if (displayRotation == Surface.ROTATION_90 || displayRotation == Surface.ROTATION_270) {
         val bufferRect = RectF(0f, 0f, previewH, previewW)
         bufferRect.offset(centerX - bufferRect.centerX(), centerY - bufferRect.centerY())
         matrix.setRectToRect(viewRect, bufferRect, Matrix.ScaleToFit.FILL)
         val scale = maxOf(viewHeight.toFloat() / previewH, viewWidth.toFloat() / previewW)
         matrix.postScale(scale, scale, centerX, centerY)
-        val displayRotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            textureView.context.display?.rotation ?: Surface.ROTATION_0
-        } else {
-            (textureView.context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.rotation
-        }
         val rotationAngle = if (displayRotation == Surface.ROTATION_270) 90f else 270f
         matrix.postRotate(rotationAngle, centerX, centerY)
+    } else if (displayRotation == Surface.ROTATION_180) {
+        matrix.postRotate(180f, centerX, centerY)
     } else {
         matrix.reset()
     }
@@ -1386,6 +1459,56 @@ private fun FlatAutoButton(uiState: CameraUiState, viewModel: CameraViewModel) {
     )
 }
 
+/** Samospúšť: ťuknutie OFF → custom → 2s → 5s → 10s → OFF, dlhé podržanie OFF. */
+@Composable
+private fun SelfTimerButton(
+    uiState: CameraUiState,
+    viewModel: CameraViewModel,
+    modifier: Modifier = Modifier
+) {
+    val isOn = uiState.selfTimer != SelfTimer.OFF
+    val seconds = uiState.selfTimer.seconds(uiState.timerDurationSeconds)
+    Box(
+        modifier = modifier
+            .height(38.dp)
+            .widthIn(min = 38.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .then(
+                if (isOn) Modifier
+                    .background(RawAmber.copy(alpha = 0.14f))
+                    .border(1.5.dp, RawAmber, RoundedCornerShape(19.dp))
+                else Modifier
+            )
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { viewModel.cycleSelfTimer() },
+                    onLongPress = { viewModel.turnOffSelfTimer() }
+                )
+            }
+            .padding(horizontal = if (isOn) 6.dp else 0.dp)
+            .testTag("self_timer_button"),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Timer,
+                contentDescription = if (isOn) "Self-timer ${seconds}s" else "Self-timer off",
+                tint = if (isOn) RawAmber else Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(if (isOn) 16.dp else 22.dp)
+            )
+            if (isOn) {
+                Text(
+                    text = "${seconds}s",
+                    color = RawAmber,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun FlatFlashButton(
     uiState: CameraUiState,
@@ -1393,21 +1516,21 @@ private fun FlatFlashButton(
     modifier: Modifier = Modifier
 ) {
     if (!uiState.isFlashAvailable) {
-        Spacer(modifier = modifier.size(36.dp))
+        Spacer(modifier = modifier.size(38.dp))
         return
     }
 
     val icon = when (uiState.flashMode) {
         FlashMode.OFF -> Icons.Default.FlashOff
         FlashMode.ON -> Icons.Default.FlashOn
-        FlashMode.AUTO -> Icons.Default.FlashAuto
         FlashMode.TORCH -> Icons.Default.FlashOn
+        else -> Icons.Default.FlashOff
     }
     val isFlashActive = uiState.flashMode != FlashMode.OFF
 
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(38.dp)
             .pointerInput(uiState.flashMode) {
                 detectTapGestures(
                     onTap = { viewModel.cycleFlashMode() },
@@ -1464,7 +1587,6 @@ private fun BottomCameraControls(
             FlatAutoButton(uiState = uiState, viewModel = viewModel)
         }
 
-        // Riadok so spúšťou povýšený cez zIndex nad objektívy
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1473,25 +1595,38 @@ private fun BottomCameraControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier.size(46.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.width(96.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                SelfTimerButton(uiState = uiState, viewModel = viewModel)
                 FlatFlashButton(uiState = uiState, viewModel = viewModel)
             }
 
+            val context = LocalContext.current
             ShutterButton(
                 uiState = uiState,
-                onShutterClick = onShutterClick,
-                onSetShutterMode = { viewModel.setShutterMode(it) },
+                onShutterClick = {
+                    viewModel.takePicture()
+                },
+                onSetShutterMode = { mode ->
+                    performDeviceHaptic(context, uiState.isControlHapticsEnabled)
+                    viewModel.controller.setShutterMode(mode)
+                },
                 onToggleSelector = { viewModel.controller.toggleShutterModeSelector(it) }
             )
 
-            GalleryThumbnailButton(
-                lastSavedResult = uiState.lastSavedResult,
-                onClick = { viewModel.controller.openFullscreenViewer() },
-                modifier = Modifier.size(46.dp)
-            )
+            Box(
+                modifier = Modifier.width(96.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                GalleryThumbnailButton(
+                    lastSavedResult = uiState.lastSavedResult,
+                    onClick = { viewModel.controller.openFullscreenViewer() },
+                    modifier = Modifier.size(46.dp)
+                )
+            }
         }
 
         LensSelectorPills(
@@ -1580,7 +1715,7 @@ private fun GalleryThumbnailButton(
 }
 
 // ==========================================
-// INTERNÝ FULLSCREEN PREHLIADAČ SO 100% ZOOMOM (1:1 PIXEL)
+// INTERNÝ FULLSCREEN PREHLIADAČ: 100% OSTRÝ OBRAZ NA KLIK / DVOJKLIK (BEZ ROZMAZANIA)
 // ==========================================
 @Composable
 private fun FullscreenPhotoViewer(
@@ -1592,58 +1727,69 @@ private fun FullscreenPhotoViewer(
     val context = LocalContext.current
     var fullBitmap by remember(saveResult.uri) { mutableStateOf<Bitmap?>(null) }
 
+    // Zatvorenie gestom späť z okraja obrazovky
+    BackHandler(onBack = onClose)
+
+    // Jednorazové načítanie plného DNG s okamžitým uvoľnením neotočenej bitmapy a meraním času
     LaunchedEffect(saveResult.uri) {
         withContext(Dispatchers.IO) {
+            val startTotal = System.currentTimeMillis()
             try {
-                val rotationDegrees = saveResult.orientationDegrees.takeIf { it != 0 } ?: try {
-                    context.contentResolver.openInputStream(saveResult.uri)?.use { stream ->
-                        val exif = android.media.ExifInterface(stream)
-                        val orientation = exif.getAttributeInt(
-                            android.media.ExifInterface.TAG_ORIENTATION,
-                            android.media.ExifInterface.ORIENTATION_NORMAL
-                        )
-                        when (orientation) {
-                            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
-                            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
-                            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
-                            else -> 0
-                        }
-                    } ?: 0
-                } catch (e: Exception) {
-                    Log.w("FullscreenViewer", "Cannot read EXIF orientation", e)
-                    0
-                }
+                val targetDegrees = saveResult.orientationDegrees
+                val startDecode = System.currentTimeMillis()
 
-                val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val rawBmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     val source = ImageDecoder.createSource(context.contentResolver, saveResult.uri)
                     ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
                         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        decoder.isMutableRequired = true
                     }
                 } else {
-                    context.contentResolver.openInputStream(saveResult.uri)?.use {
-                        BitmapFactory.decodeStream(it)
+                    context.contentResolver.openInputStream(saveResult.uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)
                     }
                 }
+                val decodeDuration = System.currentTimeMillis() - startDecode
 
-                fullBitmap = if (decoded != null) {
-                    if ((rotationDegrees == 90 || rotationDegrees == 270) && decoded.width > decoded.height) {
-                        val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-                        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-                    } else if (rotationDegrees == 180 && decoded.height > decoded.width) {
-                        val matrix = Matrix().apply { postRotate(180f) }
-                        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-                    } else if (rotationDegrees != 0 && (rotationDegrees == 180 || decoded.width > decoded.height)) {
-                        val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-                        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-                    } else {
-                        decoded
+                if (rawBmp != null) {
+                    val startRotate = System.currentTimeMillis()
+                    val needsRotation = when {
+                        (targetDegrees == 90 || targetDegrees == 270) && rawBmp.width > rawBmp.height -> true
+                        targetDegrees == 180 && rawBmp.height > rawBmp.width -> true
+                        targetDegrees != 0 && (targetDegrees == 180 || rawBmp.width > rawBmp.height) -> true
+                        else -> false
                     }
+
+                    val finalBmp = if (needsRotation) {
+                        val matrix = Matrix().apply { postRotate(targetDegrees.toFloat()) }
+                        val rotated = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true)
+                        if (rotated != rawBmp) {
+                            rawBmp.recycle()
+                        }
+                        rotated
+                    } else {
+                        rawBmp
+                    }
+                    val rotateDuration = System.currentTimeMillis() - startRotate
+                    val totalDuration = System.currentTimeMillis() - startTotal
+
+                    CameraDiagnostics.log(
+                        "PREVIEW_BENCHMARK",
+                        "Preview loaded: total=${totalDuration}ms (decode=${decodeDuration}ms, rotate=${rotateDuration}ms) | size=${finalBmp.width}x${finalBmp.height}"
+                    )
+                    fullBitmap = finalBmp
                 } else {
-                    null
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Súbor už v úložisku neexistuje", Toast.LENGTH_SHORT).show()
+                        onClose()
+                    }
                 }
             } catch (e: Exception) {
-                Log.e("FullscreenViewer", "Chyba dekódovania DNG", e)
+                Log.e("FullscreenViewer", "Chyba načítania plného náhľadu", e)
+                CameraDiagnostics.log("PREVIEW_ERROR", "Failed to load preview: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Súbor už v úložisku neexistuje", Toast.LENGTH_SHORT).show()
+                    onClose()
+                }
             }
         }
     }
@@ -1652,16 +1798,28 @@ private fun FullscreenPhotoViewer(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center
     ) {
         val containerWidth = constraints.maxWidth.toFloat()
         val containerHeight = constraints.maxHeight.toFloat()
 
-        val maxScale = remember(fullBitmap, containerWidth) {
-            val bmpW = fullBitmap?.width?.toFloat() ?: 4000f
-            maxOf(2.5f, bmpW / containerWidth.coerceAtLeast(1080f))
+        // 100% natívna mierka: 1 pixel snímača = presne 1 pixel displeja (čistá ostrosť)
+        val fullResolutionScale = remember(fullBitmap, containerWidth, containerHeight) {
+            val bmp = fullBitmap
+            if (bmp != null && containerWidth > 0f && containerHeight > 0f) {
+                val scaleX = containerWidth / bmp.width.toFloat()
+                val scaleY = containerHeight / bmp.height.toFloat()
+                val fitScale = minOf(scaleX, scaleY)
+                if (fitScale > 0f) (1f / fitScale).coerceIn(1.5f, 3.5f) else 2.5f
+            } else {
+                2.5f
+            }
         }
+
+        // Maximálny zoom je zastavený presne na 100% ostrosti (žiadne digitálne rozmazanie)
+        val maxScale = fullResolutionScale
+        val targetScale = fullResolutionScale
 
         var scale by remember { mutableFloatStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
@@ -1673,24 +1831,47 @@ private fun FullscreenPhotoViewer(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(maxScale) {
+                    .pointerInput(targetScale) {
                         detectTapGestures(
-                            onDoubleTap = { tapPos ->
-                                if (scale > 1.2f) {
+                            onTap = { tapPos ->
+                                if (scale > 1.05f) {
                                     scale = 1f
                                     offset = Offset.Zero
                                 } else {
-                                    scale = maxScale
+                                    scale = targetScale
                                     val centerX = size.width / 2f
                                     val centerY = size.height / 2f
-                                    val diffX = (centerX - tapPos.x) * (maxScale - 1f)
-                                    val diffY = (centerY - tapPos.y) * (maxScale - 1f)
-                                    offset = Offset(diffX, diffY)
+                                    val diffX = (centerX - tapPos.x) * (targetScale - 1f)
+                                    val diffY = (centerY - tapPos.y) * (targetScale - 1f)
+                                    val maxOffsetX = (containerWidth * (targetScale - 1f)) / 2f
+                                    val maxOffsetY = (containerHeight * (targetScale - 1f)) / 2f
+                                    offset = Offset(
+                                        diffX.coerceIn(-maxOffsetX, maxOffsetX),
+                                        diffY.coerceIn(-maxOffsetY, maxOffsetY)
+                                    )
+                                }
+                            },
+                            onDoubleTap = { tapPos ->
+                                if (scale > 1.05f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = targetScale
+                                    val centerX = size.width / 2f
+                                    val centerY = size.height / 2f
+                                    val diffX = (centerX - tapPos.x) * (targetScale - 1f)
+                                    val diffY = (centerY - tapPos.y) * (targetScale - 1f)
+                                    val maxOffsetX = (containerWidth * (targetScale - 1f)) / 2f
+                                    val maxOffsetY = (containerHeight * (targetScale - 1f)) / 2f
+                                    offset = Offset(
+                                        diffX.coerceIn(-maxOffsetX, maxOffsetX),
+                                        diffY.coerceIn(-maxOffsetY, maxOffsetY)
+                                    )
                                 }
                             }
                         )
                     }
-                    .pointerInput(Unit) {
+                    .pointerInput(maxScale) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val newScale = (scale * zoom).coerceIn(1f, maxScale)
                             scale = newScale
@@ -1698,8 +1879,8 @@ private fun FullscreenPhotoViewer(
                                 val maxOffsetX = (containerWidth * (newScale - 1f)) / 2f
                                 val maxOffsetY = (containerHeight * (newScale - 1f)) / 2f
                                 offset = Offset(
-                                    x = (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
-                                    y = (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
+                                    (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
+                                    (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
                                 )
                             } else {
                                 offset = Offset.Zero
@@ -1715,27 +1896,30 @@ private fun FullscreenPhotoViewer(
             )
         } else {
             Text(
-                text = "Loading RAW photo...",
+                text = "Načítavam náhľad...",
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace
             )
         }
 
+        // Horná lišta s detailmi expozície a tlačidlami
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .align(Alignment.TopCenter),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(end = 12.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(RawDarkBackground.copy(alpha = 0.75f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = "${saveResult.lensLabel} • ISO ${saveResult.iso} • ${saveResult.exposureTimeFormatted} • ${saveResult.evOffsetFormatted}",
@@ -1748,52 +1932,16 @@ private fun FullscreenPhotoViewer(
                     text = "${saveResult.fileName} (${saveResult.formattedSize})",
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(
-                    onClick = {
-                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(saveResult.uri, "image/x-adobe-dng")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                            setDataAndType(saveResult.uri, "image/x-adobe-dng")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        val chooser = Intent.createChooser(viewIntent, "Open in Lightroom / editor").apply {
-                            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(editIntent))
-                        }
-                        try {
-                            context.startActivity(chooser)
-                        } catch (_: Exception) {
-                            try {
-                                val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(saveResult.uri, "image/*")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(Intent.createChooser(fallbackIntent, "Open in editor"))
-                            } catch (_: Exception) {}
-                        }
-                    },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(RawDarkBackground.copy(alpha = 0.75f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Open in Lightroom",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 IconButton(
                     onClick = onClose,
                     modifier = Modifier
@@ -1803,12 +1951,75 @@ private fun FullscreenPhotoViewer(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close preview",
+                        contentDescription = "Zavrieť náhľad",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val uri = saveResult.uri
+                        val mimeType = "image/x-adobe-dng"
+
+                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
+                            setDataAndType(uri, mimeType)
+                            clipData = android.content.ClipData.newRawUri("DNG", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+
+                        val lrSendIntent = Intent(Intent.ACTION_SEND).apply {
+                            setPackage("com.adobe.lrmobile")
+                            type = mimeType
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            clipData = android.content.ClipData.newRawUri("DNG", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+
+                        val chooser = Intent.createChooser(editIntent, "Otvoriť v editore (Lightroom, Snapseed...)").apply {
+                            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(lrSendIntent))
+                        }
+
+                        try {
+                            context.startActivity(chooser)
+                        } catch (e: Exception) {
+                            Log.e("CameraScreen", "Nepodarilo sa otvoriť RAW editor", e)
+                        }
+                    },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(RawDarkBackground.copy(alpha = 0.75f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "Otvoriť v editore",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
     }
+}
+
+/** Priame zopnutie hardvérového motorčeka, ktoré funguje aj na Motorole a čistom Androide. */
+private fun performDeviceHaptic(context: Context, isEnabled: Boolean) {
+    if (!isEnabled) return
+    try {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        }
+        if (vibrator != null && vibrator.hasVibrator()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                vibrator.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(15L)
+            }
+        }
+    } catch (_: Exception) {}
 }

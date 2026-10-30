@@ -26,6 +26,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.StatFs
+import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import android.view.OrientationEventListener
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -58,6 +60,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log2
+import kotlin.math.roundToInt
 
 class Camera2RawController(
     private val context: Context,
@@ -68,11 +71,14 @@ class Camera2RawController(
         private const val TAG = "Camera2RawController"
         private const val PREFS_SETTINGS = "camera_settings_prefs"
 
-        // Skryté samostatné ID teleobjektívu Samsung (S23: 52 = čistý 3x snímač bez prepínania na hlavný objektív)
+        // Samsung standalone telephoto IDs (S23: 52 = direct 3x sensor without switching to main lens)
         private val STANDALONE_TELE_IDS = listOf("52", "21")
 
-        // Najbližšie ostrenie 3x: 40,1 cm (tesne nad deklarovaným limitom 40 cm)
+        // Closest focus for 3x: 40.1 cm (just above declared 40 cm limit)
         private const val TELE_MIN_FOCUS_DPT = 1f / 0.401f
+
+        // Experimental toggle for 3x close focus (true = unlocked, false = original 40.1 cm clamp)
+        private const val ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE = true
 
         const val QUICK_PRESET_COUNT = 6
     }
@@ -90,7 +96,6 @@ class Camera2RawController(
     private var captureSession: CameraCaptureSession? = null
     private var rawImageReader: ImageReader? = null
     private var previewSurface: Surface? = null
-    // Plocha náhľadu – pred otvorením každého objektívu sa jej nastaví veľkosť, ktorú daný snímač podporuje
     private var previewSurfaceTexture: SurfaceTexture? = null
     private var previewRequestBuilder: CaptureRequest.Builder? = null
 
@@ -101,28 +106,22 @@ class Camera2RawController(
         private set
     private var lastFocusDistance: Float? = null
 
-    // Príznak aktívneho manuálneho mikroostrenia (DMF) – zabraňuje prepisovaniu zo senzora
     @Volatile
     private var isManualFocusActive: Boolean = false
 
-    // Rozmery hľadáčika pre výpočet bodov na displeji
     private var lastViewWidth: Int = 1080
     private var lastViewHeight: Int = 1440
 
-    // Čerstvé namerané surové dáta zo snímača
     private var lastMeasuredIso: Int = 100
     private var lastMeasuredExpTime: Long = 33_333_333L
 
-    // Coroutine joby pre expozíciu, samospúšť, časozber a sériu
     private var exposureCountdownJob: Job? = null
     private var timerJob: Job? = null
     private var timelapseJob: Job? = null
     private var burstJob: Job? = null
 
-    // Synchronizácia sekvenčného bracketingu
     private var stillCaptureDeferred: CompletableDeferred<Unit>? = null
 
-    // Coroutine job a stav pre zameranie a uzamknutie expozície (AE lock)
     private var aeLockJob: Job? = null
     @Volatile
     private var isAwaitingAeConvergence: Boolean = false
@@ -131,10 +130,18 @@ class Camera2RawController(
     @Volatile
     private var aePrecaptureStartTime: Long = 0L
 
-    // Systémový tón pre pípanie samospúšte
+    private var isTorchSuspendedForViewer: Boolean = false
+    private var hasAwbConverged: Boolean = false
+    private var lastAwbGains: RggbChannelVector? = null
+    private var lastAwbTransform: ColorSpaceTransform? = null
+
     private var toneGenerator: ToneGenerator? = try {
         ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
     } catch (_: Exception) { null }
+
+    private val shutterSound = android.media.MediaActionSound().apply {
+        try { load(android.media.MediaActionSound.SHUTTER_CLICK) } catch (_: Exception) {}
+    }
 
     var currentDeviceOrientationDegrees: Int = 0
         private set
@@ -159,19 +166,19 @@ class Camera2RawController(
     private var pendingCustomFileName: String? = null
     private val captureSyncLock = Any()
 
-    // Priebežne zaznamenané vyváženie bielej z hlavnej 1x kamery pre 3x teleobjektív
-    private var lastMainWbGains: RggbChannelVector? = null
-    private var lastMainWbTransform: ColorSpaceTransform? = null
-    private var is3xLowLightApplied: Boolean = false
-
-    // Záložná cesta k 3x (logická kamera 0 + fyzický stream), ak sa samostatný snímač nedá otvoriť
     private var teleFallbackLens: CameraSensorInfo? = null
     private var lastActivePhysicalId: String? = null
-    // Objektív, ktorý je skutočne otvorený (pri zálohe sa líši od vybraného)
     private var activeLens: CameraSensorInfo? = null
     private var lastLoggedAfDistance: Float? = null
 
     init {
+        val crashPrefs = context.getSharedPreferences("camera_settings_prefs", Context.MODE_PRIVATE)
+        if (crashPrefs.getBoolean("has_crashed_last_time", false)) {
+            val errorMsg = crashPrefs.getString("last_crash_message", "Unknown error") ?: "Unknown crash event"
+            crashPrefs.edit().putBoolean("has_crashed_last_time", false).apply()
+            _uiState.update { it.copy(errorMessage = "Previous crash: $errorMsg") }
+        }
+
         CameraDiagnostics.init(context)
         try {
             orientationEventListener.enable()
@@ -185,7 +192,6 @@ class Camera2RawController(
         discoverCameras()
     }
 
-    /** Načíta všetky nastavenia z preferencií do stavu (pri štarte a po načítaní profilu aplikácie / zálohy). */
     private fun loadSettingsFromPrefs() {
         val prefs = context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
         val presets = (1..QUICK_PRESET_COUNT).map { loadPresetFromPrefs(prefs, it, "Preset $it") }
@@ -198,6 +204,7 @@ class Camera2RawController(
         val timerBeep = prefs.getBoolean("timer_beep", true)
         val timerFlash = prefs.getBoolean("timer_flash", true)
         val bracketingStep = prefs.getFloat("bracketing_ev", 1.0f)
+        val focusStepMultiplier = prefs.getFloat("focus_bracket_step", 1f)
         val profileName = prefs.getString("dng_profile", "PureRaw") ?: "PureRaw"
 
         val savedMaxIso = preferences.getMaxAutoIso("default")
@@ -206,11 +213,15 @@ class Camera2RawController(
         val savedManualExp = preferences.getLastManualExposureTime()
         val savedProfiles = preferences.getProfiles()
         val activeProfile = preferences.getActiveProfileName()
-        val savedTimelapseInterval = preferences.getTimelapseInterval().coerceIn(3, 10)
+        // Expanded interval range: 1s to 60s
+        val savedTimelapseInterval = preferences.getTimelapseInterval().coerceIn(1, 60)
         val savedTimelapseDuration = preferences.getTimelapseDuration()
         val underExpEnabled = preferences.isUnderExposureShortcutEnabled()
         val underExpThreshold = preferences.getUnderExposureEvThreshold()
         val underExpDelay = preferences.getUnderExposureDelaySeconds()
+        val zslEnabled = preferences.isZslEnabled()
+        val shadingOff = preferences.isShadingModeOff()
+        val minBrightness = preferences.getViewfinderMinBrightness()
 
         _uiState.update {
             it.copy(
@@ -230,17 +241,20 @@ class Camera2RawController(
                 isTimerBeepEnabled = timerBeep,
                 isTimerFlashBlinkEnabled = timerFlash,
                 bracketingEvStep = bracketingStep,
+                focusBracketStepMultiplier = focusStepMultiplier,
                 timelapseIntervalSeconds = savedTimelapseInterval,
                 timelapseDurationMinutes = savedTimelapseDuration,
                 dngProfileName = profileName,
                 isUnderExposureShortcutEnabled = underExpEnabled,
                 underExposureEvThreshold = underExpThreshold,
-                underExposureDelaySeconds = underExpDelay
+                underExposureDelaySeconds = underExpDelay,
+                isZslEnabled = zslEnabled,
+                isShadingModeOff = shadingOff,
+                viewfinderMinBrightness = minBrightness
             )
         }
     }
 
-    /** Po zmene všetkých nastavení naraz: znova načítať stav, objektívy a otvoriť kameru. */
     private fun reloadAllFromPreferences() {
         loadSettingsFromPrefs()
         discoverCameras()
@@ -253,8 +267,6 @@ class Camera2RawController(
         }
         reopenCurrentCamera()
     }
-
-    // --- Export/import profilov limitov a kompletná záloha ---
 
     private fun refreshProfileLists() {
         _uiState.update {
@@ -275,23 +287,20 @@ class Camera2RawController(
 
     fun parseImportFile(text: String): ImportedFile = SettingsBackup.parseFile(text)
 
-    /** Pridá importovaný profil limitov pod zvoleným názvom (prípadný prepis potvrdil používateľ). */
     fun addImportedLimitsProfile(profile: LimitsProfile, name: String) {
         val list = preferences.getProfiles().filterNot { it.name.equals(name, ignoreCase = true) }
         preferences.replaceAllProfiles(listOf(profile.copy(name = name.trim(), timestamp = System.currentTimeMillis())) + list)
         refreshProfileLists()
-        CameraDiagnostics.log("IMPORT", "Importovaný profil limitov '$name'")
+        CameraDiagnostics.log("IMPORT", "Imported limits profile '$name'")
     }
 
-    /** Obnoví kompletnú zálohu: všetky nastavenia aj knižnicu profilov limitov. */
     fun restoreBackup(backup: ImportedFile.BackupFile) {
         SettingsBackup.apply(context, backup.settings)
         preferences.replaceAllProfiles(backup.limitsProfiles)
         reloadAllFromPreferences()
-        CameraDiagnostics.log("IMPORT", "Obnovená záloha: ${backup.limitsProfiles.size} profilov limitov")
+        CameraDiagnostics.log("IMPORT", "Restored backup: ${backup.limitsProfiles.size} limits profiles")
     }
 
-    // --- JSON Serializácia pre 3 Rýchle predvoľby ---
     private fun loadPresetFromPrefs(prefs: android.content.SharedPreferences, slot: Int, defaultName: String): QuickPreset {
         val raw = prefs.getString("slot_$slot", null) ?: return QuickPreset(slot, defaultName, emptyMap())
         return try {
@@ -333,7 +342,7 @@ class Camera2RawController(
             obj.put("limits", limitsObj)
             prefs.edit().putString("slot_${preset.slot}", obj.toString()).apply()
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba ukladania predvoľby ${preset.slot}", e)
+            Log.e(TAG, "Error saving preset ${preset.slot}", e)
         }
     }
 
@@ -366,7 +375,7 @@ class Camera2RawController(
             )
         }
         updatePreviewExposure()
-        CameraDiagnostics.log("PRESET", "Aktivovaná rýchla predvoľba $slot: '${preset.name}'")
+        CameraDiagnostics.log("PRESET", "Activated quick preset $slot: '${preset.name}'")
     }
 
     fun saveQuickPreset(slot: Int, name: String) {
@@ -397,10 +406,9 @@ class Camera2RawController(
                 activeQuickPresetSlot = slot
             )
         }
-        CameraDiagnostics.log("PRESET", "Uložená nová konfigurácia do rýchlej predvoľby $slot: '$trimmedName'")
+        CameraDiagnostics.log("PRESET", "Saved new configuration to quick preset $slot: '$trimmedName'")
     }
 
-    /** Premenuje predvoľbu bez zmeny jej uložených limitov. */
     fun renameQuickPreset(slot: Int, name: String) {
         val preset = _uiState.value.quickPresets.find { it.slot == slot } ?: return
         val renamed = preset.copy(name = name.trim().ifEmpty { "Preset $slot" })
@@ -408,10 +416,46 @@ class Camera2RawController(
         _uiState.update { state ->
             state.copy(quickPresets = state.quickPresets.map { if (it.slot == slot) renamed else it })
         }
-        CameraDiagnostics.log("PRESET", "Predvoľba $slot premenovaná na '${renamed.name}'")
+        CameraDiagnostics.log("PRESET", "Preset $slot renamed to '${renamed.name}'")
     }
 
-    /** Aktuálne limity všetkých objektívov (na porovnanie pred prepisom predvoľby). */
+    fun swapQuickPresets(slotA: Int, slotB: Int) {
+        if (slotA == slotB) return
+        val list = _uiState.value.quickPresets.toMutableList()
+        val indexA = list.indexOfFirst { it.slot == slotA }
+        val indexB = list.indexOfFirst { it.slot == slotB }
+        if (indexA == -1 || indexB == -1) return
+
+        val presetA = list[indexA]
+        val presetB = list[indexB]
+
+        val newPresetA = presetB.copy(slot = slotA)
+        val newPresetB = presetA.copy(slot = slotB)
+
+        list[indexA] = newPresetA
+        list[indexB] = newPresetB
+
+        savePresetToPrefs(newPresetA)
+        savePresetToPrefs(newPresetB)
+
+        var newActiveSlot = _uiState.value.activeQuickPresetSlot
+        if (newActiveSlot == slotA) newActiveSlot = slotB
+        else if (newActiveSlot == slotB) newActiveSlot = slotA
+
+        context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
+            .edit()
+            .putInt("active_slot", newActiveSlot ?: -1)
+            .apply()
+
+        _uiState.update {
+            it.copy(
+                quickPresets = list,
+                activeQuickPresetSlot = newActiveSlot
+            )
+        }
+        CameraDiagnostics.log("PRESET", "Swapped preset slots $slotA and $slotB")
+    }
+
     fun getCurrentLimits(): Map<String, LensLimitItem> =
         _uiState.value.availableLenses.associate { lens ->
             lens.uniqueKey to LensLimitItem(
@@ -421,7 +465,6 @@ class Camera2RawController(
             )
         }
 
-    // --- Správa režimov spúšte a nastavení ---
     fun setShutterMode(mode: ShutterMode) {
         _uiState.update { it.copy(shutterMode = mode, isShutterModeSelectorOpen = false) }
         if (mode == ShutterMode.TIMELAPSE) {
@@ -437,7 +480,8 @@ class Camera2RawController(
     }
 
     fun setTimelapseInterval(seconds: Int) {
-        val s = seconds.coerceIn(3, 10)
+        // Expanded interval range: 1s to 60s
+        val s = seconds.coerceIn(1, 60)
         preferences.setTimelapseInterval(s)
         _uiState.update { it.copy(timelapseIntervalSeconds = s) }
         refreshStorageInfo()
@@ -459,11 +503,10 @@ class Camera2RawController(
             val totalBytes = totalBlocks * blockSize
             val usableBytes = availableBlocks * blockSize
 
-            // Bezpečnostná podmienka: nesmieme zaplniť viac ako 95% úložiska (min 5% zostáva voľné)
             val minReservedBytes = (totalBytes * 0.05).toLong()
             val safeBytesForRaw = maxOf(0L, usableBytes - minReservedBytes)
 
-            val avgDngBytes = 24_000_000L // Odhad ~24 MB na DNG súbor
+            val avgDngBytes = 24_000_000L
             val estimatedShots = (safeBytesForRaw / avgDngBytes).toInt()
 
             val gbFree = safeBytesForRaw / (1024.0 * 1024.0 * 1024.0)
@@ -476,8 +519,16 @@ class Camera2RawController(
                 )
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Chyba pri zisťovaní úložiska", e)
+            Log.w(TAG, "Error checking storage", e)
         }
+    }
+
+    fun setBurstCount(count: Int) {
+        val clamped = count.coerceIn(2, 5)
+        context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
+            .edit().putInt("burst_count", clamped).apply()
+        _uiState.update { it.copy(burstCount = clamped) }
+        CameraDiagnostics.log("SETTINGS", "Burst count: $clamped shots")
     }
 
     fun setTimerDurationSeconds(seconds: Int) {
@@ -545,10 +596,13 @@ class Camera2RawController(
         _uiState.update { it.copy(underExposureDelaySeconds = clamped) }
     }
 
-    // --- Interný Fullscreen prehliadač fotografií ---
     fun openFullscreenViewer(result: DngSaveResult? = null) {
         val target = result ?: _uiState.value.lastSavedResult
         if (target != null) {
+            if (_uiState.value.flashMode == FlashMode.TORCH) {
+                isTorchSuspendedForViewer = true
+                temporarilySetTorchHardware(false)
+            }
             _uiState.update {
                 it.copy(
                     isFullscreenViewerOpen = true,
@@ -559,11 +613,78 @@ class Camera2RawController(
     }
 
     fun closeFullscreenViewer() {
+        val shouldResumeTorch = isTorchSuspendedForViewer
+        isTorchSuspendedForViewer = false
+        if (shouldResumeTorch && _uiState.value.flashMode == FlashMode.TORCH) {
+            temporarilySetTorchHardware(true)
+        }
         _uiState.update {
             it.copy(
                 isFullscreenViewerOpen = false,
                 fullscreenPhotoResult = null
             )
+        }
+    }
+
+    fun clearLastSavedResult() {
+        val shouldResumeTorch = isTorchSuspendedForViewer
+        isTorchSuspendedForViewer = false
+        if (shouldResumeTorch && _uiState.value.flashMode == FlashMode.TORCH) {
+            temporarilySetTorchHardware(true)
+        }
+        _uiState.update {
+            it.copy(
+                lastSavedResult = null,
+                fullscreenPhotoResult = null,
+                isFullscreenViewerOpen = false
+            )
+        }
+    }
+
+    private fun temporarilySetTorchHardware(enabled: Boolean) {
+        val session = captureSession ?: return
+        val builder = previewRequestBuilder ?: return
+        try {
+            builder.set(CaptureRequest.FLASH_MODE, if (enabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
+            session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+            updateStandaloneTorchState(enabled)
+            CameraDiagnostics.log("TORCH", "Torch hardware temporarily set to: $enabled")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to toggle torch hardware", e)
+        }
+    }
+
+    fun checkLastSavedResultExists() {
+        val current = _uiState.value.lastSavedResult ?: return
+        val uri = current.uri ?: run {
+            clearLastSavedResult()
+            return
+        }
+        coroutineScope.launch(Dispatchers.IO) {
+            val exists = try {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.Images.Media._ID),
+                    null,
+                    null,
+                    null
+                )?.use { cursor -> cursor.moveToFirst() } == true
+            } catch (e: Exception) {
+                false
+            }
+            if (!exists) {
+                CameraDiagnostics.log("STORAGE", "Last saved DNG no longer exists in MediaStore: $uri")
+                withContext(Dispatchers.Main) {
+                    _uiState.update { state ->
+                        val isViewerAffected = state.fullscreenPhotoResult?.uri == uri
+                        state.copy(
+                            lastSavedResult = null,
+                            fullscreenPhotoResult = if (isViewerAffected) null else state.fullscreenPhotoResult,
+                            isFullscreenViewerOpen = if (isViewerAffected) false else state.isFullscreenViewerOpen
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -661,13 +782,13 @@ class Camera2RawController(
                         }
                     } else {
                         when {
-                            (focalLength > 6.0f || id == "3") && !hasTele -> {
+                            focalLength >= 6.0f && !hasTele -> {
                                 val uniqueKey = "cam_${id}_tele_3x"
                                 discoveredList.add(
                                     CameraSensorInfo(
                                         id = id,
                                         label = "3x",
-                                        focalLength = if (focalLength > 6.0f) focalLength else 7.0f,
+                                        focalLength = focalLength,
                                         isFrontFacing = false,
                                         rawSize = largestRaw,
                                         supportsRaw = true,
@@ -719,7 +840,7 @@ class Camera2RawController(
                         }
                     }
                 } catch (e: Exception) {
-                    Log.w(TAG, "Chyba pri inšpekcii kamery $id", e)
+                    Log.w(TAG, "Error inspecting camera $id", e)
                 }
             }
 
@@ -730,6 +851,20 @@ class Camera2RawController(
             val sortedList = discoveredList.sortedWith(
                 compareBy<CameraSensorInfo> { it.isFrontFacing }.thenBy { it.focalLength }
             )
+
+            for (lens in sortedList) {
+                try {
+                    val cId = lens.physicalCameraId ?: lens.id
+                    val cChars = cameraManager.getCameraCharacteristics(cId)
+                    val afModes = cChars.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: intArrayOf()
+                    val hasMacro = afModes.contains(CaptureRequest.CONTROL_AF_MODE_MACRO)
+                    val minFocusDpt = cChars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+                    CameraDiagnostics.log(
+                        "MACRO_DISCOVERY",
+                        "Lens '${lens.label}' (id $cId): supportsMacro=$hasMacro, minFocusDist=${minFocusDpt}dpt"
+                    )
+                } catch (_: Exception) {}
+            }
 
             val savedCameraKey = preferences.getLastCameraId()
             val initialSelected = sortedList.find { it.uniqueKey == savedCameraKey && it.isVisible }
@@ -749,15 +884,11 @@ class Camera2RawController(
                 )
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba detekcie kamier", e)
+            Log.e(TAG, "Error detecting cameras", e)
             _uiState.update { it.copy(errorMessage = "Camera detection failed: ${e.message}") }
         }
     }
 
-    /**
-     * Skrytý samostatný teleobjektív (napr. ID 52 na S23). Nie je to logická kamera,
-     * takže HAL nemôže pri blízkom ostrení potichu prepnúť na výrez z hlavného objektívu.
-     */
     private fun findStandaloneTele(hiddenIds: Set<String>): CameraSensorInfo? {
         for (id in STANDALONE_TELE_IDS) {
             try {
@@ -766,7 +897,7 @@ class Camera2RawController(
                 val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
                 val isLogical = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && chars.physicalCameraIds.isNotEmpty()
                 if (facing != CameraCharacteristics.LENS_FACING_BACK || focal <= 6.0f || isLogical) {
-                    CameraDiagnostics.log("LENS_DISCOVERY", "ID $id preskočené (facing=$facing, ohnisko=$focal mm, logická=$isLogical)")
+                    CameraDiagnostics.log("LENS_DISCOVERY", "ID $id skipped (facing=$facing, focal=$focal mm, logical=$isLogical)")
                     continue
                 }
                 val rawSizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -776,7 +907,7 @@ class Camera2RawController(
                     ?: Size(4000, 3000)
                 val minFocus = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
                 val uniqueKey = "cam_${id}_tele_3x"
-                CameraDiagnostics.log("LENS_DISCOVERY", "3x = samostatný snímač ID $id (ohnisko $focal mm, RAW ${rawSize.width}x${rawSize.height}, min. ostrenie $minFocus dpt)")
+                CameraDiagnostics.log("LENS_DISCOVERY", "3x = standalone sensor ID $id (focal $focal mm, RAW ${rawSize.width}x${rawSize.height}, min focus $minFocus dpt)")
                 return CameraSensorInfo(
                     id = id,
                     label = "3x",
@@ -789,13 +920,12 @@ class Camera2RawController(
                     uniqueKey = uniqueKey
                 )
             } catch (e: Exception) {
-                CameraDiagnostics.log("LENS_DISCOVERY", "ID $id nedostupné: ${e.javaClass.simpleName} ${e.message}")
+                CameraDiagnostics.log("LENS_DISCOVERY", "ID $id unavailable: ${e.javaClass.simpleName} ${e.message}")
             }
         }
         return null
     }
 
-    /** Teleobjektív ako fyzický stream pod logickou kamerou 0 (pôvodná cesta, HAL môže prepínať objektívy). */
     private fun findTeleUnderLogicalMain(hiddenIds: Set<String>): CameraSensorInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         try {
@@ -804,7 +934,7 @@ class Camera2RawController(
                 try {
                     val physChars = cameraManager.getCameraCharacteristics(physId)
                     val physFocal = physChars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
-                    if (physFocal > 6.0f || physId == "3") {
+                    if (physFocal >= 6.0f) {
                         val physMap = physChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
                         val physRawSizes = physMap?.getOutputSizes(ImageFormat.RAW_SENSOR) ?: emptyArray()
                         val physRawSize = physRawSizes.maxByOrNull { it.width * it.height } ?: Size(4000, 3000)
@@ -866,7 +996,7 @@ class Camera2RawController(
 
     fun selectLens(lens: CameraSensorInfo) {
         if (_uiState.value.isCapturing || _uiState.value.isTimelapseRunning || _uiState.value.isBurstRunning) {
-            Log.w(TAG, "Prepnutie objektívu ignorované počas prebiehajúcej expozície / časozberu")
+            Log.w(TAG, "Lens switch ignored during ongoing exposure / timelapse")
             return
         }
         lastFocusDistance = null
@@ -943,7 +1073,7 @@ class Camera2RawController(
 
             getOptimalPreviewSize()?.let { size ->
                 previewSurfaceTexture?.setDefaultBufferSize(size.width, size.height)
-                CameraDiagnostics.log("LENS_OPEN", "Náhľad pre ID ${lens.id}: ${size.width}x${size.height}")
+                CameraDiagnostics.log("LENS_OPEN", "Preview for ID ${lens.id}: ${size.width}x${size.height}")
             }
 
             val minFocusDist = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
@@ -980,7 +1110,7 @@ class Camera2RawController(
                     maxExposureTimeNs = maxExp,
                     isFlashAvailable = isFlashAvail,
                     isAutoFlashSupported = autoFlashAvail,
-                    flashMode = FlashMode.OFF
+                    flashMode = if (isFlashAvail) state.flashMode else FlashMode.OFF
                 )
             }
 
@@ -993,7 +1123,7 @@ class Camera2RawController(
             ).apply {
                 setOnImageAvailableListener({ reader ->
                     val image = reader.acquireNextImage() ?: return@setOnImageAvailableListener
-                    Log.d(TAG, "RAW Image prijatý timestamp=${image.timestamp}")
+                    Log.d(TAG, "RAW image received timestamp=${image.timestamp}")
                     synchronized(captureSyncLock) {
                         val result = pendingStillCaptureResult
                         val customName = pendingCustomFileName
@@ -1012,16 +1142,16 @@ class Camera2RawController(
             activeLens = lens
             CameraDiagnostics.log(
                 "LENS_OPEN",
-                "Objektív ${lens.label}: otváram ID ${lens.id}" +
-                    (if (isStandaloneTele(lens)) " (samostatný snímač)" else "") +
-                    (lens.logicalParentId?.let { " (záloha: logická $it + fyzický stream ${lens.physicalCameraId})" } ?: "") +
-                    " | min. ostrenie $minFocusDist dpt, AF=$hasAutofocus, zoom=${lens.zoomRatio}"
+                "Lens ${lens.label}: opening ID ${lens.id}" +
+                    (if (isStandaloneTele(lens)) " (standalone sensor)" else "") +
+                    (lens.logicalParentId?.let { " (fallback: logical $it + physical stream ${lens.physicalCameraId})" } ?: "") +
+                    " | min focus $minFocusDist dpt, AF=$hasAutofocus, zoom=${lens.zoomRatio}"
             )
 
             tryOpenDevice(lens.id, lens, surface) {
                 val fallback = teleFallbackLens
                 if (isStandaloneTele(lens) && fallback != null) {
-                    CameraDiagnostics.log("LENS_OPEN", "Samostatný snímač ${lens.id} sa nedá otvoriť, používam zálohu: logická ${fallback.logicalParentId} + fyzický ${fallback.physicalCameraId}")
+                    CameraDiagnostics.log("LENS_OPEN", "Standalone sensor ${lens.id} cannot be opened, using fallback: logical ${fallback.logicalParentId} + physical ${fallback.physicalCameraId}")
                     closeCamera()
                     openCamera(fallback, surface)
                 } else if (lens.logicalParentId != null && lens.id != lens.logicalParentId) {
@@ -1030,10 +1160,11 @@ class Camera2RawController(
             }
 
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri otváraní kamery ${lens.id}", e)
+            Log.e(TAG, "Error opening camera ${lens.id}", e)
             _uiState.update { it.copy(errorMessage = "Could not open the camera: ${e.message}") }
         }
     }
+
     @SuppressLint("MissingPermission")
     private fun tryOpenDevice(
         cameraIdToOpen: String,
@@ -1136,12 +1267,12 @@ class Camera2RawController(
                     val fallback = teleFallbackLens
                     val previewSurfaceNow = previewSurface
                     if (isStandaloneTele(lens) && fallback != null && previewSurfaceNow != null) {
-                        CameraDiagnostics.log("LENS_OPEN", "Konfigurácia streamov pre ID ${lens.id} zlyhala, používam zálohu: logická ${fallback.logicalParentId} + fyzický ${fallback.physicalCameraId}")
+                        CameraDiagnostics.log("LENS_OPEN", "Stream configuration for ID ${lens.id} failed, using fallback: logical ${fallback.logicalParentId} + physical ${fallback.physicalCameraId}")
                         closeCamera()
                         openCamera(fallback, previewSurfaceNow)
                         return
                     }
-                    CameraDiagnostics.log("LENS_OPEN", "Konfigurácia streamov pre ID ${lens.id} zlyhala")
+                    CameraDiagnostics.log("LENS_OPEN", "Stream configuration for ID ${lens.id} failed")
                     _uiState.update { it.copy(errorMessage = "Preview setup failed.") }
                 }
             }, backgroundHandler)
@@ -1158,10 +1289,11 @@ class Camera2RawController(
         openedCameraId: String
     ) {
         if (cameraDevice != camera) {
-            Log.w(TAG, "startPreview ignorovaný: cameraDevice je už zatvorený alebo vymenený")
+            Log.w(TAG, "startPreview ignored: cameraDevice already closed or replaced")
             return
         }
         try {
+            hasAwbConverged = false
             val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(surface)
                 set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
@@ -1172,7 +1304,6 @@ class Camera2RawController(
                     set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                 }
 
-                // Zakázať Samsung Scene Optimizer / Focus Enhancer pre stabilné priame ovládanie ostrenia
                 set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
                 set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
 
@@ -1186,13 +1317,13 @@ class Camera2RawController(
             previewRequestBuilder = builder
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
         } catch (e: IllegalStateException) {
-            Log.w(TAG, "CameraDevice bol počas startPreview zatvorený: ${e.message}")
+            Log.w(TAG, "CameraDevice was closed during startPreview: ${e.message}")
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri spúšťaní náhľadu", e)
+            Log.e(TAG, "Error starting preview", e)
         }
     }
 
-    // 1. Kontinuálny prepočet expozície a EV odchýlky v náhľade
+    // 1. Continuous exposure and EV diff calculation in preview
     private val previewCaptureCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(
             session: CameraCaptureSession,
@@ -1204,39 +1335,52 @@ class Camera2RawController(
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val aeState = result.get(CaptureResult.CONTROL_AE_STATE)
             val focusDist = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+            val awbState = result.get(CaptureResult.CONTROL_AWB_STATE)
+            val awbGains = result.get(CaptureResult.COLOR_CORRECTION_GAINS)
+            val awbTransform = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM)
+            if (awbGains != null) lastAwbGains = awbGains
+            if (awbTransform != null) lastAwbTransform = awbTransform
+            if (awbState == CaptureResult.CONTROL_AWB_STATE_CONVERGED || awbState == CaptureResult.CONTROL_AWB_STATE_LOCKED) {
+                if (!hasAwbConverged) {
+                    hasAwbConverged = true
+                    if (_uiState.value.isAeLocked) {
+                        updatePreviewExposure()
+                    }
+                }
+            }
 
-            // 3x reálne doostrí až na ~15 cm, hoci deklaruje 40 cm. Automatiku zastaviť na 40,1 cm.
-            if (isStandaloneTele(activeLens) && hasAutofocus && !isManualFocusActive &&
+            // 3x physically focuses down to ~15 cm although declared at 40 cm
+            if (!ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE && isStandaloneTele(activeLens) && hasAutofocus && !isManualFocusActive &&
                 focusDist != null && focusDist > TELE_MIN_FOCUS_DPT + 0.01f
             ) {
-                CameraDiagnostics.log("AF_CLAMP", "[kamera ${cameraDevice?.id}] AF išiel na ${String.format(Locale.US, "%.2f", focusDist)} dpt (${(100f / focusDist).toInt()} cm) -> zastavené na 40,1 cm")
+                CameraDiagnostics.log("AF_CLAMP", "[camera ${cameraDevice?.id}] AF moved to ${String.format(Locale.US, "%.2f", focusDist)} dpt (${(100f / focusDist).toInt()} cm) -> clamped at 40.1 cm")
                 lastFocusDistance = TELE_MIN_FOCUS_DPT
                 lockFocusForManualDmf()
             }
 
-            // Na samostatnom 3x zapisovať, kam automatika naozaj ostrí (každá zmena o >= 0.1 dpt)
+            // On standalone 3x, log where AF actually focuses (on change >= 0.1 dpt)
             if (isStandaloneTele(activeLens) && focusDist != null && !isManualFocusActive) {
                 val prev = lastLoggedAfDistance
                 if (prev == null || abs(focusDist - prev) >= 0.1f) {
                     lastLoggedAfDistance = focusDist
                     val cm = if (focusDist > 0.01f) "${(100f / focusDist).toInt()} cm" else "∞"
-                    CameraDiagnostics.log("AF_DIST", "[kamera ${cameraDevice?.id}] AF ostrí na ${String.format(Locale.US, "%.2f", focusDist)} dpt ($cm), AF_STATE=${result.get(CaptureResult.CONTROL_AF_STATE)}, limit ${getMaxFocusDistance()} dpt")
+                    CameraDiagnostics.log("AF_DIST", "[camera ${cameraDevice?.id}] AF focusing at ${String.format(Locale.US, "%.2f", focusDist)} dpt ($cm), AF_STATE=${result.get(CaptureResult.CONTROL_AF_STATE)}, limit ${getMaxFocusDistance()} dpt")
                 }
             }
 
-            // Odhalenie tichého prepnutia objektívu v logickej kamere (napr. 3x -> výrez z 1x pri blízkom ostrení)
+            // Detect silent lens switch in logical camera (e.g. 3x -> 1x crop on close focus)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val activePhysId = result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
                 if (activePhysId != null && activePhysId != lastActivePhysicalId) {
                     CameraDiagnostics.log(
                         "LENS_SWITCH",
-                        "Aktívny snímač: ${lastActivePhysicalId ?: "-"} -> $activePhysId (kamera ${cameraDevice?.id}, ostrenie ${focusDist ?: "?"} dpt)"
+                        "Active physical sensor: ${lastActivePhysicalId ?: "-"} -> $activePhysId (camera ${cameraDevice?.id}, focus ${focusDist ?: "?"} dpt)"
                     )
                     lastActivePhysicalId = activePhysId
                 }
             }
 
-            // Ak beží manuálne ostrenie (DMF), senzor nesmie prepisovať nastavenú hodnotu
+            // In manual focus (DMF), sensor must not overwrite chosen value
             if (focusDist != null && focusDist > 0f && !isManualFocusActive) {
                 val maxLimit = getMaxFocusDistance()
                 lastFocusDistance = if (maxLimit > 0f) focusDist.coerceIn(0f, maxLimit) else focusDist
@@ -1245,20 +1389,9 @@ class Camera2RawController(
             val isAfFocused = afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
                               afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED ||
                               !hasAutofocus
+            val isAfFailed = afState == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
 
             val state = _uiState.value
-
-            val currentCamId = cameraDevice?.id ?: state.selectedLens?.id
-            if (currentCamId == "0") {
-                result.get(CaptureResult.COLOR_CORRECTION_GAINS)?.let { lastMainWbGains = it }
-                result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM)?.let { lastMainWbTransform = it }
-            } else if (currentCamId == "3") {
-                val isLowLight = measuredExpTime >= 50_000_000L || measuredIso >= 800
-                if (isLowLight != is3xLowLightApplied) {
-                    is3xLowLightApplied = isLowLight
-                    updatePreviewExposure()
-                }
-            }
 
             if (!state.isAeLocked && (state.manualIso == null || state.manualExposureTimeNs == null)) {
                 lastMeasuredIso = measuredIso
@@ -1318,7 +1451,8 @@ class Camera2RawController(
                     var calculatedIso = (lastMeasuredIso.toDouble() * factor).toInt()
 
                     val maxAllowedIso = if (state.maxAutoIsoLimit > 0) state.maxAutoIsoLimit else state.maxIso
-                    displayIso = calculatedIso.coerceIn(state.minIso, maxAllowedIso)
+                    val safeMaxIso = maxOf(state.minIso, maxAllowedIso)
+                    displayIso = calculatedIso.coerceIn(state.minIso, safeMaxIso)
                 }
             } else if (state.isAeLocked) {
                 displayIso = state.lockedIso ?: lastMeasuredIso
@@ -1337,7 +1471,8 @@ class Camera2RawController(
                     val factor = calcExp.toDouble() / state.antiBlurMinShutterSpeedNs.toDouble()
                     calcExp = state.antiBlurMinShutterSpeedNs
                     val maxAllowedIso = if (state.maxAutoIsoLimit > 0) state.maxAutoIsoLimit else state.maxIso
-                    calcIso = (calcIso.toDouble() * factor).toInt().coerceIn(state.minIso, maxAllowedIso)
+                    val safeMaxIso = maxOf(state.minIso, maxAllowedIso)
+                    calcIso = (calcIso.toDouble() * factor).toInt().coerceIn(state.minIso, safeMaxIso)
                 }
 
                 displayIso = calcIso
@@ -1358,40 +1493,29 @@ class Camera2RawController(
 
             val expFormatted = CameraUtils.formatExposureSeconds(displayExpTime)
 
+            // Night shortcut is evaluated against real physical darkness (subtract bias)
+            val uncalibratedPhysicalEv = evDiff - state.exposureCalibrationEv
+
             _uiState.update {
                 it.copy(
                     iso = displayIso,
                     exposureTimeNs = displayExpTime,
                     exposureTimeFormatted = expFormatted,
                     evOffsetFormatted = evFormatted,
-                    rawEvDiff = evDiff,
-                    isFocused = isAfFocused
+                    rawEvDiff = uncalibratedPhysicalEv,
+                    isFocused = isAfFocused,
+                    isFocusFailed = if (isAfFailed) true else if (isAfFocused) false else it.isFocusFailed
                 )
             }
         }
     }
 
-    // 2. Aplikácia reálnej expozície a WB do náhľadu (WYSIWYG náhľad)
     private fun applyExposureSettingsToBuilder(builder: CaptureRequest.Builder) {
         val state = _uiState.value
 
-        // Vyváženie bielej: prenos z 1x kamery na 3x teleobjektív v šere
-        val is3xTele = (cameraDevice?.id ?: state.selectedLens?.id) == "3"
-        val isLowLight = lastMeasuredExpTime >= 50_000_000L || lastMeasuredIso >= 800
-        if (is3xTele && isLowLight) {
-            builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
-            builder.set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
-            val gains = lastMainWbGains ?: RggbChannelVector(1.85f, 1.0f, 1.0f, 2.05f)
-            builder.set(CaptureRequest.COLOR_CORRECTION_GAINS, gains)
-            lastMainWbTransform?.let { transform ->
-                builder.set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, transform)
-            }
-        } else {
-            builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-        }
+        builder.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
 
-        // Zámok vyváženia bielej pri uzamknutej expozícii (AE Lock)
-        if (state.isAeLocked) {
+        if (state.isAeLocked && hasAwbConverged) {
             builder.set(CaptureRequest.CONTROL_AWB_LOCK, true)
         } else {
             builder.set(CaptureRequest.CONTROL_AWB_LOCK, false)
@@ -1425,11 +1549,17 @@ class Camera2RawController(
             builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
 
             val aeMode = when (state.flashMode) {
-                FlashMode.AUTO -> CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH
                 FlashMode.ON -> CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH
                 else -> CaptureRequest.CONTROL_AE_MODE_ON
             }
             builder.set(CaptureRequest.CONTROL_AE_MODE, aeMode)
+
+            val compStep = currentCharacteristics?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)
+            val compRange = currentCharacteristics?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+            if (compStep != null && compRange != null && compStep.toFloat() > 0f) {
+                val targetIndex = (state.exposureCalibrationEv / compStep.toFloat()).roundToInt().coerceIn(compRange.lower, compRange.upper)
+                builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, targetIndex)
+            }
 
             val availableFpsRanges = currentCharacteristics?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
             val lowestFpsRange = availableFpsRanges?.filter { it.upper >= 30 }?.minByOrNull { it.lower }
@@ -1447,12 +1577,14 @@ class Camera2RawController(
             )
         }
 
-        // Blesk / baterka (Torch) musí spoľahlivo fungovať v Auto, v plne Manuálnom režime aj pri AE Lock
-        if (state.flashMode == FlashMode.TORCH) {
+        val torchActive = state.flashMode == FlashMode.TORCH && !isTorchSuspendedForViewer
+        if (torchActive) {
             builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
         } else {
             builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
         }
+
+        CameraExperimental.applyToPreview(builder, state)
     }
 
     private fun updatePreviewExposure() {
@@ -1463,14 +1595,15 @@ class Camera2RawController(
             applyExposureSettingsToBuilder(builder)
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
         } catch (e: IllegalStateException) {
-            Log.w(TAG, "CameraDevice zatvorený počas updatePreviewExposure: ${e.message}")
+            Log.w(TAG, "CameraDevice closed during updatePreviewExposure: ${e.message}")
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri aktualizácii expozície náhľadu", e)
+            Log.e(TAG, "Error updating preview exposure", e)
         }
     }
 
     fun setFlashMode(mode: FlashMode) {
         if (!_uiState.value.isFlashAvailable) return
+        isTorchSuspendedForViewer = false
         _uiState.update { it.copy(flashMode = mode) }
         updatePreviewExposure()
         updateStandaloneTorchState(mode == FlashMode.TORCH)
@@ -1488,13 +1621,11 @@ class Camera2RawController(
 
     fun cycleFlashMode() {
         if (!_uiState.value.isFlashAvailable) return
-        val current = _uiState.value.flashMode
-        val supportsAuto = _uiState.value.isAutoFlashSupported
-        val nextMode = when (current) {
+        val nextMode = when (_uiState.value.flashMode) {
             FlashMode.OFF -> FlashMode.ON
-            FlashMode.ON -> if (supportsAuto) FlashMode.AUTO else FlashMode.TORCH
-            FlashMode.AUTO -> FlashMode.TORCH
+            FlashMode.ON -> FlashMode.TORCH
             FlashMode.TORCH -> FlashMode.OFF
+            else -> FlashMode.OFF
         }
         setFlashMode(nextMode)
     }
@@ -1587,7 +1718,7 @@ class Camera2RawController(
             builder.set(CaptureRequest.CONTROL_AE_REGIONS, null)
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri resetovaní na automatiku", e)
+            Log.e(TAG, "Error resetting to auto", e)
         }
     }
 
@@ -1595,6 +1726,12 @@ class Camera2RawController(
         _uiState.update {
             it.copy(activeSlider = if (it.activeSlider == mode) SliderMode.NONE else mode)
         }
+    }
+
+    fun isMacroAfSupported(chars: CameraCharacteristics? = currentCharacteristics): Boolean {
+        if (!hasAutofocus) return false
+        val modes = chars?.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: return false
+        return modes.contains(CaptureRequest.CONTROL_AF_MODE_MACRO)
     }
 
     fun onTapToFocus(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
@@ -1610,20 +1747,34 @@ class Camera2RawController(
         )
 
         val isAeCurrentlyLocked = _uiState.value.isAeLocked
+        val supportsMacro = isMacroAfSupported()
+        val afMode = if (supportsMacro) {
+            CaptureRequest.CONTROL_AF_MODE_MACRO
+        } else {
+            CaptureRequest.CONTROL_AF_MODE_AUTO
+        }
+        CameraDiagnostics.log(
+            "AF_MACRO",
+            "onTapToFocus: using ${if (supportsMacro) "CONTROL_AF_MODE_MACRO" else "CONTROL_AF_MODE_AUTO"} [camera ${cameraDevice?.id}, lens ${activeLens?.label}]"
+        )
 
         _uiState.update {
             it.copy(
                 focusPoint = Offset(touchX, touchY),
                 showFocusRing = true,
                 isFocused = !hasAutofocus,
+                isFocusFailed = false,
                 isAfLocked = hasAutofocus
             )
         }
 
         try {
             if (hasAutofocus) {
+                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
+                session.capture(builder.build(), null, backgroundHandler)
+
                 builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
-                builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+                builder.set(CaptureRequest.CONTROL_AF_MODE, afMode)
                 builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
             }
 
@@ -1641,19 +1792,88 @@ class Camera2RawController(
             }
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
 
-            coroutineScope.launch {
-                delay(300)
-                if (_uiState.value.showFocusRing) {
-                    _uiState.update { it.copy(isFocused = true) }
+            if (hasAutofocus) {
+                coroutineScope.launch {
+                    val startMs = System.currentTimeMillis()
+                    while (isActive && (System.currentTimeMillis() - startMs) < 1400L) {
+                        delay(50L)
+                        if (_uiState.value.isFocused || _uiState.value.isFocusFailed) {
+                            break
+                        }
+                    }
+                    if (!_uiState.value.isFocused && _uiState.value.showFocusRing) {
+                        _uiState.update { it.copy(isFocusFailed = true) }
+                    }
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri zaostrovaní", e)
+            Log.e(TAG, "Error during focusing", e)
         }
     }
 
+    /**
+     * Re-focuses autofocus at the exact center of the DMF loupe.
+     * Keeps AE Lock and AE regions 100% intact and untouched.
+     * Waits for real AF convergence before freezing into manual DMF.
+     */
+    fun refocusAtLoupe(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
+        if (!hasAutofocus) return
+        isManualFocusActive = false
+        lastViewWidth = viewWidth
+        lastViewHeight = viewHeight
+        val session = captureSession ?: return
+        val builder = previewRequestBuilder ?: return
+        val activeArray = currentActiveArray ?: return
+
+        val meteringRect = CameraUtils.calculateMeteringRectangle(
+            touchX, touchY, viewWidth, viewHeight, activeArray, currentSensorOrientation
+        )
+
+        val supportsMacro = isMacroAfSupported()
+        val afMode = if (supportsMacro) {
+            CaptureRequest.CONTROL_AF_MODE_MACRO
+        } else {
+            CaptureRequest.CONTROL_AF_MODE_AUTO
+        }
+        CameraDiagnostics.log(
+            "AF_MACRO",
+            "refocusAtLoupe: using ${if (supportsMacro) "CONTROL_AF_MODE_MACRO" else "CONTROL_AF_MODE_AUTO"} [camera ${cameraDevice?.id}, lens ${activeLens?.label}]"
+        )
+
+        // Keep AE lock intact, unlock AF temporarily to focus on loupe center
+        _uiState.update { it.copy(isAfLocked = false, isFocused = false, isFocusFailed = false) }
+
+        try {
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
+            session.capture(builder.build(), null, backgroundHandler)
+
+            builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
+            builder.set(CaptureRequest.CONTROL_AF_MODE, afMode)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+            session.capture(builder.build(), null, backgroundHandler)
+
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
+            session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+
+            coroutineScope.launch {
+                val startMs = System.currentTimeMillis()
+                // Wait for sensor to converge focus (up to 1400ms timeout)
+                while (isActive && (System.currentTimeMillis() - startMs) < 1400L) {
+                    delay(50L)
+                    if (_uiState.value.isFocused || _uiState.value.isFocusFailed) {
+                        break
+                    }
+                }
+                if (!_uiState.value.isFocused) {
+                    _uiState.update { it.copy(isFocusFailed = true) }
+                }
+                lockFocusForManualDmf()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error refocusing at loupe", e)
+        }
+    }
     fun onLongPressLock(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
-        // Nové AF meranie: ručné ostrenie z lupy už neplatí (inak by neplatil ani limit 40,1 cm na 3x)
         isManualFocusActive = false
         lastViewWidth = viewWidth
         lastViewHeight = viewHeight
@@ -1733,13 +1953,13 @@ class Camera2RawController(
                         if (lastMeasuredExpTime < 190_000_000L) {
                             lockCurrentExposure(lastMeasuredIso, lastMeasuredExpTime)
                         } else {
-                            CameraDiagnostics.log("TIMEOUT_GUARD", "Snímač nestihol nabehnúť z manuálu, lock preskočený.")
+                            CameraDiagnostics.log("TIMEOUT_GUARD", "Sensor did not converge from manual in time, lock skipped.")
                         }
                     }
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri aktivácii AE/AF locku", e)
+            Log.e(TAG, "Error activating AE/AF lock", e)
         }
     }
 
@@ -1767,7 +1987,8 @@ class Camera2RawController(
             var calculatedIso = (rawIso.toDouble() * factor).toInt()
 
             val maxAllowedIso = if (curState.maxAutoIsoLimit > 0) curState.maxAutoIsoLimit else curState.maxIso
-            newLockedIso = calculatedIso.coerceIn(curState.minIso, maxAllowedIso)
+            val safeMaxIso = maxOf(curState.minIso, maxAllowedIso)
+            newLockedIso = calculatedIso.coerceIn(curState.minIso, safeMaxIso)
         } else {
             var calcIso = rawIso
             var calcExp = rawExpTime
@@ -1782,7 +2003,8 @@ class Camera2RawController(
                 val factor = calcExp.toDouble() / curState.antiBlurMinShutterSpeedNs.toDouble()
                 calcExp = curState.antiBlurMinShutterSpeedNs
                 val maxAllowedIso = if (curState.maxAutoIsoLimit > 0) curState.maxAutoIsoLimit else curState.maxIso
-                calcIso = (calcIso.toDouble() * factor).toInt().coerceIn(curState.minIso, maxAllowedIso)
+                val safeMaxIso = maxOf(curState.minIso, maxAllowedIso)
+                calcIso = (calcIso.toDouble() * factor).toInt().coerceIn(curState.minIso, safeMaxIso)
             }
 
             newLockedIso = calcIso.coerceIn(curState.minIso, curState.maxIso)
@@ -1821,6 +2043,9 @@ class Camera2RawController(
         aeLockJob?.cancel()
         isAwaitingAeConvergence = false
         aePrecaptureStarted = false
+        hasAwbConverged = false
+        lastAwbGains = null
+        lastAwbTransform = null
         _uiState.update {
             it.copy(
                 isAeLocked = false,
@@ -1835,7 +2060,6 @@ class Camera2RawController(
         updatePreviewExposure()
     }
 
-    // --- Mikrodoostrovanie (DMF) ---
     fun lockFocusForManualDmf() {
         if (!hasAutofocus) return
         isManualFocusActive = true
@@ -1848,12 +2072,10 @@ class Camera2RawController(
             val dist = (lastFocusDistance ?: if (maxLimit > 0f) (maxLimit / 2f) else 1.0f).coerceIn(0f, maxLimit)
             lastFocusDistance = dist
 
-            // Zrušiť akýkoľvek prebiehajúci AF sken (CANCEL trigger vyčistí internú stavovú automatiku Samsungu)
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
             builder.set(CaptureRequest.CONTROL_AF_REGIONS, null)
             session.capture(builder.build(), null, backgroundHandler)
 
-            // Prepnúť na čisté manuálne ovládanie bez zásahov algoritmov Samsungu
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
             builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, dist)
@@ -1861,22 +2083,25 @@ class Camera2RawController(
             builder.set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
 
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
-            CameraDiagnostics.log("DMF_FOCUS", "[kamera ${cameraDevice?.id}] Autofokus VYPNUTÝ (CONTROL_AF_MODE_OFF), šošovka zmrazená na: $dist dpt (limit $maxLimit dpt)")
+            CameraDiagnostics.log("DMF_FOCUS", "[camera ${cameraDevice?.id}] Autofocus OFF (CONTROL_AF_MODE_OFF), lens frozen at: $dist dpt (limit $maxLimit dpt)")
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri odpájaní AF pre lupu", e)
+            Log.e(TAG, "Error disabling AF for loupe", e)
         }
     }
 
     fun getMaxFocusDistance(): Float {
         if (!hasAutofocus) return 0f
         if (isStandaloneTele(activeLens)) {
+            if (ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE) {
+                return 10.0f // Unlocked limit up to ~10 cm to test physical VCM stop
+            }
             val declared = currentCharacteristics?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 2.5f
             return minOf(declared, TELE_MIN_FOCUS_DPT)
         }
         val is3xTele = (cameraDevice?.id ?: _uiState.value.selectedLens?.id) == "3" ||
                 (_uiState.value.selectedLens?.label?.contains("3x", ignoreCase = true) == true)
         if (is3xTele) {
-            return 2.5f
+            return if (ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE) 10.0f else 2.5f
         }
         val chars = currentCharacteristics ?: return 10.0f
         return chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 10.0f
@@ -1927,21 +2152,20 @@ class Camera2RawController(
 
             CameraDiagnostics.log(
                 "DMF_FOCUS",
-                "[kamera ${cameraDevice?.id}] Šošovka posunutá na: ${String.format(Locale.US, "%.3f", newDist)} dpt ($formattedDist) | krok: ${String.format(Locale.US, "%+.3f", deltaDiopters)}"
+                "[camera ${cameraDevice?.id}] Lens shifted to: ${String.format(Locale.US, "%.3f", newDist)} dpt ($formattedDist) | step: ${String.format(Locale.US, "%+.3f", deltaDiopters)}"
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri manuálnom posune šošovky", e)
+            Log.e(TAG, "Error adjusting manual focus distance", e)
         }
         return newDist
     }
 
-    // --- Samospúšť (Timer) Choreografia ---
     fun cancelTimer() {
         timerJob?.cancel()
         timerJob = null
         setTorchContinuous(false)
         _uiState.update { it.copy(isTimerRunning = false, timerRemainingSeconds = null) }
-        CameraDiagnostics.log("TIMER", "Samospúšť bola zrušená ťuknutím.")
+        CameraDiagnostics.log("TIMER", "Self-timer cancelled by tap.")
     }
 
     private fun playTimerBeep() {
@@ -1979,10 +2203,9 @@ class Camera2RawController(
         } catch (_: Exception) {}
     }
 
-    private fun startTimerCountdown(onShutterFeedback: () -> Unit) {
-        val duration = _uiState.value.timerDurationSeconds.coerceIn(1, 60)
+    private fun startTimerCountdown(duration: Int, action: () -> Unit) {
         _uiState.update { it.copy(isTimerRunning = true, timerRemainingSeconds = duration) }
-        CameraDiagnostics.log("TIMER", "Štart samospúšte na $duration sekúnd")
+        CameraDiagnostics.log("TIMER", "Starting self-timer for $duration seconds")
 
         timerJob = coroutineScope.launch {
             for (sec in duration downTo 1) {
@@ -2013,10 +2236,106 @@ class Camera2RawController(
                 }
             }
             _uiState.update { it.copy(isTimerRunning = false, timerRemainingSeconds = null) }
-            executeSingleRawCapture(onShutterFeedback)
+            action()
         }
     }
-    // --- Auto Bracketing s ISO kompenzáciou a fixným zaostrením ---
+
+    fun cycleSelfTimer() {
+        if (_uiState.value.isTimerRunning) return
+        _uiState.update { it.copy(selfTimer = it.selfTimer.next()) }
+        CameraDiagnostics.log("TIMER", "Self-timer: ${_uiState.value.selfTimer}")
+    }
+
+    fun turnOffSelfTimer() {
+        if (_uiState.value.isTimerRunning) cancelTimer()
+        _uiState.update { it.copy(selfTimer = SelfTimer.OFF) }
+    }
+
+    fun setFocusBracketStepMultiplier(multiplier: Float) {
+        context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
+            .edit().putFloat("focus_bracket_step", multiplier).apply()
+        _uiState.update { it.copy(focusBracketStepMultiplier = multiplier) }
+    }
+
+    fun currentFocusBracketStep(): Float {
+        val lens = activeLens ?: _uiState.value.selectedLens
+        val isTele = isStandaloneTele(lens) || lens?.label?.contains("3x", ignoreCase = true) == true
+        val base = if (isTele) 0.25f else 0.60f
+        return base * _uiState.value.focusBracketStepMultiplier
+    }
+
+    private suspend fun moveLensAndSettle(distance: Float) {
+        val session = captureSession ?: return
+        val builder = previewRequestBuilder ?: return
+        try {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
+            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, distance)
+            session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+        } catch (e: Exception) {
+            Log.w(TAG, "Lens movement for focus bracketing failed", e)
+        }
+        delay(350)
+    }
+
+    private fun takeFocusBracketingPictures(onShutterFeedback: () -> Unit) {
+        if (!hasAutofocus) {
+            _uiState.update { it.copy(errorMessage = "Focus bracketing needs a lens with autofocus.") }
+            executeSingleRawCapture(onShutterFeedback)
+            return
+        }
+        val state = _uiState.value
+        val stillIso = (state.manualIso ?: state.lockedIso ?: state.iso ?: lastMeasuredIso).coerceIn(state.minIso, state.maxIso)
+        val stillExp = (state.manualExposureTimeNs ?: state.lockedExposureTimeNs ?: state.exposureTimeNs ?: lastMeasuredExpTime).coerceIn(state.minExposureTimeNs, state.maxExposureTimeNs)
+
+        val maxDiopters = getMaxFocusDistance()
+        val center = lastFocusDistance ?: (maxDiopters / 2f)
+        val step = currentFocusBracketStep()
+        val (near, mid, far) = CameraUtils.focusBracketDistances(center, step, maxDiopters)
+        val seriesTimestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+
+        val wasManualFocus = isManualFocusActive
+        val previousAfMode = previewRequestBuilder?.get(CaptureRequest.CONTROL_AF_MODE)
+        isManualFocusActive = true
+
+        CameraDiagnostics.log(
+            "FOCUS_BRACKET",
+            "Starting focus bracket series [camera ${cameraDevice?.id}] step ±${String.format(Locale.US, "%.2f", step)} dpt: " +
+                listOf(near, mid, far).joinToString(" | ") { d ->
+                    String.format(Locale.US, "%.2f dpt (%s)", d, if (d > 0.01f) "${(100f / d).toInt()} cm" else "∞")
+                }
+        )
+
+        coroutineScope.launch {
+            try {
+                listOf(near, mid, far).forEachIndexed { index, distance ->
+                    moveLensAndSettle(distance)
+                    captureStillFrame(
+                        stillIso, stillExp, onShutterFeedback,
+                        forceFixedFocus = distance,
+                        customFileName = "RAW_${seriesTimestamp}_FOCUS_${index + 1}of3.dng"
+                    )
+                    waitForStillCapture()
+                }
+            } finally {
+                lastFocusDistance = mid
+                isManualFocusActive = wasManualFocus
+                val builder = previewRequestBuilder
+                val session = captureSession
+                if (builder != null && session != null) {
+                    try {
+                        if (wasManualFocus || previousAfMode == null) {
+                            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, mid)
+                        } else {
+                            builder.set(CaptureRequest.CONTROL_AF_MODE, previousAfMode)
+                        }
+                        session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
     private data class ExposurePair(val iso: Int, val expTimeNs: Long)
 
     private fun calculateBracketingExposures(baseIso: Int, baseExpNs: Long, evStep: Float): Triple<ExposurePair, ExposurePair, ExposurePair> {
@@ -2043,7 +2362,8 @@ class Camera2RawController(
             val missing = overExp.toDouble() / maxAllowedExp.toDouble()
             overExp = maxAllowedExp
             val maxAllowedIso = if (state.maxAutoIsoLimit > 0) state.maxAutoIsoLimit else state.maxIso
-            overIso = (baseIso * missing).toInt().coerceIn(state.minIso, maxAllowedIso)
+            val safeMaxIso = maxOf(state.minIso, maxAllowedIso)
+            overIso = (baseIso * missing).toInt().coerceIn(state.minIso, safeMaxIso)
         }
         val overPair = ExposurePair(overIso.coerceIn(state.minIso, state.maxIso), overExp.coerceIn(state.minExposureTimeNs, state.maxExposureTimeNs))
 
@@ -2066,7 +2386,7 @@ class Camera2RawController(
         val seriesTimestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         CameraDiagnostics.log(
             "BRACKETING",
-            "Štart AEB séria (krok ±${state.bracketingEvStep} EV, timestamp $seriesTimestamp): " +
+            "Starting AEB series (step ±${state.bracketingEvStep} EV, timestamp $seriesTimestamp): " +
                     "1. Under=[ISO ${under.iso}, ${CameraUtils.formatExposureSeconds(under.expTimeNs)}] | " +
                     "2. Base=[ISO ${base.iso}, ${CameraUtils.formatExposureSeconds(base.expTimeNs)}] | " +
                     "3. Over=[ISO ${over.iso}, ${CameraUtils.formatExposureSeconds(over.expTimeNs)}]"
@@ -2097,7 +2417,6 @@ class Camera2RawController(
         }
     }
 
-    // Hlavná spúšť: riadi podľa zvoleného režimu
     fun takeRawPicture(onShutterFeedback: () -> Unit) {
         val state = _uiState.value
 
@@ -2111,13 +2430,20 @@ class Camera2RawController(
             return
         }
 
-        when (state.shutterMode) {
-            ShutterMode.NORMAL -> executeSingleRawCapture(onShutterFeedback)
-            ShutterMode.TIMER -> startTimerCountdown(onShutterFeedback)
-            ShutterMode.BRACKETING -> takeBracketingPictures(onShutterFeedback)
-            ShutterMode.TIMELAPSE -> startTimelapse(onShutterFeedback)
-            ShutterMode.BURST -> startBurstCapture(onShutterFeedback)
+        if (state.shutterMode == ShutterMode.TIMELAPSE) {
+            startTimelapse(onShutterFeedback)
+            return
         }
+
+        val action: () -> Unit = when (state.shutterMode) {
+            ShutterMode.FOCUS_BRACKETING -> { { takeFocusBracketingPictures(onShutterFeedback) } }
+            ShutterMode.BRACKETING -> { { takeBracketingPictures(onShutterFeedback) } }
+            ShutterMode.BURST -> { { startBurstCapture(onShutterFeedback) } }
+            else -> { { executeSingleRawCapture(onShutterFeedback) } }
+        }
+
+        val delaySeconds = state.selfTimer.seconds(state.timerDurationSeconds)
+        if (delaySeconds > 0) startTimerCountdown(delaySeconds, action) else action()
     }
 
     fun startTimelapse(onShutterFeedback: () -> Unit) {
@@ -2137,7 +2463,8 @@ class Camera2RawController(
         val baseExp = (state.manualExposureTimeNs ?: state.lockedExposureTimeNs ?: state.exposureTimeNs ?: lastMeasuredExpTime).coerceIn(state.minExposureTimeNs, state.maxExposureTimeNs)
         val fixedFocus = lastFocusDistance
 
-        val intervalSec = state.timelapseIntervalSeconds.coerceIn(3, 10)
+        // Expanded interval range: 1s to 60s
+        val intervalSec = state.timelapseIntervalSeconds.coerceIn(1, 60)
         val durationMin = state.timelapseDurationMinutes
         val maxShotsByDuration = if (durationMin > 0) (durationMin * 60) / intervalSec else Int.MAX_VALUE
 
@@ -2153,7 +2480,7 @@ class Camera2RawController(
 
         CameraDiagnostics.log(
             "TIMELAPSE",
-            "Štart RAW časozberu: interval=${intervalSec}s, trvanie=${if (durationMin > 0) "${durationMin}m" else "Neobmedzene"}, ISO=$baseIso, čas=${CameraUtils.formatExposureSeconds(baseExp)}"
+            "Starting RAW timelapse: interval=${intervalSec}s, duration=${if (durationMin > 0) "${durationMin}m" else "Unlimited"}, ISO=$baseIso, exp=${CameraUtils.formatExposureSeconds(baseExp)}"
         )
 
         timelapseJob = coroutineScope.launch {
@@ -2207,7 +2534,7 @@ class Camera2RawController(
                         isTimelapseOledDimmed = false
                     )
                 }
-                CameraDiagnostics.log("TIMELAPSE", "Časozber ukončený. Celkovo nasnímaných: $shotIndex snímok.")
+                CameraDiagnostics.log("TIMELAPSE", "Timelapse finished. Total frames captured: $shotIndex.")
             }
         }
     }
@@ -2277,7 +2604,6 @@ class Camera2RawController(
         val selectedLens = _uiState.value.selectedLens ?: return
         val state = _uiState.value
 
-        // Zobrazenie zeleného potvrdenia zaostrenia v čistom Auto režime len pri expozícii
         if (!state.isAfLocked && state.focusPoint == null && hasAutofocus && !state.isTimelapseRunning) {
             val centerOffset = Offset(lastViewWidth / 2f, lastViewHeight / 2f)
             _uiState.update {
@@ -2299,6 +2625,7 @@ class Camera2RawController(
         stillCaptureDeferred = CompletableDeferred()
 
         if (state.isShutterSoundEnabled) {
+            try { shutterSound.play(android.media.MediaActionSound.SHUTTER_CLICK) } catch (_: Exception) {}
             onShutterFeedback()
         }
 
@@ -2348,19 +2675,9 @@ class Camera2RawController(
                 set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
                 set(CaptureRequest.CONTROL_AE_LOCK, false)
 
-                val is3xTele = (cameraDevice?.id ?: selectedLens.id) == "3"
-                val isLowLight = stillExp >= 50_000_000L || stillIso >= 800
-                if (is3xTele && isLowLight) {
-                    set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_OFF)
-                    set(CaptureRequest.COLOR_CORRECTION_MODE, CaptureRequest.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
-                    val gains = lastMainWbGains ?: RggbChannelVector(1.85f, 1.0f, 1.0f, 2.05f)
-                    set(CaptureRequest.COLOR_CORRECTION_GAINS, gains)
-                    lastMainWbTransform?.let { transform ->
-                        set(CaptureRequest.COLOR_CORRECTION_TRANSFORM, transform)
-                    }
-                } else {
-                    set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-                }
+                set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+
+                CameraExperimental.applyToStillCapture(this, state)
 
                 if (state.isAeLocked) {
                     set(CaptureRequest.CONTROL_AWB_LOCK, true)
@@ -2435,7 +2752,7 @@ class Camera2RawController(
                     request: CaptureRequest,
                     result: TotalCaptureResult
                 ) {
-                    Log.d(TAG, "Still capture result prijatý timestamp=${result.get(CaptureResult.SENSOR_TIMESTAMP)}")
+                    Log.d(TAG, "Still capture result received timestamp=${result.get(CaptureResult.SENSOR_TIMESTAMP)}")
                     exposureCountdownJob?.cancel()
                     _uiState.update { it.copy(exposureCountdownText = null) }
 
@@ -2463,7 +2780,7 @@ class Camera2RawController(
                     request: CaptureRequest,
                     failure: android.hardware.camera2.CaptureFailure
                 ) {
-                    Log.e(TAG, "Still capture zlyhalo: dôvod ${failure.reason}")
+                    Log.e(TAG, "Still capture failed: reason ${failure.reason}")
                     exposureCountdownJob?.cancel()
                     synchronized(captureSyncLock) {
                         pendingStillCaptureResult = null
@@ -2476,7 +2793,7 @@ class Camera2RawController(
             }, backgroundHandler)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri snímaní RAW", e)
+            Log.e(TAG, "Error capturing RAW", e)
             exposureCountdownJob?.cancel()
             _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = "Shutter error: ${e.message}") }
             stillCaptureDeferred?.complete(Unit)
@@ -2521,7 +2838,7 @@ class Camera2RawController(
                 CameraDiagnostics.logDngSaveBenchmark(isSuccess = true)
                 _uiState.update { it.copy(lastSavedResult = dng, isCapturing = false, exposureCountdownText = null) }
             }.onFailure { err ->
-                Log.e(TAG, "Zlyhalo uloženie DNG", err)
+                Log.e(TAG, "Failed to save DNG", err)
                 CameraDiagnostics.logDngSaveBenchmark(isSuccess = false, errorMessage = err.message)
                 _uiState.update {
                     it.copy(
@@ -2549,9 +2866,8 @@ class Camera2RawController(
         _uiState.update { it.copy(dngProfileName = trimmed) }
     }
 
-    // --- JSON Profily limitov pre objektívy ---
     fun saveLimitsProfile(name: String) {
-        val trimmedName = name.trim().ifEmpty { "Profil_${System.currentTimeMillis() % 1000}" }
+        val trimmedName = name.trim().ifEmpty { "Profile_${System.currentTimeMillis() % 1000}" }
         val lenses = _uiState.value.availableLenses
         val limitsMap = mutableMapOf<String, LensLimitItem>()
         for (lens in lenses) {
@@ -2591,10 +2907,6 @@ class Camera2RawController(
         updatePreviewExposure()
     }
 
-    /**
-     * Upraví uložený profil. Hodnoty objektívov, ktoré v telefóne už nie sú, sa zachovajú.
-     * Ak bol profil načítaný, nové limity sa hneď použijú. Vráti false pri duplicitnom názve.
-     */
     fun updateLimitsProfile(oldName: String, newName: String, limits: Map<String, LensLimitItem>): Boolean {
         val existing = preferences.getProfiles().find { it.name == oldName } ?: return false
         val trimmed = newName.trim().ifEmpty { oldName }
@@ -2608,7 +2920,7 @@ class Camera2RawController(
                 activeProfileName = preferences.getActiveProfileName()
             )
         }
-        CameraDiagnostics.log("PROFILE", "Profil '$oldName' upravený (nový názov '$trimmed', aktívny=$wasActive)")
+        CameraDiagnostics.log("PROFILE", "Profile '$oldName' updated (new name '$trimmed', active=$wasActive)")
         if (wasActive) loadLimitsProfile(trimmed)
         return true
     }
@@ -2668,5 +2980,37 @@ class Camera2RawController(
         } catch (_: Exception) {}
         closeCamera()
         stopBackgroundThread()
+    }
+
+    fun setZslEnabled(enabled: Boolean) {
+        preferences.setZslEnabled(enabled)
+        _uiState.update { it.copy(isZslEnabled = enabled) }
+        CameraDiagnostics.log("SETTINGS", "ZSL: $enabled")
+    }
+
+    fun setShadingModeOff(enabled: Boolean) {
+        preferences.setShadingModeOff(enabled)
+        _uiState.update { it.copy(isShadingModeOff = enabled) }
+        updatePreviewExposure()
+        CameraDiagnostics.log("SETTINGS", "Shading Mode OFF: $enabled")
+    }
+
+    fun setViewfinderMinBrightness(value: Float) {
+        preferences.setViewfinderMinBrightness(value)
+        _uiState.update { it.copy(viewfinderMinBrightness = value) }
+        CameraDiagnostics.log("SETTINGS", "Min Brightness: $value")
+    }
+
+    fun setExposureCalibrationEv(ev: Float) {
+        preferences.setExposureCalibrationEv(ev)
+        _uiState.update { it.copy(exposureCalibrationEv = ev) }
+        updatePreviewExposure()
+        CameraDiagnostics.log("SETTINGS", "Exposure calibration (EV Bias): $ev EV")
+    }
+
+    fun setDmfSensitivity(value: Float) {
+        preferences.setDmfSensitivity(value)
+        _uiState.update { it.copy(dmfSensitivity = value) }
+        CameraDiagnostics.log("SETTINGS", "DMF Loupe sensitivity: $value x")
     }
 }

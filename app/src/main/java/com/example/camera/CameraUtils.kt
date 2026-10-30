@@ -82,6 +82,19 @@ object CameraUtils {
     /**
      * Sformátuje expozičný čas v sekundách do fotografického formátu (napr. 1/250s, 1/30s, 0.7s, 2s alebo 10s).
      */
+    /** Základný krok Focus bracketingu v dioptriách (teleobjektív má užšiu hĺbku ostrosti). */
+    const val FOCUS_STEP_TELE_DPT = 0.10f
+    const val FOCUS_STEP_DEFAULT_DPT = 0.30f
+
+    /**
+     * Tri vzdialenosti ostrenia pre Focus bracketing: bližšie, stred, ďalej (v dioptriách).
+     * Bližšia je obmedzená najbližším ostrením objektívu, ďalšia nekonečnom (0 dpt).
+     */
+    fun focusBracketDistances(center: Float, step: Float, maxDiopters: Float): Triple<Float, Float, Float> {
+        val c = center.coerceIn(0f, maxDiopters)
+        return Triple((c + step).coerceAtMost(maxDiopters), c, (c - step).coerceAtLeast(0f))
+    }
+
     fun formatExposureSeconds(nanoseconds: Long): String {
         if (nanoseconds <= 0) return "--"
         val seconds = nanoseconds / 1_000_000_000.0

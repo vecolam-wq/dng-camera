@@ -210,6 +210,22 @@ class CameraPreferences(context: Context) {
 
     fun getUnderExposureDelaySeconds(): Int = prefs.getInt("underexp_delay_seconds", 2).coerceIn(1, 5)
     fun setUnderExposureDelaySeconds(seconds: Int) = prefs.edit().putInt("underexp_delay_seconds", seconds.coerceIn(1, 5)).apply()
+
+    // --- Kalibrácia expozície (EV Bias) a citlivosť lupy (DMF) ---
+    fun getExposureCalibrationEv(): Float = prefs.getFloat("exposure_calibration_ev", 0.0f)
+    fun setExposureCalibrationEv(ev: Float) = prefs.edit().putFloat("exposure_calibration_ev", ev).apply()
+
+    fun getDmfSensitivity(): Float = prefs.getFloat("dmf_sensitivity", 1.0f)
+    fun setDmfSensitivity(value: Float) = prefs.edit().putFloat("dmf_sensitivity", value).apply()
+	// --- Testovacie prepínače hardvérových parametrov ---
+    fun isZslEnabled(): Boolean = prefs.getBoolean("test_zsl_enabled", false)
+    fun setZslEnabled(enabled: Boolean) = prefs.edit().putBoolean("test_zsl_enabled", enabled).apply()
+
+    fun isShadingModeOff(): Boolean = prefs.getBoolean("test_shading_off", true)
+    fun setShadingModeOff(enabled: Boolean) = prefs.edit().putBoolean("test_shading_off", enabled).apply()
+
+    fun getViewfinderMinBrightness(): Float = prefs.getFloat("viewfinder_min_brightness", 0f)
+    fun setViewfinderMinBrightness(value: Float) = prefs.edit().putFloat("viewfinder_min_brightness", value).apply()
 }
 
 data class LensLimitItem(

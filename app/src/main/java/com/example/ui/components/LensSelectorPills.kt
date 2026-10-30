@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -37,12 +37,12 @@ fun LensSelectorPills(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(RawDarkBackground.copy(alpha = 0.75f))
-            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .padding(horizontal = 3.dp, vertical = 3.dp)
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             visibleLenses.forEach { lens ->
@@ -53,19 +53,18 @@ fun LensSelectorPills(
 
                 Box(
                     modifier = Modifier
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(43.dp)
                         .clip(CircleShape)
                         .background(backgroundColor)
                         .border(1.dp, borderColor, CircleShape)
                         .clickable(enabled = !isCapturing) { onSelectLens(lens) }
-                        .testTag("lens_pill_${lens.label}")
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .testTag("lens_pill_${lens.label}"),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = lens.label,
                         color = textColor,
-                        fontSize = 13.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
                 }

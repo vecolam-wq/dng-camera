@@ -47,11 +47,15 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -59,6 +63,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,10 +71,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -77,10 +90,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.example.camera.CameraDiagnostics
 import com.example.camera.CameraUtils
 import com.example.camera.QuickPreset
@@ -110,7 +125,6 @@ private enum class SettingsTab(val title: String, val icon: ImageVector) {
     LOGS("Logs", Icons.Default.Description)
 }
 
-/** Krok v editore predvoľby: menu, premenovanie a potvrdenia. */
 private sealed interface PresetAction {
     data class Menu(val slot: Int) : PresetAction
     data class Rename(val slot: Int) : PresetAction
@@ -139,6 +153,11 @@ fun CameraSettingsDialog(
     isTimerBeepEnabled: Boolean = true,
     isTimerFlashBlinkEnabled: Boolean = true,
     bracketingEvStep: Float = 1.0f,
+    focusBracketStepMultiplier: Float = 1f,
+    onChangeFocusBracketStep: (Float) -> Unit = {},
+    currentFocusStepProvider: () -> Float = { 0.3f },
+    burstCount: Int = 3,
+    onChangeBurstCount: (Int) -> Unit = {},
     timelapseIntervalSeconds: Int = 3,
     timelapseDurationMinutes: Int = 0,
     storageAvailableFormatted: String = "",
@@ -149,6 +168,17 @@ fun CameraSettingsDialog(
     onToggleUnderExposureShortcut: (Boolean) -> Unit = {},
     onChangeUnderExposureEvThreshold: (Float) -> Unit = {},
     onChangeUnderExposureDelaySeconds: (Int) -> Unit = {},
+    minIso: Int = 50,
+    minExposureTimeNs: Long = 125_000L,
+    exposureCalibrationEv: Float = 0.0f,
+    onChangeExposureCalibrationEv: (Float) -> Unit = {},
+    isZslEnabled: Boolean = false,
+    onToggleZsl: (Boolean) -> Unit = {},
+    isShadingModeOff: Boolean = true,
+    onToggleShadingModeOff: (Boolean) -> Unit = {},
+    viewfinderMinBrightness: Float = 0f,
+    onChangeViewfinderMinBrightness: (Float) -> Unit = {},
+    onSwapQuickPresets: (Int, Int) -> Unit = { _, _ -> },
     onToggleVisibility: (String, Boolean) -> Unit,
     onSelectMaxIso: (Int) -> Unit,
     onSelectAntiBlurShutter: (Long) -> Unit,
@@ -173,8 +203,12 @@ fun CameraSettingsDialog(
     onChangeTimelapseDuration: (Int) -> Unit = {},
     onDismiss: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     var selectedTab by remember { mutableStateOf(SettingsTab.LIMITS) }
     var presetAction by remember { mutableStateOf<PresetAction?>(null) }
+    var draggingSlot by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    val slotBounds = remember { mutableMapOf<Int, Rect>() }
 
     val presets = quickPresets.ifEmpty { (1..6).map { QuickPreset(it, "Preset $it", emptyMap()) } }
 
@@ -191,7 +225,7 @@ fun CameraSettingsDialog(
                 .padding(vertical = 16.dp)
         ) {
             Column {
-                // ===== Pripnutá hlavička: názov, predvoľby, karty (nerolujú sa) =====
+                // ===== Pripnutá hlavička =====
                 Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -221,19 +255,52 @@ fun CameraSettingsDialog(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    presets.chunked(3).forEachIndexed { rowIndex, rowPresets ->
+                    // Mriežka 2 stĺpce x 3 riadky s podporou preusporiadania podržaním (drag & drop)
+                    presets.chunked(2).forEachIndexed { rowIndex, rowPresets ->
                         if (rowIndex > 0) Spacer(modifier = Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             rowPresets.forEach { preset ->
                                 PresetTile(
                                     preset = preset,
                                     isActive = preset.slot == activeQuickPresetSlot,
+                                    isDragging = preset.slot == draggingSlot,
+                                    dragOffset = dragOffset,
                                     onTap = {
-                                        // Prázdna predvoľba by pri načítaní vymazala limity, preto sa radšej otvorí editor
                                         if (preset.limits.isEmpty()) presetAction = PresetAction.Menu(preset.slot)
                                         else onLoadQuickPreset(preset.slot)
                                     },
                                     onMenu = { presetAction = PresetAction.Menu(preset.slot) },
+                                    onDragStart = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        draggingSlot = preset.slot
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDrag = { delta ->
+                                        dragOffset += delta
+                                    },
+                                    onDragEnd = {
+                                        val cur = draggingSlot
+                                        if (cur != null) {
+                                            val sourceBounds = slotBounds[cur]
+                                            if (sourceBounds != null) {
+                                                val dropPoint = sourceBounds.center + dragOffset
+                                                val target = slotBounds.entries.find { (s, r) -> s != cur && r.contains(dropPoint) }?.key
+                                                if (target != null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onSwapQuickPresets(cur, target)
+                                                }
+                                            }
+                                        }
+                                        draggingSlot = null
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDragCancel = {
+                                        draggingSlot = null
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onPositioned = { rect ->
+                                        slotBounds[preset.slot] = rect
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -276,7 +343,7 @@ fun CameraSettingsDialog(
 
                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
 
-                // ===== Obsah karty (roluje sa) =====
+                // ===== Obsah karty =====
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -286,8 +353,15 @@ fun CameraSettingsDialog(
                 ) {
                     when (selectedTab) {
                         SettingsTab.LIMITS -> LimitsTab(
-                            lenses, selectedLens, onSelectLensForLimits,
-                            currentMaxIso, currentAntiBlurShutterNs, onSelectMaxIso, onSelectAntiBlurShutter
+                            lenses = lenses,
+                            selectedLens = selectedLens,
+                            onSelectLens = onSelectLensForLimits,
+                            currentMaxIso = currentMaxIso,
+                            currentAntiBlurShutterNs = currentAntiBlurShutterNs,
+                            onSelectMaxIso = onSelectMaxIso,
+                            onSelectAntiBlurShutter = onSelectAntiBlurShutter,
+                            minIso = minIso,
+                            minExposureTimeNs = minExposureTimeNs
                         )
                         SettingsTab.PROFILES -> ProfilesTab(
                             savedProfiles, activeProfileName, lenses,
@@ -296,21 +370,51 @@ fun CameraSettingsDialog(
                             profileIo
                         )
                         SettingsTab.MODES -> ModesTab(
-                            timelapseIntervalSeconds, timelapseDurationMinutes, storageAvailableFormatted,
-                            onChangeTimelapseInterval, onChangeTimelapseDuration,
-                            timerDurationSeconds, onChangeTimerDuration,
-                            isTimerBeepEnabled, onToggleTimerBeep, isTimerFlashBlinkEnabled, onToggleTimerFlashBlink,
-                            bracketingEvStep, onChangeBracketingEvStep
+                            timelapseIntervalSeconds = timelapseIntervalSeconds,
+                            timelapseDurationMinutes = timelapseDurationMinutes,
+                            storageAvailableFormatted = storageAvailableFormatted,
+                            onChangeTimelapseInterval = onChangeTimelapseInterval,
+                            onChangeTimelapseDuration = onChangeTimelapseDuration,
+                            timerDurationSeconds = timerDurationSeconds,
+                            onChangeTimerDuration = onChangeTimerDuration,
+                            isTimerBeepEnabled = isTimerBeepEnabled,
+                            onToggleTimerBeep = onToggleTimerBeep,
+                            isTimerFlashBlinkEnabled = isTimerFlashBlinkEnabled,
+                            onToggleTimerFlashBlink = onToggleTimerFlashBlink,
+                            bracketingEvStep = bracketingEvStep,
+                            onChangeBracketingEvStep = onChangeBracketingEvStep,
+                            focusBracketStepMultiplier = focusBracketStepMultiplier,
+                            onChangeFocusBracketStep = onChangeFocusBracketStep,
+                            currentFocusStepProvider = currentFocusStepProvider,
+                            lensLabel = selectedLens?.label ?: "1x",
+                            burstCount = burstCount,
+                            onChangeBurstCount = onChangeBurstCount
                         )
                         SettingsTab.GENERAL -> GeneralTab(
-                            isControlHapticsEnabled, onToggleControlHaptics,
-                            isFocusRingHapticsEnabled, onToggleFocusRingHaptics,
-                            isShutterSoundEnabled, onToggleShutterSound,
-                            isShutterFlashScreenEnabled, onToggleShutterFlashScreen,
-                            lenses, onToggleVisibility,
-                            isUnderExposureShortcutEnabled, onToggleUnderExposureShortcut,
-                            underExposureEvThreshold, onChangeUnderExposureEvThreshold,
-                            underExposureDelaySeconds, onChangeUnderExposureDelaySeconds
+                            isControlHapticsEnabled = isControlHapticsEnabled,
+                            onToggleControlHaptics = onToggleControlHaptics,
+                            isFocusRingHapticsEnabled = isFocusRingHapticsEnabled,
+                            onToggleFocusRingHaptics = onToggleFocusRingHaptics,
+                            isShutterSoundEnabled = isShutterSoundEnabled,
+                            onToggleShutterSound = onToggleShutterSound,
+                            isShutterFlashScreenEnabled = isShutterFlashScreenEnabled,
+                            onToggleShutterFlashScreen = onToggleShutterFlashScreen,
+                            lenses = lenses,
+                            onToggleVisibility = onToggleVisibility,
+                            isUnderExposureShortcutEnabled = isUnderExposureShortcutEnabled,
+                            onToggleUnderExposureShortcut = onToggleUnderExposureShortcut,
+                            underExposureEvThreshold = underExposureEvThreshold,
+                            onChangeUnderExposureEvThreshold = onChangeUnderExposureEvThreshold,
+                            underExposureDelaySeconds = underExposureDelaySeconds,
+                            onChangeUnderExposureDelaySeconds = onChangeUnderExposureDelaySeconds,
+                            exposureCalibrationEv = exposureCalibrationEv,
+                            onChangeExposureCalibrationEv = onChangeExposureCalibrationEv,
+                            isZslEnabled = isZslEnabled,
+                            onToggleZsl = onToggleZsl,
+                            isShadingModeOff = isShadingModeOff,
+                            onToggleShadingModeOff = onToggleShadingModeOff,
+                            viewfinderMinBrightness = viewfinderMinBrightness,
+                            onChangeViewfinderMinBrightness = onChangeViewfinderMinBrightness
                         )
                         SettingsTab.HELP -> HelpTab()
                         SettingsTab.LOGS -> LogsTab()
@@ -320,7 +424,6 @@ fun CameraSettingsDialog(
         }
     }
 
-    // Editor predvoľby sa vykreslí nad oknom nastavení
     PresetActionDialogs(
         action = presetAction,
         presets = presets,
@@ -341,37 +444,93 @@ fun CameraSettingsDialog(
 private fun PresetTile(
     preset: QuickPreset,
     isActive: Boolean,
+    isDragging: Boolean,
+    dragOffset: Offset,
     onTap: () -> Unit,
     onMenu: () -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    onPositioned: (Rect) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isEmpty = preset.limits.isEmpty()
+    val isDefaultName = preset.name.equals("Preset ${preset.slot}", ignoreCase = true) || preset.name.isBlank()
+    val hasCustomName = !isEmpty && !isDefaultName
+
     Row(
         modifier = modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isActive) RawAmber else RawSurfaceVariant)
-            .border(1.5.dp, if (isActive) RawAmber else Color.White.copy(alpha = if (isEmpty) 0.1f else 0.18f), RoundedCornerShape(10.dp))
+            .onGloballyPositioned { coordinates ->
+                onPositioned(coordinates.boundsInRoot())
+            }
+            .then(
+                if (isDragging) {
+                    Modifier
+                        .zIndex(10f)
+                        .graphicsLayer {
+                            translationX = dragOffset.x
+                            translationY = dragOffset.y
+                            scaleX = 1.05f
+                            scaleY = 1.05f
+                            shadowElevation = 8f
+                        }
+                } else {
+                    Modifier.zIndex(1f)
+                }
+            )
+            .height(50.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isActive) RawAmber else if (isDragging) RawSurfaceVariant.copy(alpha = 0.9f) else RawSurfaceVariant)
+            .border(
+                width = if (isDragging) 2.dp else 1.5.dp,
+                color = if (isDragging) RawAmber else if (isActive) RawAmber else Color.White.copy(alpha = if (isEmpty) 0.1f else 0.18f),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .pointerInput(preset.slot) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { onDragStart() },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDrag(dragAmount)
+                    },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragCancel
+                )
+            }
             .clickable(onClick = onTap)
-            .padding(start = 8.dp),
+            .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = if (isEmpty) "${preset.slot} Empty" else "${preset.slot} ${preset.name}",
-            color = when {
-                isActive -> Color.Black
-                isEmpty -> DimText
-                else -> Color.White
-            },
-            fontSize = 11.sp,
-            fontWeight = if (isEmpty) FontWeight.Medium else FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (!hasCustomName) {
+                Text(
+                    text = "SLOT ${preset.slot}",
+                    color = if (isActive) Color.Black.copy(alpha = 0.65f) else RawAmber,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Text(
+                text = if (isEmpty) "Empty" else preset.name,
+                color = when {
+                    isActive -> Color.Black
+                    isEmpty -> DimText
+                    else -> Color.White
+                },
+                fontSize = if (hasCustomName) 14.sp else 12.sp,
+                fontWeight = if (isEmpty) FontWeight.Medium else FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Box(
             modifier = Modifier
-                .size(30.dp, 38.dp)
+                .size(36.dp, 50.dp)
                 .clickable(onClick = onMenu),
             contentAlignment = Alignment.Center
         ) {
@@ -379,7 +538,7 @@ private fun PresetTile(
                 Icons.Default.MoreVert,
                 contentDescription = "Preset options",
                 tint = if (isActive) Color.Black else Color.White.copy(alpha = 0.6f),
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -485,7 +644,6 @@ private fun PresetActionDialogs(
 private fun formatIsoLimit(iso: Int): String = if (iso <= 0) "Auto" else "ISO $iso"
 private fun formatShutterLimit(ns: Long): String = if (ns <= 0L) "Auto" else CameraUtils.formatExposureSeconds(ns)
 
-/** Prehľad zmien limitov pre každý objektív (stará → nová hodnota). */
 @Composable
 private fun LimitsDiff(lenses: List<CameraSensorInfo>, old: Map<String, LensLimitItem>, new: Map<String, LensLimitItem>) {
     Column(
@@ -503,7 +661,6 @@ private fun LimitsDiff(lenses: List<CameraSensorInfo>, old: Map<String, LensLimi
             Row {
                 Text(lens.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.width(52.dp))
                 if (changed) {
-                    // Stará hodnota tlmene, nová zvýraznene – každá na vlastnom riadku, bez zalamovania
                     Column {
                         Text("${formatIsoLimit(o.maxAutoIso)} · ${formatShutterLimit(o.antiBlurMinShutterNs)}", color = DimText, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                         Text("→ ${formatIsoLimit(n.maxAutoIso)} · ${formatShutterLimit(n.antiBlurMinShutterNs)}", color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
@@ -528,7 +685,9 @@ private fun LimitsTab(
     currentMaxIso: Int,
     currentAntiBlurShutterNs: Long,
     onSelectMaxIso: (Int) -> Unit,
-    onSelectAntiBlurShutter: (Long) -> Unit
+    onSelectAntiBlurShutter: (Long) -> Unit,
+    minIso: Int = 50,
+    minExposureTimeNs: Long = 125_000L
 ) {
     SectionHeader("LENS", first = true)
     ChipRow(
@@ -541,11 +700,13 @@ private fun LimitsTab(
 
     SectionHeader("AUTO EXPOSURE LIMITS · ${selectedLens?.label ?: "1x"}")
 
-    // Max Auto ISO (do 3200)
-    val isoSteps = CameraUtils.STANDARD_ISO_VALUES.filter { it <= 3200 }
+    val isoSteps = remember(minIso) {
+        CameraUtils.STANDARD_ISO_VALUES.filter { it >= minIso && it <= 3200 }
+            .ifEmpty { listOf(minIso, 3200) }
+    }
     val isAutoIso = currentMaxIso <= 0
-    val isoIndex = if (isAutoIso) isoSteps.indexOf(1600).coerceAtLeast(0)
-    else isoSteps.indexOfLast { it <= currentMaxIso }.let { if (it == -1) isoSteps.indexOf(1600) else it }
+    val isoIndex = if (isAutoIso) isoSteps.indexOf(1600).let { if (it < 0) 0 else it }
+    else isoSteps.indexOfLast { it <= currentMaxIso }.let { if (it == -1) 0 else it }
     LimitSliderCard(
         title = "Max auto ISO",
         valueLabel = if (isAutoIso) "Auto" else "ISO $currentMaxIso",
@@ -553,18 +714,20 @@ private fun LimitsTab(
         onToggleAuto = { if (isAutoIso) onSelectMaxIso(1600) else onSelectMaxIso(0) },
         value = isoIndex.toFloat(),
         steps = isoSteps.size,
-        minLabel = "50",
+        minLabel = "$minIso",
         maxLabel = "3200",
         onValueChange = { idx -> onSelectMaxIso(isoSteps[idx]) }
     )
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    // Anti-blur: najpomalší povolený čas (do 30 s)
-    val shutterSteps = CameraUtils.STANDARD_EXPOSURE_TIMES_NS
+    val shutterSteps = remember(minExposureTimeNs) {
+        CameraUtils.STANDARD_EXPOSURE_TIMES_NS.filter { it >= minExposureTimeNs && it <= 30_000_000_000L }
+            .ifEmpty { listOf(minExposureTimeNs, 30_000_000_000L) }
+    }
     val isAutoShutter = currentAntiBlurShutterNs <= 0L
-    val shutterIndex = if (isAutoShutter) shutterSteps.indexOf(125_000_000L).coerceAtLeast(0)
-    else shutterSteps.indexOfFirst { it >= currentAntiBlurShutterNs }.let { if (it == -1) shutterSteps.indexOf(125_000_000L) else it }
+    val shutterIndex = if (isAutoShutter) shutterSteps.indexOf(125_000_000L).let { if (it < 0) 0 else it }
+    else shutterSteps.indexOfFirst { it >= currentAntiBlurShutterNs }.let { if (it == -1) 0 else it }
     LimitSliderCard(
         title = "Slowest shutter (anti-blur)",
         valueLabel = if (isAutoShutter) "Auto" else CameraUtils.formatExposureSeconds(currentAntiBlurShutterNs),
@@ -572,7 +735,7 @@ private fun LimitsTab(
         onToggleAuto = { if (isAutoShutter) onSelectAntiBlurShutter(125_000_000L) else onSelectAntiBlurShutter(0L) },
         value = shutterIndex.toFloat(),
         steps = shutterSteps.size,
-        minLabel = "1/8k",
+        minLabel = CameraUtils.formatExposureSeconds(minExposureTimeNs),
         maxLabel = "30s",
         onValueChange = { idx -> onSelectAntiBlurShutter(shutterSteps[idx]) }
     )
@@ -582,6 +745,69 @@ private fun LimitsTab(
         "In auto mode the camera keeps the shutter at or faster than this limit and raises ISO only up to Max auto ISO. " +
             "Limits are stored per lens. Reset to clean Auto is in the preset menu (⋮).",
         color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThinCameraSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    steps: Int = 0,
+    stepHapticThreshold: Float = 0f,
+    colors: SliderColors = SliderDefaults.colors(
+        thumbColor = RawAmber,
+        activeTrackColor = RawAmber,
+        inactiveTrackColor = Color.White.copy(alpha = 0.15f)
+    )
+) {
+    val haptic = LocalHapticFeedback.current
+    var lastHapticBucket by remember { mutableFloatStateOf(value) }
+
+    Slider(
+        value = value,
+        onValueChange = { newVal ->
+            if (stepHapticThreshold > 0f) {
+                val bucket = (newVal / stepHapticThreshold).roundToInt()
+                val lastBucket = (lastHapticBucket / stepHapticThreshold).roundToInt()
+                if (bucket != lastBucket) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    lastHapticBucket = newVal
+                }
+            } else if (steps > 0) {
+                val stepSize = (valueRange.endInclusive - valueRange.start) / (steps + 1)
+                val bucket = ((newVal - valueRange.start) / stepSize).roundToInt()
+                val lastBucket = ((lastHapticBucket - valueRange.start) / stepSize).roundToInt()
+                if (bucket != lastBucket) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    lastHapticBucket = newVal
+                }
+            }
+            onValueChange(newVal)
+        },
+        valueRange = valueRange,
+        steps = steps,
+        colors = colors,
+        track = { sliderState ->
+            SliderDefaults.Track(
+                sliderState = sliderState,
+                modifier = Modifier.height(4.dp),
+                colors = colors,
+                drawStopIndicator = null
+            )
+        },
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(colors.thumbColor)
+                    .border(2.dp, RawSurfaceDark, CircleShape)
+            )
+        },
+        modifier = modifier.height(30.dp)
     )
 }
 
@@ -606,10 +832,11 @@ private fun LimitSliderCard(
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
             )
         }
-        Slider(
+        ThinCameraSlider(
             value = value,
             onValueChange = { onValueChange(it.roundToInt().coerceIn(0, steps - 1)) },
             valueRange = 0f..(steps - 1).toFloat(),
+            steps = (steps - 2).coerceAtLeast(0),
             colors = SliderDefaults.colors(
                 thumbColor = if (isAuto) Color.Gray else RawAmber,
                 activeTrackColor = if (isAuto) Color.Gray.copy(alpha = 0.4f) else RawAmber,
@@ -621,7 +848,7 @@ private fun LimitSliderCard(
             Text(minLabel, color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = if (isAuto) "AUTO ●" else "AUTO ○",
+                text = if (isAuto) "AUTO ● (Reset)" else "AUTO ○ (Reset)",
                 color = if (isAuto) RawAmber else DimText,
                 fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                 modifier = Modifier
@@ -635,7 +862,6 @@ private fun LimitSliderCard(
     }
 }
 
-/** Funkcie pre súbory profilov limitov a zálohu (spojené, aby dialóg nemal desiatky parametrov). */
 class ProfileIo(
     val exportLimitsProfile: (String) -> String? = { null },
     val exportBackup: () -> String = { "" },
@@ -644,7 +870,6 @@ class ProfileIo(
     val restoreBackup: (ImportedFile.BackupFile) -> Unit = {}
 )
 
-/** Krok v práci s profilmi: konflikty názvov, úpravy, mazanie, import a obnova. */
 private sealed interface ProfileAction {
     data class NameTaken(val name: String) : ProfileAction
     data class Edit(val profile: LimitsProfile) : ProfileAction
@@ -677,7 +902,6 @@ private fun ProfilesTab(
     var statusText by remember { mutableStateOf<String?>(null) }
     var pendingExport by remember { mutableStateOf<String?>(null) }
 
-    // Zápis exportu do súboru, ktorý si používateľ vybral (Storage Access Framework)
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val text = pendingExport
         pendingExport = null
@@ -696,7 +920,6 @@ private fun ProfilesTab(
         exportLauncher.launch(fileName)
     }
 
-    // Zdieľanie cez systémové menu (e-mail, Disk, chat…) – súbor sa dočasne uloží do cache/shared
     fun share(fileName: String, text: String?) {
         if (text == null) return
         try {
@@ -704,13 +927,13 @@ private fun ProfilesTab(
             val file = java.io.File(dir, fileName)
             file.writeText(text, Charsets.UTF_8)
             val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            val send = Intent(Intent.ACTION_SEND).apply {
                 type = "application/json"
-                putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                putExtra(android.content.Intent.EXTRA_SUBJECT, fileName)
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, fileName)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(android.content.Intent.createChooser(send, "Share $fileName"))
+            context.startActivity(Intent.createChooser(send, "Share $fileName"))
         } catch (e: Exception) {
             statusText = "Sharing failed: ${e.message}"
         }
@@ -749,7 +972,6 @@ private fun ProfilesTab(
         }
     }
 
-    // ===== Profily limitov =====
     SectionHeader("LIMIT PROFILES", first = true)
     Text(
         "Max auto ISO and the anti-blur limit of every lens.",
@@ -771,7 +993,6 @@ private fun ProfilesTab(
         }
     }
 
-    // ===== Súbory a záloha =====
     SectionHeader("FILES & BACKUP")
     SettingsCard(verticalPadding = 10.dp) {
         Text(
@@ -818,7 +1039,6 @@ private fun ProfilesTab(
         }
     }
 
-    // ===== Dialógy =====
     when (val a = action) {
         null -> Unit
         is ProfileAction.NameTaken -> {
@@ -946,7 +1166,6 @@ private fun ProfileRow(name: String, timestamp: Long, isActive: Boolean, onLoad:
     }
 }
 
-/** Editor profilu: názov a limity každého objektívu. */
 @Composable
 private fun ProfileEditorDialog(
     profile: LimitsProfile,
@@ -992,8 +1211,8 @@ private fun ProfileEditorDialog(
 
                         SectionHeader("${lens.label.uppercase()} LENS")
                         val isAutoIso = item.maxAutoIso <= 0
-                        val isoIndex = if (isAutoIso) isoSteps.indexOf(1600).coerceAtLeast(0)
-                        else isoSteps.indexOfLast { it <= item.maxAutoIso }.let { if (it == -1) isoSteps.indexOf(1600) else it }
+                        val isoIndex = if (isAutoIso) isoSteps.indexOf(1600).let { if (it < 0) 0 else it }
+                        else isoSteps.indexOfLast { it <= item.maxAutoIso }.let { if (it == -1) 0 else it }
                         LimitSliderCard(
                             title = "Max auto ISO",
                             valueLabel = formatIsoLimit(item.maxAutoIso),
@@ -1007,8 +1226,8 @@ private fun ProfileEditorDialog(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         val isAutoShutter = item.antiBlurMinShutterNs <= 0L
-                        val shutterIndex = if (isAutoShutter) shutterSteps.indexOf(125_000_000L).coerceAtLeast(0)
-                        else shutterSteps.indexOfFirst { it >= item.antiBlurMinShutterNs }.let { if (it == -1) shutterSteps.indexOf(125_000_000L) else it }
+                        val shutterIndex = if (isAutoShutter) shutterSteps.indexOf(125_000_000L).let { if (it < 0) 0 else it }
+                        else shutterSteps.indexOfFirst { it >= item.antiBlurMinShutterNs }.let { if (it == -1) 0 else it }
                         LimitSliderCard(
                             title = "Slowest shutter",
                             valueLabel = formatShutterLimit(item.antiBlurMinShutterNs),
@@ -1049,7 +1268,6 @@ private fun ProfileEditorDialog(
         }
     }
 }
-
 @Composable
 private fun ModesTab(
     timelapseIntervalSeconds: Int,
@@ -1064,14 +1282,38 @@ private fun ModesTab(
     isTimerFlashBlinkEnabled: Boolean,
     onToggleTimerFlashBlink: (Boolean) -> Unit,
     bracketingEvStep: Float,
-    onChangeBracketingEvStep: (Float) -> Unit
+    onChangeBracketingEvStep: (Float) -> Unit,
+    focusBracketStepMultiplier: Float,
+    onChangeFocusBracketStep: (Float) -> Unit,
+    currentFocusStepProvider: () -> Float,
+    lensLabel: String,
+    burstCount: Int,
+    onChangeBurstCount: (Int) -> Unit
 ) {
     var timerInput by remember(timerDurationSeconds) { mutableStateOf(timerDurationSeconds.toString()) }
 
-    SectionHeader("SELF-TIMER", first = true)
+    SectionHeader("SELF-TIMER · CUSTOM TIME", first = true)
+    Text(
+        "The timer button next to the flash cycles OFF → custom → 2s → 5s → 10s. This sets the custom time. The timer works with Single, AEB, Burst and Focus bracketing.",
+        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+    )
+    Spacer(modifier = Modifier.height(6.dp))
     SettingsCard(verticalPadding = 10.dp) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Countdown (seconds)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                text = "RESET (5s)",
+                color = if (timerDurationSeconds != 5) RawAmber else DimText,
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        onChangeTimerDuration(5)
+                        timerInput = "5"
+                    }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             OutlinedTextField(
                 value = timerInput,
                 onValueChange = { newVal ->
@@ -1086,7 +1328,7 @@ private fun ModesTab(
                 modifier = Modifier.width(72.dp).heightIn(min = 52.dp)
             )
         }
-        Slider(
+        ThinCameraSlider(
             value = timerDurationSeconds.toFloat(),
             onValueChange = { floatVal ->
                 val sec = floatVal.roundToInt().coerceIn(1, 60)
@@ -1094,16 +1336,53 @@ private fun ModesTab(
                 timerInput = sec.toString()
             },
             valueRange = 1f..60f,
-            colors = SliderDefaults.colors(thumbColor = RawAmber, activeTrackColor = RawAmber, inactiveTrackColor = Color.White.copy(alpha = 0.15f)),
+            steps = 58,
             modifier = Modifier.fillMaxWidth().height(28.dp)
         )
         SwitchRow("Countdown beeps", "Audio beep every second", isTimerBeepEnabled, onToggleTimerBeep)
         SwitchRow("Torch blinks with beeps", "LED flashes along with the countdown", isTimerFlashBlinkEnabled, onToggleTimerFlashBlink, divider = false)
     }
 
+    SectionHeader("BURST MODE")
+    SettingsCard(verticalPadding = 10.dp) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Number of shots in series", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                text = "RESET (3)",
+                color = if (burstCount != 3) RawAmber else DimText,
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onChangeBurstCount(3) }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("${burstCount} shots", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        ChipRow(
+            items = listOf(2, 3, 4, 5),
+            isSelected = { burstCount == it },
+            label = { "$it shots" },
+            onClick = onChangeBurstCount,
+            spread = true
+        )
+    }
+
     SectionHeader("EXPOSURE BRACKETING (AEB)")
     SettingsCard(verticalPadding = 10.dp) {
-        Text("Step between the 3 shots (−EV, 0, +EV)", color = Color.White, fontSize = 11.sp)
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Step between the 3 shots (−EV, 0, +EV)", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(
+                text = "RESET (±1.0)",
+                color = if (abs(bracketingEvStep - 1.0f) > 0.05f) RawAmber else DimText,
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onChangeBracketingEvStep(1.0f) }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         ChipRow(
             items = listOf(0.3f, 0.7f, 1.0f, 1.5f, 2.0f, 3.0f),
@@ -1112,6 +1391,43 @@ private fun ModesTab(
             onClick = onChangeBracketingEvStep,
             spread = true
         )
+    }
+
+    SectionHeader("FOCUS BRACKETING")
+    SettingsCard(verticalPadding = 10.dp) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Step size multiplier", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                val stepNow = currentFocusStepProvider()
+                Text(
+                    String.format(Locale.US, "%s: ±%.2f dpt per shot", lensLabel, stepNow),
+                    color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
+                )
+            }
+            Text(
+                text = "RESET (1.0×)",
+                color = if (abs(focusBracketStepMultiplier - 1.0f) > 0.05f) RawAmber else DimText,
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onChangeFocusBracketStep(1.0f) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        ThinCameraSlider(
+            value = focusBracketStepMultiplier,
+            onValueChange = { onChangeFocusBracketStep(it) },
+            valueRange = 0.2f..2.5f,
+            stepHapticThreshold = 0.1f,
+            modifier = Modifier.fillMaxWidth().height(28.dp)
+        )
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text("0.2× (Fine)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Spacer(modifier = Modifier.weight(1f))
+            Text("1.0× (Normal)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Spacer(modifier = Modifier.weight(1f))
+            Text("2.5× (Wide)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        }
     }
 
     SectionHeader("TIMELAPSE")
@@ -1123,31 +1439,54 @@ private fun ModesTab(
         Text("Each frame is a RAW DNG with locked exposure and focus. Recording stops at 95 % storage use.", color = DimText, fontSize = 10.sp, lineHeight = 14.sp)
     }
     Spacer(modifier = Modifier.height(8.dp))
-    val intervalSteps = (3..10).toList()
+    val intervalSteps = listOf(
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+        12, 15, 20, 25, 30, 45, 60,
+        90, 120, 180, 240, 300, 420, 600
+    )
+    val curIntervalIndex = intervalSteps.indexOf(timelapseIntervalSeconds).let {
+        if (it < 0) {
+            val idx = intervalSteps.indexOfFirst { step -> step >= timelapseIntervalSeconds }
+            if (idx < 0) intervalSteps.lastIndex else idx
+        } else it
+    }
+    fun formatIntervalLabel(sec: Int): String {
+        return when {
+            sec < 60 -> "${sec}s"
+            sec % 60 == 0 -> "${sec / 60} min"
+            else -> "${sec / 60}m ${sec % 60}s"
+        }
+    }
     StepSliderCard(
         title = "Interval between shots",
-        valueLabel = "${timelapseIntervalSeconds}s",
-        index = intervalSteps.indexOf(timelapseIntervalSeconds).coerceAtLeast(0),
+        valueLabel = formatIntervalLabel(timelapseIntervalSeconds),
+        index = curIntervalIndex,
         stepCount = intervalSteps.size,
-        minLabel = "${intervalSteps.first()}s",
-        maxLabel = "${intervalSteps.last()}s",
+        minLabel = "1s",
+        maxLabel = "10 min",
+        resetLabel = "RESET (3s)",
+        onReset = { onChangeTimelapseInterval(3) },
         onIndexChange = { onChangeTimelapseInterval(intervalSteps[it]) }
     )
     Spacer(modifier = Modifier.height(8.dp))
-    // 0 = bez obmedzenia (∞) je na konci slidera
-    val durationSteps = listOf(5, 15, 30, 60, 120, 0)
+    // Začína na 1 minúte vľavo a končí na ∞ (0) vpravo
+    val durationSteps = listOf(1, 2, 5, 10, 15, 30, 45, 60, 90, 120, 180, 240, 0)
+    val curDurationIndex = durationSteps.indexOf(timelapseDurationMinutes).let {
+        if (it < 0) durationSteps.lastIndex else it
+    }
     StepSliderCard(
         title = "Maximum duration",
         valueLabel = if (timelapseDurationMinutes == 0) "∞ (until stopped)" else "${timelapseDurationMinutes} min",
-        index = durationSteps.indexOf(timelapseDurationMinutes).let { if (it < 0) durationSteps.lastIndex else it },
+        index = curDurationIndex,
         stepCount = durationSteps.size,
-        minLabel = "5 min",
+        minLabel = "1 min",
         maxLabel = "∞",
+        resetLabel = "RESET (∞)",
+        onReset = { onChangeTimelapseDuration(0) },
         onIndexChange = { onChangeTimelapseDuration(durationSteps[it]) }
     )
 }
 
-/** Slider s pevnými krokmi (časozber): názov, hodnota a popisy krajných hodnôt. */
 @Composable
 private fun StepSliderCard(
     title: String,
@@ -1156,25 +1495,32 @@ private fun StepSliderCard(
     stepCount: Int,
     minLabel: String,
     maxLabel: String,
+    resetLabel: String? = null,
+    onReset: (() -> Unit)? = null,
     onIndexChange: (Int) -> Unit
 ) {
     SettingsCard(verticalPadding = 10.dp) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (resetLabel != null && onReset != null) {
+                Text(
+                    text = resetLabel,
+                    color = DimText,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onReset)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             Text(valueLabel, color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
-        Slider(
+        ThinCameraSlider(
             value = index.toFloat(),
             onValueChange = { onIndexChange(it.roundToInt().coerceIn(0, stepCount - 1)) },
             valueRange = 0f..(stepCount - 1).toFloat(),
             steps = (stepCount - 2).coerceAtLeast(0),
-            colors = SliderDefaults.colors(
-                thumbColor = RawAmber,
-                activeTrackColor = RawAmber,
-                inactiveTrackColor = Color.White.copy(alpha = 0.15f),
-                activeTickColor = Color.Black.copy(alpha = 0.4f),
-                inactiveTickColor = Color.White.copy(alpha = 0.3f)
-            ),
             modifier = Modifier.fillMaxWidth().height(28.dp)
         )
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -1202,7 +1548,15 @@ private fun ColumnScope.GeneralTab(
     underExposureEvThreshold: Float,
     onChangeUnderExposureEvThreshold: (Float) -> Unit,
     underExposureDelaySeconds: Int,
-    onChangeUnderExposureDelaySeconds: (Int) -> Unit
+    onChangeUnderExposureDelaySeconds: (Int) -> Unit,
+    exposureCalibrationEv: Float = 0f,
+    onChangeExposureCalibrationEv: (Float) -> Unit = {},
+    isZslEnabled: Boolean = false,
+    onToggleZsl: (Boolean) -> Unit = {},
+    isShadingModeOff: Boolean = true,
+    onToggleShadingModeOff: (Boolean) -> Unit = {},
+    viewfinderMinBrightness: Float = 0f,
+    onChangeViewfinderMinBrightness: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -1280,6 +1634,74 @@ private fun ColumnScope.GeneralTab(
         }
     }
 
+    SectionHeader("EXPOSURE CALIBRATION (METERING BIAS)")
+    SettingsCard(verticalPadding = 10.dp) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Hardware exposure offset", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = String.format(Locale.US, "%+.1f EV (new baseline)", exposureCalibrationEv),
+                    color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
+                )
+            }
+            Text(
+                text = "RESET (0.0)",
+                color = if (abs(exposureCalibrationEv) > 0.05f) RawAmber else DimText,
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onChangeExposureCalibrationEv(0f) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        val evSteps = listOf(-2.0f, -1.7f, -1.4f, -1.1f, -0.8f, -0.5f, -0.2f, 0.0f, 0.3f, 0.6f, 0.9f, 1.2f, 1.5f, 1.8f, 2.0f)
+        val evIndex = evSteps.indexOfFirst { abs(it - exposureCalibrationEv) < 0.15f }.let { if (it < 0) 7 else it }
+        ThinCameraSlider(
+            value = evIndex.toFloat(),
+            onValueChange = { onChangeExposureCalibrationEv(evSteps[it.roundToInt().coerceIn(0, evSteps.lastIndex)]) },
+            valueRange = 0f..evSteps.lastIndex.toFloat(),
+            steps = evSteps.size - 2,
+            modifier = Modifier.fillMaxWidth().height(28.dp)
+        )
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text("-2.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Spacer(modifier = Modifier.weight(1f))
+            Text("0.0 (Default)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Spacer(modifier = Modifier.weight(1f))
+            Text("+2.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        }
+    }
+
+    SectionHeader("CAMERA2 EXPERIMENTAL (RAW TESTS)")
+    SettingsCard {
+        SwitchRow(
+            title = "Disable lens shading",
+            subtitle = "SHADING_MODE_OFF: raw sensor vignetting without hardware correction",
+            checked = isShadingModeOff,
+            onCheckedChange = onToggleShadingModeOff
+        )
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Min screen brightness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                val label = if (viewfinderMinBrightness <= 0f) "Off (Auto)" else "${(viewfinderMinBrightness * 100).toInt()}%"
+                Text(label, color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            ThinCameraSlider(
+                value = viewfinderMinBrightness,
+                onValueChange = { onChangeViewfinderMinBrightness(it) },
+                valueRange = 0f..1f,
+                stepHapticThreshold = 0.05f,
+                modifier = Modifier.fillMaxWidth().height(28.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("Off", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Spacer(modifier = Modifier.weight(1f))
+                Text("100%", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            }
+        }
+    }
+
     Spacer(modifier = Modifier.height(12.dp))
     val versionText = remember {
         try {
@@ -1328,19 +1750,19 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.PhotoLibrary,
         title = "100% Pixel Inspection (1:1 Zoom)",
-        summary = "• Tap the lower-right thumbnail to open the built-in fullscreen viewer.\n• Double-tap anywhere to inspect critical focus at true 1:1 pixel resolution (100% zoom) without compression.\n• Pinch to zoom and drag to pan freely across the entire sensor frame."
+        summary = "• Tap the thumbnail to open the instant built-in viewer.\n• Double-tap anywhere to inspect focus at exact 1:1 pixel resolution of the preview (no blurry over-magnification).\n• Pinch to zoom and drag to pan freely across the preview frame."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.FlashOn,
         title = "Flash & Torch Modes",
-        summary = "• Tap the flash icon to cycle between Off, Auto, On, and Torch (continuous light).\n• In Torch mode, an 'F' badge indicates continuous illumination.\n• Long-press flash icon to instantly turn flash Off."
+        summary = "• Tap the flash icon to cycle between Off, On, and Torch (continuous light).\n• In Torch mode, an 'F' badge indicates continuous illumination.\n• Long-press flash icon to instantly turn flash Off."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.Info,
         title = "Adobe Lightroom & RAW Workflow",
-        summary = "• Tap the Share button in the fullscreen viewer to send the raw DNG directly to Adobe Lightroom Mobile or Snapseed.\n• Custom XMP metadata embeds your chosen profile name for instant, natural color grading."
+        summary = "• The built-in viewer uses a fast embedded preview for rapid composition and focus check.\n• The full 12 MP / 50 MP resolution, maximum dynamic range and raw details are developed directly from the DNG bayer data in specialized RAW editors (Adobe Lightroom, Snapseed, Camera Raw).\n• Tap the Editor/Share button in the viewer to open the DNG directly in Lightroom."
     )
 }
 
@@ -1420,7 +1842,7 @@ private fun LogsTab() {
 }
 
 // =====================================================================
-// Spoločné stavebné prvky (jednotný vzhľad nastavení)
+// Spoločné stavebné prvky
 // =====================================================================
 
 @Composable
@@ -1536,7 +1958,6 @@ private fun AppTextField(value: String, onValueChange: (String) -> Unit, placeho
     )
 }
 
-/** Spodný panel s akciami (editor predvoľby). */
 @Composable
 private fun BottomSheetDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

@@ -1,0 +1,56 @@
+package com.example
+
+import com.example.camera.CameraUtils
+import com.example.camera.SelfTimer
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ShutterFeaturesTest {
+
+    @Test
+    fun selfTimerCyclesThroughAllValues() {
+        val seen = mutableListOf(SelfTimer.OFF)
+        repeat(5) { seen.add(seen.last().next()) }
+        assertEquals(
+            listOf(SelfTimer.OFF, SelfTimer.CUSTOM, SelfTimer.S2, SelfTimer.S5, SelfTimer.S10, SelfTimer.OFF),
+            seen
+        )
+    }
+
+    @Test
+    fun selfTimerSeconds() {
+        assertEquals(0, SelfTimer.OFF.seconds(12))
+        assertEquals(12, SelfTimer.CUSTOM.seconds(12))
+        assertEquals(60, SelfTimer.CUSTOM.seconds(99))
+        assertEquals(2, SelfTimer.S2.seconds(12))
+        assertEquals(5, SelfTimer.S5.seconds(12))
+        assertEquals(10, SelfTimer.S10.seconds(12))
+    }
+
+    @Test
+    fun focusBracketMainLens() {
+        // 1x: stred 1 dpt (1 m), krok 0.30 dpt, najbližšie ostrenie 10 dpt
+        val (near, mid, far) = CameraUtils.focusBracketDistances(1.0f, 0.30f, 10f)
+        assertEquals(1.30f, near, 0.0001f)
+        assertEquals(1.00f, mid, 0.0001f)
+        assertEquals(0.70f, far, 0.0001f)
+    }
+
+    @Test
+    fun focusBracketTeleStopsAtMinimumDistance() {
+        // 3x: stred tesne pri limite 40,1 cm (2.494 dpt) – bližšia snímka sa nesmie dostať pod limit
+        val max = 1f / 0.401f
+        val (near, mid, far) = CameraUtils.focusBracketDistances(2.45f, 0.10f, max)
+        assertEquals(max, near, 0.0001f)
+        assertEquals(2.45f, mid, 0.0001f)
+        assertEquals(2.35f, far, 0.0001f)
+    }
+
+    @Test
+    fun focusBracketFarStopsAtInfinity() {
+        val (near, mid, far) = CameraUtils.focusBracketDistances(0.05f, 0.30f, 10f)
+        assertEquals(0.35f, near, 0.0001f)
+        assertEquals(0.05f, mid, 0.0001f)
+        assertEquals(0f, far, 0.0001f)
+    }
+}
