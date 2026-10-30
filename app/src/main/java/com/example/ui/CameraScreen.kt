@@ -16,6 +16,10 @@ import android.os.Build
 import android.util.Log
 import android.util.Size
 import android.view.Surface
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
 import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -84,11 +88,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -387,14 +393,17 @@ private fun CameraContent(
         )
     }
 
+    // movableContentOf v remember by inak navždy držal hodnoty z prvého vykreslenia
+    val latestUiState by rememberUpdatedState(uiState)
+    val latestResumeTrigger by rememberUpdatedState(resumeTrigger)
     val viewfinderSlot = remember {
         movableContentOf { lpLandscape: Boolean, lpAspect: Float ->
             ViewfinderSurface(
-                uiState = uiState,
+                uiState = latestUiState,
                 sensorAspectRatio = lpAspect,
                 viewModel = viewModel,
                 isLandscape = lpLandscape,
-                resumeTrigger = resumeTrigger,
+                resumeTrigger = latestResumeTrigger,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -877,6 +886,29 @@ private fun ViewfinderSurface(
     var isDmfOpen by remember { mutableStateOf(false) }
     var dmfCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var customLoupeOffset by remember { mutableStateOf<Offset?>(null) }
+    var surfaceGeneration by remember { mutableIntStateOf(0) }
+
+    // Otočenie o 180° nepošle zmenu konfigurácie (rozmery ostávajú), rotáciu preto sleduje DisplayListener
+    val viewfinderContext = LocalContext.current
+    val displayManager = remember(viewfinderContext) {
+        viewfinderContext.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    }
+    var displayRotation by remember {
+        mutableIntStateOf(displayManager.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0)
+    }
+    DisposableEffect(displayManager) {
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) {
+                    displayManager.getDisplay(displayId)?.let { displayRotation = it.rotation }
+                }
+            }
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+        }
+        displayManager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        onDispose { displayManager.unregisterDisplayListener(listener) }
+    }
 
     LaunchedEffect(uiState.selectedLens) {
         isDmfOpen = false
@@ -884,17 +916,28 @@ private fun ViewfinderSurface(
         customLoupeOffset = null
     }
 
+    // Po návrate do aplikácie nemusí byť TextureView hneď dostupný (Honor) a bez nového kreslenia by sa
+    // kamera už neotvorila. Skúšame opakovane; ak nepríde, vytvoríme nový TextureView ako pri otočení.
     LaunchedEffect(resumeTrigger) {
-        if (resumeTrigger > 0) {
-            boundTextureView?.let { tv ->
-                if (tv.isAvailable && tv.surfaceTexture != null) {
-                    val optimalSize = viewModel.getOptimalPreviewSize(isLandscape)
-                    if (optimalSize != null) {
-                        tv.surfaceTexture?.setDefaultBufferSize(optimalSize.width, optimalSize.height)
-                    }
-                    viewModel.onSurfaceAvailable(Surface(tv.surfaceTexture), tv.surfaceTexture)
+        if (resumeTrigger <= 0) return@LaunchedEffect
+        repeat(30) { attempt ->
+            if (viewModel.controller.hasPreviewSurface()) return@LaunchedEffect
+            val tv = boundTextureView
+            if (tv != null && tv.isAvailable && tv.surfaceTexture != null) {
+                val optimalSize = viewModel.getOptimalPreviewSize(isLandscape)
+                if (optimalSize != null) {
+                    tv.surfaceTexture?.setDefaultBufferSize(optimalSize.width, optimalSize.height)
                 }
+                CameraDiagnostics.log("RESUME", "TextureView dostupný po ${attempt * 100} ms, otváram kameru")
+                viewModel.onSurfaceAvailable(Surface(tv.surfaceTexture), tv.surfaceTexture)
+                return@LaunchedEffect
             }
+            tv?.invalidate()
+            delay(100)
+        }
+        if (!viewModel.controller.hasPreviewSurface()) {
+            CameraDiagnostics.log("RESUME", "TextureView nedostupný ani po 3 s, vytváram nový")
+            surfaceGeneration++
         }
     }
 
@@ -992,6 +1035,7 @@ private fun ViewfinderSurface(
                 .clipToBounds(),
             contentAlignment = Alignment.Center
         ) {
+            key(surfaceGeneration) {
             AndroidView(
                 factory = { ctx ->
                     TextureView(ctx).apply {
@@ -1022,11 +1066,14 @@ private fun ViewfinderSurface(
                 },
                 update = { textureView ->
                     boundTextureView = textureView
+                    // Čítanie stavu zaručí nový prepočet pri každej zmene rotácie displeja
+                    @Suppress("UNUSED_VARIABLE") val rotationForTransform = displayRotation
                     val optimalSize = viewModel.getOptimalPreviewSize(isLandscape)
                     configureTransform(textureView, viewWidthInt, viewHeightInt, optimalSize, isLandscape)
                 },
                 modifier = Modifier.fillMaxSize()
             )
+            }
 
             // Keď je lupa zatvorená: bežné zaostrovanie a zámok AE/AF
             if (!isDmfOpen) {

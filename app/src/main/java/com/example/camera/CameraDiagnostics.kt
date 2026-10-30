@@ -15,6 +15,8 @@ import java.util.Locale
 object CameraDiagnostics {
     private const val TAG = "CameraDiagnostics"
     private const val LOG_FILE_NAME = "camera_debug.txt"
+    private const val PREVIOUS_LOG_FILE_NAME = "camera_debug_prev.txt"
+    private const val MAX_LOG_FILE_BYTES = 2_000_000L
     private const val MAX_MEMORY_LINES = 1000
 
     var isEnabled: Boolean = true
@@ -38,7 +40,14 @@ object CameraDiagnostics {
         try {
             val dir = context.getExternalFilesDir(null) ?: context.filesDir
             logFile = File(dir, LOG_FILE_NAME)
-            
+
+            // Veľký log sa presunie stranou, aby súbor nerástol donekonečna
+            logFile?.takeIf { it.length() > MAX_LOG_FILE_BYTES }?.let { current ->
+                val previous = File(dir, PREVIOUS_LOG_FILE_NAME)
+                previous.delete()
+                current.renameTo(previous)
+            }
+
             // Append mode so past sessions and crash logs are preserved
             FileWriter(logFile, true).use { writer ->
                 writer.write("\n\n=== NEW SESSION START: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())} ===\n")

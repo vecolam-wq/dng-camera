@@ -81,6 +81,10 @@ class Camera2RawController(
         private const val ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE = true
 
         const val QUICK_PRESET_COUNT = 6
+
+        // Obnova kamery: po tomto čase bez snímky náhľadu sa kamera otvorí znova
+        private const val FRAME_STALL_LIMIT_MS = 6_000L
+        private const val MAX_CAMERA_REOPEN_ATTEMPTS = 3
     }
 
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -168,6 +172,13 @@ class Camera2RawController(
 
     private var teleFallbackLens: CameraSensorInfo? = null
     private var lastActivePhysicalId: String? = null
+
+    // Strážca náhľadu: čas poslednej snímky a počet pokusov o obnovu kamery
+    @Volatile private var lastFrameAtMs = 0L
+    @Volatile private var lastPreviewExposureMs = 0L
+    @Volatile private var cameraReopenAttempts = 0
+    private var cameraRecoveryJob: Job? = null
+    private var frameWatchdogJob: Job? = null
     private var activeLens: CameraSensorInfo? = null
     private var lastLoggedAfDistance: Float? = null
 
@@ -1033,10 +1044,52 @@ class Camera2RawController(
         reopenCurrentCamera()
     }
 
+    fun hasPreviewSurface(): Boolean = previewSurface != null
+
     fun onSurfaceDestroyed() {
+        cameraRecoveryJob?.cancel()
         previewSurface = null
         previewSurfaceTexture = null
         closeCamera()
+    }
+
+    /** Kamera sa odpojila, nahlásila chybu alebo prestali chodiť snímky: otvoriť ju znova bez zásahu používateľa. */
+    private fun scheduleCameraRecovery(reason: String) {
+        if (previewSurface == null || cameraRecoveryJob?.isActive == true) return
+        if (cameraReopenAttempts >= MAX_CAMERA_REOPEN_ATTEMPTS) {
+            CameraDiagnostics.log("CAMERA_RECOVERY", "Vzdávam obnovu po $cameraReopenAttempts pokusoch: $reason")
+            _uiState.update { it.copy(errorMessage = "The camera stopped responding. Reopen the app.") }
+            return
+        }
+        cameraReopenAttempts++
+        val attempt = cameraReopenAttempts
+        CameraDiagnostics.log("CAMERA_RECOVERY", "Pokus $attempt/$MAX_CAMERA_REOPEN_ATTEMPTS: $reason")
+        cameraRecoveryJob = coroutineScope.launch {
+            delay(500L * attempt)
+            if (previewSurface != null) reopenCurrentCamera()
+        }
+    }
+
+    private fun startFrameWatchdog() {
+        if (frameWatchdogJob?.isActive == true) return
+        frameWatchdogJob = coroutineScope.launch {
+            while (true) {
+                delay(2_000L)
+                if (captureSession == null || previewSurface == null) continue
+                val now = System.currentTimeMillis()
+                // Počas expozície spúšte náhľad legitímne stojí
+                if (_uiState.value.isCapturing) {
+                    lastFrameAtMs = now
+                    continue
+                }
+                val limit = maxOf(FRAME_STALL_LIMIT_MS, lastPreviewExposureMs * 3)
+                val silence = now - lastFrameAtMs
+                if (silence > limit) {
+                    lastFrameAtMs = now
+                    scheduleCameraRecovery("žiadna snímka náhľadu ${silence} ms (kamera ${cameraDevice?.id})")
+                }
+            }
+        }
     }
 
     private fun reopenCurrentCamera() {
@@ -1181,15 +1234,23 @@ class Camera2RawController(
                 }
 
                 override fun onDisconnected(camera: CameraDevice) {
+                    val wasCurrent = cameraDevice == camera
                     camera.close()
-                    cameraDevice = null
+                    if (wasCurrent) cameraDevice = null
+                    CameraDiagnostics.log("CAMERA_RECOVERY", "Kamera ${camera.id} odpojená systémom")
+                    if (wasCurrent) coroutineScope.launch { scheduleCameraRecovery("odpojenie kamery ${camera.id}") }
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
+                    val wasCurrent = cameraDevice == camera || cameraDevice == null
                     camera.close()
-                    cameraDevice = null
-                    if (onFail != null) onFail()
-                    else _uiState.update { it.copy(errorMessage = "Camera error (code $error)") }
+                    if (cameraDevice == camera) cameraDevice = null
+                    CameraDiagnostics.log("CAMERA_RECOVERY", "Chyba kamery ${camera.id}, kód $error")
+                    if (onFail != null) {
+                        onFail()
+                    } else if (wasCurrent) {
+                        coroutineScope.launch { scheduleCameraRecovery("chyba kamery ${camera.id}, kód $error") }
+                    }
                 }
             }, backgroundHandler)
         } catch (e: Exception) {
@@ -1316,6 +1377,8 @@ class Camera2RawController(
             }
             previewRequestBuilder = builder
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+            lastFrameAtMs = System.currentTimeMillis()
+            startFrameWatchdog()
         } catch (e: IllegalStateException) {
             Log.w(TAG, "CameraDevice was closed during startPreview: ${e.message}")
         } catch (e: Exception) {
@@ -1331,6 +1394,9 @@ class Camera2RawController(
             result: TotalCaptureResult
         ) {
             val measuredExpTime = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 33_333_333L
+            lastFrameAtMs = System.currentTimeMillis()
+            lastPreviewExposureMs = measuredExpTime / 1_000_000L
+            cameraReopenAttempts = 0
             val measuredIso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: 100
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val aeState = result.get(CaptureResult.CONTROL_AE_STATE)
@@ -2973,6 +3039,8 @@ class Camera2RawController(
     }
 
     fun release() {
+        cameraRecoveryJob?.cancel()
+        frameWatchdogJob?.cancel()
         try {
             orientationEventListener.disable()
             toneGenerator?.release()
