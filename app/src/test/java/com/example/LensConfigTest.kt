@@ -90,6 +90,18 @@ class LensConfigTest {
     }
 
     @Test
+    fun uncalibratedSensorsKeepTheirOwnRange() {
+        // Motorola: UW hlási 40 dpt, ale nekalibrované čísla sa nedajú prenášať na iné objektívy
+        val main = sensor("0", 24f, public = true).copy(minFocusDpt = 10f, hasRealDistances = false)
+        val uw = sensor("2", 13f, public = true).copy(minFocusDpt = 40f, hasRealDistances = false)
+        val tele = sensor("3", 72f, public = true).copy(minFocusDpt = 5f, hasRealDistances = false)
+
+        val lenses = LensConfig.autoAssign(listOf(main, uw, tele))
+
+        lenses.forEach { assertNull(it.closeFocusCm) }
+    }
+
+    @Test
     fun labelsComeFromRatioToMainLens() {
         assertEquals("UW", LensConfig.labelForRatio(0.6f))
         assertEquals("1x", LensConfig.labelForRatio(1f))

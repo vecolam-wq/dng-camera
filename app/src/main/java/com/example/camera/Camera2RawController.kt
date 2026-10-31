@@ -813,7 +813,9 @@ class Camera2RawController(
                 isPublic = id in publicIds,
                 minFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
                 rawWidth = rawSize?.width ?: 0,
-                rawHeight = rawSize?.height ?: 0
+                rawHeight = rawSize?.height ?: 0,
+                hasRealDistances = chars.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION) !=
+                    CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED
             )
         } catch (_: Exception) {
             null
@@ -1354,7 +1356,11 @@ class Camera2RawController(
             val focusLimit = getMaxFocusDistance()
             val afSearching = afState == CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN ||
                 afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN
+            // Nekalibrovaný snímač bez vlastného limitu: čísla nie sú vzdialenosť, nie je čo strážiť
+            val limitIsMeaningful = activeLens?.closeFocusCm != null ||
+                activeLens?.focusCalibration != CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED
             if (hasAutofocus && !isManualFocusActive && focusLimit > 0f && !afSearching &&
+                afTriggerAtMs == 0L && limitIsMeaningful &&
                 focusDist != null && focusDist > focusLimit + AF_LIMIT_MARGIN_DPT
             ) {
                 CameraDiagnostics.log("AF_CLAMP", "[camera ${cameraDevice?.id}] AF moved to ${String.format(Locale.US, "%.2f", focusDist)} dpt -> clamped at $focusLimit dpt")

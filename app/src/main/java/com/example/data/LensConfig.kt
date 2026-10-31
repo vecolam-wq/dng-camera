@@ -27,7 +27,8 @@ data class SensorSpec(
     val isPublic: Boolean,
     val minFocusDpt: Float,
     val rawWidth: Int,
-    val rawHeight: Int
+    val rawHeight: Int,
+    val hasRealDistances: Boolean = true   // false = nekalibrované: hodnoty sú len poloha motorčeka
 ) {
     val hasRaw: Boolean get() = rawWidth > 0
     val hasFocus: Boolean get() = minFocusDpt > 0f
@@ -79,7 +80,8 @@ object LensConfig {
         val usable = sensors.filter { it.hasRaw }
         val back = usable.filter { !it.isFront }
         val main = back.firstOrNull { it.isPublic } ?: back.firstOrNull()
-        val bestFocusDpt = back.maxOfOrNull { it.minFocusDpt } ?: 0f
+        // Pri nekalibrovaných snímačoch dioptrie nie sú vzdialenosť, nedajú sa medzi objektívmi porovnávať
+        val bestFocusDpt = back.filter { it.hasRealDistances }.maxOfOrNull { it.minFocusDpt } ?: 0f
         val entries = mutableListOf<LensEntry>()
 
         if (main != null) {
@@ -105,7 +107,11 @@ object LensConfig {
         val key = keyFor(s.id, label, s.isFront)
         // Snímače hlásia najbližšie ostrenie často opatrne (tele 40 cm, hoci doostrí bližšie),
         // preto sa predvolene použije najbližšia hodnota, akú hlási telefón na zadných snímačoch.
-        val closeFocus = if (s.hasFocus && s.minFocusDpt < bestFocusDpt) (100f / bestFocusDpt).roundToInt() else null
+        val closeFocus = if (s.hasFocus && s.hasRealDistances && s.minFocusDpt < bestFocusDpt) {
+            (100f / bestFocusDpt).roundToInt()
+        } else {
+            null
+        }
         return LensEntry(key, s.id, s.parentId, label, enabled = key !in hiddenKeys, closeFocusCm = closeFocus)
     }
 

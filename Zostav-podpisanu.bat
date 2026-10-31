@@ -6,7 +6,6 @@ if not exist keystore.env (
   pause
   exit /b 1
 )
-for /f "usebackq tokens=1,* delims==" %%a in ("keystore.env") do set "%%a=%%b"
 call gradlew.bat assembleRelease
 if errorlevel 1 (
   pause

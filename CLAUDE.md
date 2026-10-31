@@ -16,7 +16,7 @@ Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW pho
 - Unit tests: `gradlew.bat testDebugUnitTest` (Robolectric).
 
 ## Do not touch
-- The `signingConfigs` and `signingConfig` lines in `app/build.gradle.kts` are required by AI Studio. The debug build is signed with `debug.keystore` in the project root (a copy of `~/.android/debug.keystore`).
+- The `signingConfigs` in `app/build.gradle.kts` are required by AI Studio. Locally, debug and release are both signed with `my-upload-key.jks`; its passwords are in `keystore.env`. Both files are outside git and must be backed up. Without `keystore.env` (AI Studio) debug falls back to `debug.keystore`.
 - `applicationId = "com.samsung.android.ruler"` is intentional: Samsung only opens hidden sensors (e.g. ID 52) to allow-listed packages. Don't change it without asking: a new ID installs as a separate app and loses those sensors.
 - No per-brand or per-model lens logic in code: sensors, labels and closest focus live in the lens config (`LensConfig.kt`, Settings > Lenses).
 

@@ -8,6 +8,12 @@ plugins {
   // alias(libs.plugins.google.services)
 }
 
+// Heslá k vlastnému kľúču (mimo gitu). Bez tohto súboru, napr. v AI Studiu, ostáva pôvodné podpisovanie.
+val keystoreEnv: Map<String, String> = rootProject.file("keystore.env").takeIf { it.exists() }
+  ?.readLines()
+  ?.mapNotNull { line -> line.split("=", limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }
+  ?.toMap() ?: emptyMap()
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -28,9 +34,9 @@ android {
     create("release") {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
+      storePassword = System.getenv("STORE_PASSWORD") ?: keystoreEnv["STORE_PASSWORD"]
       keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      keyPassword = System.getenv("KEY_PASSWORD") ?: keystoreEnv["KEY_PASSWORD"]
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -52,7 +58,7 @@ android {
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig = signingConfigs.getByName(if (keystoreEnv.isNotEmpty()) "release" else "debugConfig")
     }
   }
   compileOptions {
