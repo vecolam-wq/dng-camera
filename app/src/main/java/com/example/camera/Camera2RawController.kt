@@ -491,6 +491,11 @@ class Camera2RawController(
         }
 
     fun setShutterMode(mode: ShutterMode) {
+        // Inak by časozber bežal ďalej bez znaku na spúšti a nedal by sa ňou zastaviť
+        if (mode != ShutterMode.TIMELAPSE && _uiState.value.isTimelapseRunning) {
+            CameraDiagnostics.log("TIMELAPSE", "Stopped by switching to $mode")
+            stopTimelapse()
+        }
         _uiState.update { it.copy(shutterMode = mode, isShutterModeSelectorOpen = false) }
         if (mode == ShutterMode.TIMELAPSE) {
             refreshStorageInfo()
