@@ -12,3 +12,4 @@ captures/
 *.jks
 srcnew/
 app/srczaloha/
+keystore.env
