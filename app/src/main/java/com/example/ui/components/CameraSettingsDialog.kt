@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.DisposableEffect
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.material.icons.filled.LockOpen
 import com.example.data.SettingsBackup
 import android.content.Intent
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -76,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -86,6 +90,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -121,15 +126,17 @@ import kotlin.math.roundToInt
 internal val DimText = Color.White.copy(alpha = 0.55f)
 internal val DangerText = Color(0xFFFF6B6B)
 
-private enum class SettingsTab(val title: String, val icon: ImageVector) {
-    LIMITS("Limits", Icons.Default.Tune),
-    PROFILES("Profiles", Icons.Default.FolderOpen),
+private enum class SettingsTab(val title: String, val icon: ImageVector, val defaultSection: String = "") {
+    EXPOSURE("Exposure", Icons.Default.Tune, "limits"),
     MODES("Modes", Icons.Default.Timer),
     LENSES("Lenses", Icons.Default.CameraAlt),
-    GENERAL("General", Icons.Default.Settings),
-    HELP("Help", Icons.Default.Info),
-    LOGS("Logs", Icons.Default.Description)
+    GENERAL("General", Icons.Default.Settings)
 }
+
+/** Na karte je otvorená najviac jedna sekcia, prázdne id znamená žiadnu. */
+private class OpenSection(val id: String, val onToggle: (String) -> Unit)
+
+private enum class ProfilesPart { LIST, BACKUP }
 
 private sealed interface PresetAction {
     data class Menu(val slot: Int) : PresetAction
@@ -217,7 +224,14 @@ fun CameraSettingsDialog(
     val haptic = LocalHapticFeedback.current
     val tabPrefs = LocalContext.current.getSharedPreferences(SettingsBackup.PREFS_SETTINGS, Context.MODE_PRIVATE)
     var selectedTab by remember {
-        mutableStateOf(SettingsTab.entries.find { it.name == tabPrefs.getString("settings_last_tab", null) } ?: SettingsTab.LIMITS)
+        mutableStateOf(SettingsTab.entries.find { it.name == tabPrefs.getString("settings_last_tab", null) } ?: SettingsTab.EXPOSURE)
+    }
+    var openSectionId by remember(selectedTab) {
+        mutableStateOf(tabPrefs.getString("settings_open_${selectedTab.name}", selectedTab.defaultSection).orEmpty())
+    }
+    val sections = OpenSection(openSectionId) { id ->
+        openSectionId = if (openSectionId == id) "" else id
+        tabPrefs.edit().putString("settings_open_${selectedTab.name}", openSectionId).apply()
     }
     val tabScrollState = remember(selectedTab) { ScrollState(tabPrefs.getInt("settings_scroll_${selectedTab.name}", 0)) }
     DisposableEffect(selectedTab) {
@@ -244,11 +258,12 @@ fun CameraSettingsDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .heightIn(max = 760.dp)
+                .fillMaxHeight()
                 .padding(vertical = 16.dp)
         ) {
-            Column {
+            val header: @Composable (Modifier) -> Unit = { headerModifier ->
                 // ===== Pripnutá hlavička =====
-                Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp)) {
+                Column(modifier = headerModifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -336,7 +351,6 @@ fun CameraSettingsDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(RawDarkBackground)
-                            .horizontalScroll(rememberScrollState())
                             .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -344,7 +358,7 @@ fun CameraSettingsDialog(
                             val isOn = tab == selectedTab
                             Column(
                                 modifier = Modifier
-                                    .width(64.dp)
+                                    .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (isOn) RawAmber else Color.Transparent)
                                     .clickable { selectedTab = tab }
@@ -363,36 +377,47 @@ fun CameraSettingsDialog(
                         }
                     }
                 }
+            }
 
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-
+            val body: @Composable (Modifier) -> Unit = { bodyModifier ->
                 // ===== Obsah karty =====
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
+                    modifier = bodyModifier
                         .verticalScroll(tabScrollState)
                         .padding(14.dp)
                 ) {
                     when (selectedTab) {
-                        SettingsTab.LIMITS -> LimitsTab(
-                            lenses = lenses,
-                            selectedLens = selectedLens,
-                            onSelectLens = onSelectLensForLimits,
-                            currentMaxIso = currentMaxIso,
-                            currentAntiBlurShutterNs = currentAntiBlurShutterNs,
-                            onSelectMaxIso = onSelectMaxIso,
-                            onSelectAntiBlurShutter = onSelectAntiBlurShutter,
-                            minIso = minIso,
-                            minExposureTimeNs = minExposureTimeNs
-                        )
-                        SettingsTab.PROFILES -> ProfilesTab(
-                            savedProfiles, activeProfileName, lenses,
-                            onSaveProfile, onLoadProfile, onDeleteProfile,
-                            onUpdateProfile, profileNameExists, nextFreeProfileName,
-                            profileIo
-                        )
+                        SettingsTab.EXPOSURE -> {
+                            ExpandableSection(
+                                sections, "limits", "Limits",
+                                "${selectedLens?.label ?: "1x"} · ${formatIsoLimit(currentMaxIso)} · ${formatShutterLimit(currentAntiBlurShutterNs)}"
+                            ) {
+                                LimitsTab(
+                                    lenses = lenses,
+                                    selectedLens = selectedLens,
+                                    onSelectLens = onSelectLensForLimits,
+                                    currentMaxIso = currentMaxIso,
+                                    currentAntiBlurShutterNs = currentAntiBlurShutterNs,
+                                    onSelectMaxIso = onSelectMaxIso,
+                                    onSelectAntiBlurShutter = onSelectAntiBlurShutter,
+                                    minIso = minIso,
+                                    minExposureTimeNs = minExposureTimeNs
+                                )
+                            }
+                            ExpandableSection(sections, "profiles", "Limit profiles", activeProfileName ?: "${savedProfiles.size} saved") {
+                                ProfilesTab(
+                                    savedProfiles, activeProfileName, lenses,
+                                    onSaveProfile, onLoadProfile, onDeleteProfile,
+                                    onUpdateProfile, profileNameExists, nextFreeProfileName,
+                                    profileIo, ProfilesPart.LIST
+                                )
+                            }
+                            ExpandableSection(sections, "offset", "Exposure offset", String.format(Locale.US, "%+.1f EV", exposureCalibrationEv)) {
+                                ExposureOffsetCard(exposureCalibrationEv, onChangeExposureCalibrationEv)
+                            }
+                        }
                         SettingsTab.MODES -> ModesTab(
+                            sections = sections,
                             timelapseIntervalSeconds = timelapseIntervalSeconds,
                             timelapseDurationMinutes = timelapseDurationMinutes,
                             storageAvailableFormatted = storageAvailableFormatted,
@@ -415,6 +440,7 @@ fun CameraSettingsDialog(
                         )
                         SettingsTab.LENSES -> LensesTab(lenses, onToggleVisibility, lensIo)
                         SettingsTab.GENERAL -> GeneralTab(
+                            sections = sections,
                             isControlHapticsEnabled = isControlHapticsEnabled,
                             onToggleControlHaptics = onToggleControlHaptics,
                             isFocusRingHapticsEnabled = isFocusRingHapticsEnabled,
@@ -429,10 +455,6 @@ fun CameraSettingsDialog(
                             onChangeUnderExposureEvThreshold = onChangeUnderExposureEvThreshold,
                             underExposureDelaySeconds = underExposureDelaySeconds,
                             onChangeUnderExposureDelaySeconds = onChangeUnderExposureDelaySeconds,
-                            exposureCalibrationEv = exposureCalibrationEv,
-                            onChangeExposureCalibrationEv = onChangeExposureCalibrationEv,
-                            isZslEnabled = isZslEnabled,
-                            onToggleZsl = onToggleZsl,
                             isShadingModeOff = isShadingModeOff,
                             onToggleShadingModeOff = onToggleShadingModeOff,
                             viewfinderMinBrightness = viewfinderMinBrightness,
@@ -440,11 +462,33 @@ fun CameraSettingsDialog(
                             isViewfinderBrightnessLocked = isViewfinderBrightnessLocked,
                             onToggleViewfinderBrightnessLock = onToggleViewfinderBrightnessLock,
                             underExposureAutoIso = underExposureAutoIso,
-                            onChangeUnderExposureAutoIso = onChangeUnderExposureAutoIso
+                            onChangeUnderExposureAutoIso = onChangeUnderExposureAutoIso,
+                            backupContent = {
+                                ProfilesTab(
+                                    savedProfiles, activeProfileName, lenses,
+                                    onSaveProfile, onLoadProfile, onDeleteProfile,
+                                    onUpdateProfile, profileNameExists, nextFreeProfileName,
+                                    profileIo, ProfilesPart.BACKUP
+                                )
+                            }
                         )
-                        SettingsTab.HELP -> HelpTab()
-                        SettingsTab.LOGS -> LogsTab()
                     }
+                }
+            }
+
+            val divider = Color.White.copy(alpha = 0.08f)
+            if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                // Na šírku by hlavička nad obsahom nenechala miesto, stoja preto vedľa seba
+                Row(modifier = Modifier.fillMaxSize()) {
+                    header(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState()))
+                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(divider))
+                    body(Modifier.weight(0.58f).fillMaxHeight())
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    header(Modifier)
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(divider))
+                    body(Modifier.fillMaxWidth().weight(1f))
                 }
             }
         }
@@ -715,7 +759,6 @@ private fun LimitsTab(
     minIso: Int = 50,
     minExposureTimeNs: Long = 125_000L
 ) {
-    SectionHeader("LENS", first = true)
     ChipRow(
         items = lenses.filter { it.isVisible },
         isSelected = { it.uniqueKey == selectedLens?.uniqueKey },
@@ -724,7 +767,7 @@ private fun LimitsTab(
         scrollable = true
     )
 
-    SectionHeader("AUTO EXPOSURE LIMITS · ${selectedLens?.label ?: "1x"}")
+    Spacer(modifier = Modifier.height(8.dp))
 
     val isoSteps = remember(minIso) {
         CameraUtils.STANDARD_ISO_VALUES.filter { it >= minIso && it <= 3200 }
@@ -925,7 +968,8 @@ private fun ProfilesTab(
     onUpdateProfile: (String, String, Map<String, LensLimitItem>) -> Boolean,
     profileNameExists: (String) -> Boolean,
     nextFreeProfileName: (String) -> String,
-    io: ProfileIo
+    io: ProfileIo,
+    part: ProfilesPart
 ) {
     val context = LocalContext.current
     var profileNameInput by remember { mutableStateOf("") }
@@ -1003,70 +1047,85 @@ private fun ProfilesTab(
         }
     }
 
-    SectionHeader("LIMIT PROFILES", first = true)
-    Text(
-        "Max auto ISO and the anti-blur limit of every lens.",
-        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    SaveNameRow(value = profileNameInput, onValueChange = { profileNameInput = it }, placeholder = "New limit profile name", onSave = { trySaveLimits() })
-    Spacer(modifier = Modifier.height(6.dp))
-    if (savedProfiles.isEmpty()) Text("No limit profiles yet.", color = DimText, fontSize = 11.sp)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        savedProfiles.forEach { profile ->
-            ProfileRow(
-                name = profile.name,
-                timestamp = profile.timestamp,
-                isActive = profile.name == activeProfileName,
-                onLoad = { onLoadProfile(profile.name) },
-                onMenu = { action = ProfileAction.LimitsMenu(profile) }
-            )
-        }
-    }
-
-    SectionHeader("FILES & BACKUP")
-    SettingsCard(verticalPadding = 10.dp) {
+    if (part == ProfilesPart.LIST) {
         Text(
-            "A full backup contains all settings (haptics, modes, lenses, limits, presets 1–6) and all limit profiles. Import recognises limit profiles and backups.",
+            "Max auto ISO and the anti-blur limit of every lens.",
             color = DimText, fontSize = 10.sp, lineHeight = 14.sp
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.FileOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Import file", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-            Button(
-                onClick = { export("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
-                colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Save, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Full backup", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(6.dp))
+        SaveNameRow(value = profileNameInput, onValueChange = { profileNameInput = it }, placeholder = "New limit profile name", onSave = { trySaveLimits() })
+        Spacer(modifier = Modifier.height(6.dp))
+        if (savedProfiles.isEmpty()) Text("No limit profiles yet.", color = DimText, fontSize = 11.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            savedProfiles.forEach { profile ->
+                ProfileRow(
+                    name = profile.name,
+                    timestamp = profile.timestamp,
+                    isActive = profile.name == activeProfileName,
+                    onLoad = { onLoadProfile(profile.name) },
+                    onMenu = { action = ProfileAction.LimitsMenu(profile) }
+                )
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Button(
-            onClick = { share("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
+            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
             colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.FileOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Share full backup", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Import file", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         statusText?.let {
             Spacer(modifier = Modifier.height(6.dp))
             Text(it, color = RawAmber, fontSize = 11.sp)
+        }
+    } else {
+        SettingsCard(verticalPadding = 10.dp) {
+            Text(
+                "A full backup contains all settings (haptics, modes, lenses, limits, presets 1–6) and all limit profiles. Import recognises limit profiles and backups.",
+                color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Import file", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = { export("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
+                    colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Save, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Full backup", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = { share("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
+                colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Share full backup", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            statusText?.let {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(it, color = RawAmber, fontSize = 11.sp)
+            }
         }
     }
 
@@ -1301,6 +1360,7 @@ private fun ProfileEditorDialog(
 }
 @Composable
 private fun ModesTab(
+    sections: OpenSection,
     timelapseIntervalSeconds: Int,
     timelapseDurationMinutes: Int,
     storageAvailableFormatted: String,
@@ -1323,199 +1383,208 @@ private fun ModesTab(
 ) {
     var timerInput by remember(timerDurationSeconds) { mutableStateOf(timerDurationSeconds.toString()) }
 
-    SectionHeader("SELF-TIMER · CUSTOM TIME", first = true)
-    Text(
-        "The timer button next to the flash cycles OFF → custom → 2s → 5s → 10s. This sets the custom time. The timer works with Single, AEB, Burst and Focus bracketing.",
-        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    SettingsCard(verticalPadding = 10.dp) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Countdown (seconds)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(
-                text = "RESET (5s)",
-                color = if (timerDurationSeconds != 5) RawAmber else DimText,
-                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable {
-                        onChangeTimerDuration(5)
-                        timerInput = "5"
-                    }
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            OutlinedTextField(
-                value = timerInput,
-                onValueChange = { newVal ->
-                    timerInput = newVal.filter { it.isDigit() }.take(2)
-                    val num = timerInput.toIntOrNull()
-                    if (num != null && num in 1..60) onChangeTimerDuration(num)
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                colors = appTextFieldColors(),
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace),
-                modifier = Modifier.width(72.dp).heightIn(min = 52.dp)
-            )
-        }
-        ThinCameraSlider(
-            value = timerDurationSeconds.toFloat(),
-            onValueChange = { floatVal ->
-                val sec = floatVal.roundToInt().coerceIn(1, 60)
-                onChangeTimerDuration(sec)
-                timerInput = sec.toString()
-            },
-            valueRange = 1f..60f,
-            steps = 58,
-            modifier = Modifier.fillMaxWidth().height(28.dp)
+    ExpandableSection(sections, "timer", "Self-timer", "${timerDurationSeconds}s") {
+        Text(
+            "The timer button next to the flash cycles OFF → custom → 2s → 5s → 10s. This sets the custom time. The timer works with Single, AEB, Burst and Focus bracketing.",
+            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
         )
-        SwitchRow("Countdown beeps", "Audio beep every second", isTimerBeepEnabled, onToggleTimerBeep)
-        SwitchRow("Torch blinks with beeps", "LED flashes along with the countdown", isTimerFlashBlinkEnabled, onToggleTimerFlashBlink, divider = false)
-    }
-
-    SectionHeader("BURST MODE")
-    SettingsCard(verticalPadding = 10.dp) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Number of shots in series", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(
-                text = "RESET (3)",
-                color = if (burstCount != 3) RawAmber else DimText,
-                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onChangeBurstCount(3) }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("${burstCount} shots", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        ChipRow(
-            items = listOf(2, 3, 4, 5),
-            isSelected = { burstCount == it },
-            label = { "$it shots" },
-            onClick = onChangeBurstCount,
-            spread = true
-        )
-    }
-
-    SectionHeader("EXPOSURE BRACKETING (AEB)")
-    SettingsCard(verticalPadding = 10.dp) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Step between the 3 shots (−EV, 0, +EV)", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text(
-                text = "RESET (±1.0)",
-                color = if (abs(bracketingEvStep - 1.0f) > 0.05f) RawAmber else DimText,
-                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onChangeBracketingEvStep(1.0f) }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        ChipRow(
-            items = listOf(0.3f, 0.7f, 1.0f, 1.5f, 2.0f, 3.0f),
-            isSelected = { abs(bracketingEvStep - it) < 0.05f },
-            label = { "±$it" },
-            onClick = onChangeBracketingEvStep,
-            spread = true
-        )
-    }
-
-    SectionHeader("FOCUS BRACKETING")
-    SettingsCard(verticalPadding = 10.dp) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Step size multiplier", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                val stepNow = currentFocusStepProvider()
+        Spacer(modifier = Modifier.height(6.dp))
+        SettingsCard(verticalPadding = 10.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Countdown (seconds)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(
-                    String.format(Locale.US, "%s: ±%.2f dpt per shot", lensLabel, stepNow),
-                    color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
+                    text = "RESET (5s)",
+                    color = if (timerDurationSeconds != 5) RawAmber else DimText,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            onChangeTimerDuration(5)
+                            timerInput = "5"
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                OutlinedTextField(
+                    value = timerInput,
+                    onValueChange = { newVal ->
+                        timerInput = newVal.filter { it.isDigit() }.take(2)
+                        val num = timerInput.toIntOrNull()
+                        if (num != null && num in 1..60) onChangeTimerDuration(num)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = appTextFieldColors(),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.width(72.dp).heightIn(min = 52.dp)
                 )
             }
-            Text(
-                text = "RESET (1.0×)",
-                color = if (abs(focusBracketStepMultiplier - 1.0f) > 0.05f) RawAmber else DimText,
-                fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onChangeFocusBracketStep(1.0f) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ThinCameraSlider(
+                value = timerDurationSeconds.toFloat(),
+                onValueChange = { floatVal ->
+                    val sec = floatVal.roundToInt().coerceIn(1, 60)
+                    onChangeTimerDuration(sec)
+                    timerInput = sec.toString()
+                },
+                valueRange = 1f..60f,
+                steps = 58,
+                modifier = Modifier.fillMaxWidth().height(28.dp)
             )
-        }
-        ThinCameraSlider(
-            value = focusBracketStepMultiplier,
-            onValueChange = { onChangeFocusBracketStep(it) },
-            valueRange = 0.2f..2.5f,
-            stepHapticThreshold = 0.1f,
-            modifier = Modifier.fillMaxWidth().height(28.dp)
-        )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text("0.2× (Fine)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            Spacer(modifier = Modifier.weight(1f))
-            Text("1.0× (Normal)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            Spacer(modifier = Modifier.weight(1f))
-            Text("2.5× (Wide)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            SwitchRow("Countdown beeps", "Audio beep every second", isTimerBeepEnabled, onToggleTimerBeep)
+            SwitchRow("Torch blinks with beeps", "LED flashes along with the countdown", isTimerFlashBlinkEnabled, onToggleTimerFlashBlink, divider = false)
         }
     }
 
-    SectionHeader("TIMELAPSE")
-    SettingsCard(verticalPadding = 10.dp) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Free storage", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(storageAvailableFormatted.ifEmpty { "Calculating…" }, color = RawAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+    ExpandableSection(sections, "burst", "Burst", "$burstCount shots") {
+        SettingsCard(verticalPadding = 10.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Number of shots in series", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(
+                    text = "RESET (3)",
+                    color = if (burstCount != 3) RawAmber else DimText,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onChangeBurstCount(3) }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("${burstCount} shots", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            ChipRow(
+                items = listOf(2, 3, 4, 5),
+                isSelected = { burstCount == it },
+                label = { "$it shots" },
+                onClick = onChangeBurstCount,
+                spread = true
+            )
         }
-        Text("Each frame is a RAW DNG with locked exposure and focus. Recording stops at 95 % storage use.", color = DimText, fontSize = 10.sp, lineHeight = 14.sp)
     }
-    Spacer(modifier = Modifier.height(8.dp))
-    val intervalSteps = listOf(
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-        12, 15, 20, 25, 30, 45, 60,
-        90, 120, 180, 240, 300, 420, 600
-    )
-    val curIntervalIndex = intervalSteps.indexOf(timelapseIntervalSeconds).let {
-        if (it < 0) {
-            val idx = intervalSteps.indexOfFirst { step -> step >= timelapseIntervalSeconds }
-            if (idx < 0) intervalSteps.lastIndex else idx
-        } else it
-    }
-    fun formatIntervalLabel(sec: Int): String {
-        return when {
-            sec < 60 -> "${sec}s"
-            sec % 60 == 0 -> "${sec / 60} min"
-            else -> "${sec / 60}m ${sec % 60}s"
+
+    ExpandableSection(sections, "aeb", "Exposure bracketing (AEB)", "±$bracketingEvStep EV") {
+        SettingsCard(verticalPadding = 10.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Step between the 3 shots (−EV, 0, +EV)", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text(
+                    text = "RESET (±1.0)",
+                    color = if (abs(bracketingEvStep - 1.0f) > 0.05f) RawAmber else DimText,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onChangeBracketingEvStep(1.0f) }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            ChipRow(
+                items = listOf(0.3f, 0.7f, 1.0f, 1.5f, 2.0f, 3.0f),
+                isSelected = { abs(bracketingEvStep - it) < 0.05f },
+                label = { "±$it" },
+                onClick = onChangeBracketingEvStep,
+                spread = true
+            )
         }
     }
-    StepSliderCard(
-        title = "Interval between shots",
-        valueLabel = formatIntervalLabel(timelapseIntervalSeconds),
-        index = curIntervalIndex,
-        stepCount = intervalSteps.size,
-        minLabel = "1s",
-        maxLabel = "10 min",
-        resetLabel = "RESET (3s)",
-        onReset = { onChangeTimelapseInterval(3) },
-        onIndexChange = { onChangeTimelapseInterval(intervalSteps[it]) }
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    // Začína na 1 minúte vľavo a končí na ∞ (0) vpravo
-    val durationSteps = listOf(1, 2, 5, 10, 15, 30, 45, 60, 90, 120, 180, 240, 0)
-    val curDurationIndex = durationSteps.indexOf(timelapseDurationMinutes).let {
-        if (it < 0) durationSteps.lastIndex else it
+
+    ExpandableSection(sections, "focus", "Focus bracketing", String.format(Locale.US, "%.1f×", focusBracketStepMultiplier)) {
+        SettingsCard(verticalPadding = 10.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Step size multiplier", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    val stepNow = currentFocusStepProvider()
+                    Text(
+                        String.format(Locale.US, "%s: ±%.2f dpt per shot", lensLabel, stepNow),
+                        color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
+                    )
+                }
+                Text(
+                    text = "RESET (1.0×)",
+                    color = if (abs(focusBracketStepMultiplier - 1.0f) > 0.05f) RawAmber else DimText,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onChangeFocusBracketStep(1.0f) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            ThinCameraSlider(
+                value = focusBracketStepMultiplier,
+                onValueChange = { onChangeFocusBracketStep(it) },
+                valueRange = 0.2f..2.5f,
+                stepHapticThreshold = 0.1f,
+                modifier = Modifier.fillMaxWidth().height(28.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("0.2× (Fine)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Spacer(modifier = Modifier.weight(1f))
+                Text("1.0× (Normal)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Spacer(modifier = Modifier.weight(1f))
+                Text("2.5× (Wide)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            }
+        }
     }
-    StepSliderCard(
-        title = "Maximum duration",
-        valueLabel = if (timelapseDurationMinutes == 0) "∞ (until stopped)" else "${timelapseDurationMinutes} min",
-        index = curDurationIndex,
-        stepCount = durationSteps.size,
-        minLabel = "1 min",
-        maxLabel = "∞",
-        resetLabel = "RESET (∞)",
-        onReset = { onChangeTimelapseDuration(0) },
-        onIndexChange = { onChangeTimelapseDuration(durationSteps[it]) }
-    )
+
+    ExpandableSection(
+        sections, "timelapse", "Timelapse",
+        "${formatIntervalLabel(timelapseIntervalSeconds)} · ${if (timelapseDurationMinutes == 0) "∞" else "$timelapseDurationMinutes min"}"
+    ) {
+        SettingsCard(verticalPadding = 10.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Free storage", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(storageAvailableFormatted.ifEmpty { "Calculating…" }, color = RawAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            }
+            Text("Each frame is a RAW DNG with locked exposure and focus. Recording stops at 95 % storage use.", color = DimText, fontSize = 10.sp, lineHeight = 14.sp)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        val intervalSteps = listOf(
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+            12, 15, 20, 25, 30, 45, 60,
+            90, 120, 180, 240, 300, 420, 600
+        )
+        val curIntervalIndex = intervalSteps.indexOf(timelapseIntervalSeconds).let {
+            if (it < 0) {
+                val idx = intervalSteps.indexOfFirst { step -> step >= timelapseIntervalSeconds }
+                if (idx < 0) intervalSteps.lastIndex else idx
+            } else it
+        }
+        StepSliderCard(
+            title = "Interval between shots",
+            valueLabel = formatIntervalLabel(timelapseIntervalSeconds),
+            index = curIntervalIndex,
+            stepCount = intervalSteps.size,
+            minLabel = "1s",
+            maxLabel = "10 min",
+            resetLabel = "RESET (3s)",
+            onReset = { onChangeTimelapseInterval(3) },
+            onIndexChange = { onChangeTimelapseInterval(intervalSteps[it]) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        // Začína na 1 minúte vľavo a končí na ∞ (0) vpravo
+        val durationSteps = listOf(1, 2, 5, 10, 15, 30, 45, 60, 90, 120, 180, 240, 0)
+        val curDurationIndex = durationSteps.indexOf(timelapseDurationMinutes).let {
+            if (it < 0) durationSteps.lastIndex else it
+        }
+        StepSliderCard(
+            title = "Maximum duration",
+            valueLabel = if (timelapseDurationMinutes == 0) "∞ (until stopped)" else "${timelapseDurationMinutes} min",
+            index = curDurationIndex,
+            stepCount = durationSteps.size,
+            minLabel = "1 min",
+            maxLabel = "∞",
+            resetLabel = "RESET (∞)",
+            onReset = { onChangeTimelapseDuration(0) },
+            onIndexChange = { onChangeTimelapseDuration(durationSteps[it]) }
+        )
+    }
+}
+
+private fun formatIntervalLabel(sec: Int): String {
+    return when {
+        sec < 60 -> "${sec}s"
+        sec % 60 == 0 -> "${sec / 60} min"
+        else -> "${sec / 60}m ${sec % 60}s"
+    }
 }
 
 @Composable
@@ -1564,6 +1633,7 @@ private fun StepSliderCard(
 
 @Composable
 private fun ColumnScope.GeneralTab(
+    sections: OpenSection,
     isControlHapticsEnabled: Boolean,
     onToggleControlHaptics: (Boolean) -> Unit,
     isFocusRingHapticsEnabled: Boolean,
@@ -1578,10 +1648,6 @@ private fun ColumnScope.GeneralTab(
     onChangeUnderExposureEvThreshold: (Float) -> Unit,
     underExposureDelaySeconds: Int,
     onChangeUnderExposureDelaySeconds: (Int) -> Unit,
-    exposureCalibrationEv: Float = 0f,
-    onChangeExposureCalibrationEv: (Float) -> Unit = {},
-    isZslEnabled: Boolean = false,
-    onToggleZsl: (Boolean) -> Unit = {},
     isShadingModeOff: Boolean = true,
     onToggleShadingModeOff: (Boolean) -> Unit = {},
     viewfinderMinBrightness: Float = 0f,
@@ -1589,7 +1655,8 @@ private fun ColumnScope.GeneralTab(
     isViewfinderBrightnessLocked: Boolean = true,
     onToggleViewfinderBrightnessLock: (Boolean) -> Unit = {},
     underExposureAutoIso: Int = 400,
-    onChangeUnderExposureAutoIso: (Int) -> Unit = {}
+    onChangeUnderExposureAutoIso: (Int) -> Unit = {},
+    backupContent: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -1633,86 +1700,124 @@ private fun ColumnScope.GeneralTab(
         }
     }
 
-    SectionHeader("HAPTICS")
-    SettingsCard {
-        SwitchRow("Control haptics", "Sliders and buttons", isControlHapticsEnabled, onToggleControlHaptics)
-        SwitchRow("Focus ring haptics", "Soft tick at the 1:1 focus ring limits", isFocusRingHapticsEnabled, onToggleFocusRingHaptics, divider = false)
+    Spacer(modifier = Modifier.height(4.dp))
+    val feedbackOn = listOf(isControlHapticsEnabled, isFocusRingHapticsEnabled, isShutterSoundEnabled, isShutterFlashScreenEnabled).count { it }
+    ExpandableSection(sections, "feedback", "Sound and haptics", "$feedbackOn of 4 on") {
+        SettingsCard {
+            SwitchRow("Control haptics", "Sliders and buttons", isControlHapticsEnabled, onToggleControlHaptics)
+            SwitchRow("Focus ring haptics", "Soft tick at the 1:1 focus ring limits", isFocusRingHapticsEnabled, onToggleFocusRingHaptics)
+            SwitchRow("Shutter sound", "Click sound when the photo is taken", isShutterSoundEnabled, onToggleShutterSound)
+            SwitchRow("Screen flash", "Black flash (darken) when the photo is taken", isShutterFlashScreenEnabled, onToggleShutterFlashScreen, divider = false)
+        }
     }
 
-    SectionHeader("SHUTTER FEEDBACK")
-    SettingsCard {
-        SwitchRow("Shutter sound", "Click sound when the photo is taken", isShutterSoundEnabled, onToggleShutterSound)
-        SwitchRow("Screen flash", "Black flash (darken) when the photo is taken", isShutterFlashScreenEnabled, onToggleShutterFlashScreen, divider = false)
-    }
+    ExpandableSection(sections, "lowlight", "Low-light shortcut", if (isUnderExposureShortcutEnabled) "On" else "Off") {
+        SettingsCard {
+            SwitchRow(
+                title = "Low-light camera shortcut",
+                subtitle = "When the scene is too dark, a button in the viewfinder opens another camera app (e.g. Night mode)",
+                checked = isUnderExposureShortcutEnabled,
+                onCheckedChange = onToggleUnderExposureShortcut,
+                divider = isUnderExposureShortcutEnabled
+            )
+            if (isUnderExposureShortcutEnabled) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Show below", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(String.format(Locale.US, "%.1f EV", underExposureEvThreshold), color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ChipRow(
+                        items = listOf(-2.0f, -2.5f, -3.0f, -3.5f, -4.0f),
+                        isSelected = { abs(underExposureEvThreshold - it) < 0.1f },
+                        label = { String.format(Locale.US, "%.1f", it) },
+                        onClick = onChangeUnderExposureEvThreshold,
+                        spread = true
+                    )
 
-    SectionHeader("LOW-LIGHT CAMERA SHORTCUT")
-    SettingsCard {
-        SwitchRow(
-            title = "Low-light camera shortcut",
-            subtitle = "When the scene is too dark, a button in the viewfinder opens another camera app (e.g. Night mode)",
-            checked = isUnderExposureShortcutEnabled,
-            onCheckedChange = onToggleUnderExposureShortcut,
-            divider = isUnderExposureShortcutEnabled
-        )
-        if (isUnderExposureShortcutEnabled) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Show below", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text(String.format(Locale.US, "%.1f EV", underExposureEvThreshold), color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                ChipRow(
-                    items = listOf(-2.0f, -2.5f, -3.0f, -3.5f, -4.0f),
-                    isSelected = { abs(underExposureEvThreshold - it) < 0.1f },
-                    label = { String.format(Locale.US, "%.1f", it) },
-                    onClick = onChangeUnderExposureEvThreshold,
-                    spread = true
-                )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Show in full Auto from", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text("ISO $underExposureAutoIso", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ChipRow(
+                        items = listOf(100, 200, 400, 800, 1600, 3200),
+                        isSelected = { underExposureAutoIso == it },
+                        label = { "$it" },
+                        onClick = onChangeUnderExposureAutoIso,
+                        spread = true
+                    )
 
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Show in full Auto from", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("ISO $underExposureAutoIso", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Show after", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text("${underExposureDelaySeconds}s", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ChipRow(
+                        items = listOf(1, 2, 3, 4, 5),
+                        isSelected = { underExposureDelaySeconds == it },
+                        label = { "${it}s" },
+                        onClick = onChangeUnderExposureDelaySeconds,
+                        spread = true
+                    )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                ChipRow(
-                    items = listOf(100, 200, 400, 800, 1600, 3200),
-                    isSelected = { underExposureAutoIso == it },
-                    label = { "$it" },
-                    onClick = onChangeUnderExposureAutoIso,
-                    spread = true
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Show after", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("${underExposureDelaySeconds}s", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                ChipRow(
-                    items = listOf(1, 2, 3, 4, 5),
-                    isSelected = { underExposureDelaySeconds == it },
-                    label = { "${it}s" },
-                    onClick = onChangeUnderExposureDelaySeconds,
-                    spread = true
-                )
             }
         }
     }
 
-    SectionHeader("EXPOSURE CALIBRATION (METERING BIAS)")
+    ExpandableSection(sections, "backup", "Backup") {
+        backupContent()
+    }
+
+    ExpandableSection(sections, "experimental", "Experimental", if (isShadingModeOff) "Lens shading off" else "Lens shading on") {
+        SettingsCard {
+            SwitchRow(
+                title = "Disable lens shading",
+                subtitle = "SHADING_MODE_OFF: raw sensor vignetting without hardware correction",
+                checked = isShadingModeOff,
+                onCheckedChange = onToggleShadingModeOff,
+                divider = false
+            )
+        }
+    }
+
+    ExpandableSection(sections, "help", "Help") {
+        HelpTab()
+    }
+
+    ExpandableSection(sections, "logs", "Logs") {
+        LogsTab()
+    }
+
+    Spacer(modifier = Modifier.height(12.dp))
+    val versionText = remember {
+        try {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val installed = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(info.lastUpdateTime))
+            "DNG Camera ${info.versionName} · installed $installed"
+        } catch (_: Exception) {
+            "DNG Camera"
+        }
+    }
+    Text(versionText, color = DimText, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+}
+
+@Composable
+private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCalibrationEv: (Float) -> Unit) {
     SettingsCard(verticalPadding = 10.dp) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -1749,29 +1854,6 @@ private fun ColumnScope.GeneralTab(
             Text("+2.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
     }
-
-    SectionHeader("CAMERA2 EXPERIMENTAL (RAW TESTS)")
-    SettingsCard {
-        SwitchRow(
-            title = "Disable lens shading",
-            subtitle = "SHADING_MODE_OFF: raw sensor vignetting without hardware correction",
-            checked = isShadingModeOff,
-            onCheckedChange = onToggleShadingModeOff,
-            divider = false
-        )
-    }
-
-    Spacer(modifier = Modifier.height(12.dp))
-    val versionText = remember {
-        try {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            val installed = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(info.lastUpdateTime))
-            "DNG Camera ${info.versionName} · installed $installed"
-        } catch (_: Exception) {
-            "DNG Camera"
-        }
-    }
-    Text(versionText, color = DimText, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
 }
 
 @Composable
@@ -1958,6 +2040,46 @@ internal fun SectionHeader(text: String, first: Boolean = false) {
         letterSpacing = 1.sp
     )
     Spacer(modifier = Modifier.height(6.dp))
+}
+
+/** Riadok s názvom a aktuálnou hodnotou, po ťuknutí ukáže obsah sekcie. */
+@Composable
+private fun ExpandableSection(
+    sections: OpenSection,
+    id: String,
+    title: String,
+    value: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isOpen = sections.id == id
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(RawSurfaceVariant)
+                .clickable { sections.onToggle(id) }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = DimText,
+                modifier = Modifier.size(20.dp).rotate(if (isOpen) 0f else -90f)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+            if (value != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(value, color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (isOpen) {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), content = content)
+        }
+    }
 }
 
 @Composable
