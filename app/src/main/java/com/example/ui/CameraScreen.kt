@@ -42,8 +42,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -106,6 +111,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -616,6 +622,7 @@ private fun CameraContent(
         if (uiState.isFullscreenViewerOpen) {
             FullscreenPhotoViewer(
                 saveResult = uiState.fullscreenPhotoResult ?: uiState.lastSavedResult,
+                sessionPhotos = uiState.sessionPhotos,
                 onClose = { viewModel.controller.closeFullscreenViewer() }
             )
         }
@@ -1866,52 +1873,192 @@ private fun GalleryThumbnailButton(
 @Composable
 private fun FullscreenPhotoViewer(
     saveResult: DngSaveResult?,
+    sessionPhotos: List<DngSaveResult>,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (saveResult?.uri == null) return
     val context = LocalContext.current
-    var fullBitmap by remember(saveResult.uri) { mutableStateOf<Bitmap?>(null) }
+    // Zoznam sa zafixuje pri otvorení, nová fotka by inak posunula strany pod prstom
+    val photos = remember { sessionPhotos.filter { it.uri != null }.ifEmpty { listOf(saveResult) } }
+    val pagerState = rememberPagerState(
+        initialPage = photos.indexOfFirst { it.uri == saveResult.uri }.coerceAtLeast(0)
+    ) { photos.size }
+    var isZoomed by remember { mutableStateOf(false) }
+    val current = photos[pagerState.currentPage.coerceIn(photos.indices)]
+    val pageLabel = if (photos.size > 1) " · ${pagerState.currentPage + 1}/${photos.size}" else ""
 
     // Zatvorenie gestom späť z okraja obrazovky
     BackHandler(onBack = onClose)
 
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        contentAlignment = Alignment.Center
+    ) {
+        // Prvá strana je najnovšia fotka, potiahnutím doľava sa ide na staršie
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = !isZoomed,
+            key = { photos[it].uri.toString() },
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            FullscreenPhotoPage(
+                photo = photos[page],
+                onZoomChanged = { isZoomed = it },
+                onFileMissing = {
+                    Toast.makeText(context, "The file no longer exists in storage", Toast.LENGTH_SHORT).show()
+                    if (photos.size == 1) onClose()
+                }
+            )
+        }
+
+        // Horná lišta s detailmi expozície a tlačidlami
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .align(Alignment.TopCenter),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(end = 12.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(RawDarkBackground.copy(alpha = 0.75f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "${current.lensLabel} • ISO ${current.iso} • ${current.exposureTimeFormatted} • ${current.evOffsetFormatted}",
+                    color = RawAmber,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = "${current.fileName} (${current.formattedSize})$pageLabel",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(RawDarkBackground.copy(alpha = 0.75f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Zavrieť náhľad",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val uri = current.uri
+                        val mimeType = "image/x-adobe-dng"
+
+                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
+                            setDataAndType(uri, mimeType)
+                            clipData = android.content.ClipData.newRawUri("DNG", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+
+                        val lrSendIntent = Intent(Intent.ACTION_SEND).apply {
+                            setPackage("com.adobe.lrmobile")
+                            type = mimeType
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            clipData = android.content.ClipData.newRawUri("DNG", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+
+                        val chooser = Intent.createChooser(editIntent, "Otvoriť v editore (Lightroom, Snapseed...)").apply {
+                            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(lrSendIntent))
+                        }
+
+                        try {
+                            context.startActivity(chooser)
+                        } catch (e: Exception) {
+                            Log.e("CameraScreen", "Nepodarilo sa otvoriť RAW editor", e)
+                        }
+                    },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(RawDarkBackground.copy(alpha = 0.75f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "Otvoriť v editore",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Jedna fotka prehliadača. Pri pôvodnej veľkosti necháva pohyb jedným prstom na prechod medzi fotkami. */
+@Composable
+private fun FullscreenPhotoPage(
+    photo: DngSaveResult,
+    onZoomChanged: (Boolean) -> Unit,
+    onFileMissing: () -> Unit
+) {
+    val context = LocalContext.current
+    var fullBitmap by remember(photo.uri) { mutableStateOf<Bitmap?>(null) }
+    var isMissing by remember(photo.uri) { mutableStateOf(false) }
+
     // Najprv rýchly náhľad z cache, inak plné dekódovanie DNG (a uloženie pre ďalšie otvorenie)
-    LaunchedEffect(saveResult.uri) {
+    LaunchedEffect(photo.uri) {
         withContext(Dispatchers.IO) {
             val startTotal = System.currentTimeMillis()
             try {
-                val cached = DngPreviewCache.loadCached(context, saveResult)
-                val bitmap = cached ?: DngPreviewCache.decodeFull(context, saveResult)
+                val cached = DngPreviewCache.loadCached(context, photo)
+                val bitmap = cached ?: DngPreviewCache.decodeFull(context, photo)
                 if (bitmap != null) {
                     CameraDiagnostics.log(
                         "PREVIEW_BENCHMARK",
                         "Preview loaded (${if (cached != null) "cache" else "DNG"}): ${System.currentTimeMillis() - startTotal} ms | size=${bitmap.width}x${bitmap.height}"
                     )
                     fullBitmap = bitmap
-                    if (cached == null) DngPreviewCache.store(context, saveResult, bitmap)
+                    if (cached == null) DngPreviewCache.store(context, photo, bitmap)
                 } else {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "The file no longer exists in storage", Toast.LENGTH_SHORT).show()
-                        onClose()
+                        isMissing = true
+                        onFileMissing()
                     }
                 }
             } catch (e: Exception) {
                 Log.e("FullscreenViewer", "Failed to load the full preview", e)
                 CameraDiagnostics.log("PREVIEW_ERROR", "Failed to load preview: ${e.message}")
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "The file no longer exists in storage", Toast.LENGTH_SHORT).show()
-                    onClose()
+                    isMissing = true
+                    onFileMissing()
                 }
             }
         }
     }
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
         val containerWidth = constraints.maxWidth.toFloat()
@@ -1936,6 +2083,9 @@ private fun FullscreenPhotoViewer(
 
         var scale by remember { mutableFloatStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
+        val isZoomed = scale > 1f
+
+        LaunchedEffect(isZoomed) { onZoomChanged(isZoomed) }
 
         if (fullBitmap != null) {
             Image(
@@ -1985,19 +2135,30 @@ private fun FullscreenPhotoViewer(
                         )
                     }
                     .pointerInput(maxScale) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val newScale = (scale * zoom).coerceIn(1f, maxScale)
-                            scale = newScale
-                            if (newScale > 1f) {
-                                val maxOffsetX = (containerWidth * (newScale - 1f)) / 2f
-                                val maxOffsetY = (containerHeight * (newScale - 1f)) / 2f
-                                offset = Offset(
-                                    (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
-                                    (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
-                                )
-                            } else {
-                                offset = Offset.Zero
-                            }
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent()
+                                val isPinch = event.changes.count { it.pressed } > 1
+                                // Jeden prst bez priblíženia patrí prechodu na ďalšiu fotku
+                                if (isPinch || scale > 1f) {
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    val newScale = (scale * zoom).coerceIn(1f, maxScale)
+                                    scale = newScale
+                                    if (newScale > 1f) {
+                                        val maxOffsetX = (containerWidth * (newScale - 1f)) / 2f
+                                        val maxOffsetY = (containerHeight * (newScale - 1f)) / 2f
+                                        offset = Offset(
+                                            (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
+                                            (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
+                                        )
+                                    } else {
+                                        offset = Offset.Zero
+                                    }
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
                         }
                     }
                     .graphicsLayer {
@@ -2009,109 +2170,11 @@ private fun FullscreenPhotoViewer(
             )
         } else {
             Text(
-                text = "Načítavam náhľad...",
+                text = if (isMissing) "The file no longer exists in storage" else "Načítavam náhľad...",
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace
             )
-        }
-
-        // Horná lišta s detailmi expozície a tlačidlami
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .align(Alignment.TopCenter),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(end = 12.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(RawDarkBackground.copy(alpha = 0.75f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = "${saveResult.lensLabel} • ISO ${saveResult.iso} • ${saveResult.exposureTimeFormatted} • ${saveResult.evOffsetFormatted}",
-                    color = RawAmber,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    text = "${saveResult.fileName} (${saveResult.formattedSize})",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(RawDarkBackground.copy(alpha = 0.75f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Zavrieť náhľad",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        val uri = saveResult.uri
-                        val mimeType = "image/x-adobe-dng"
-
-                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                            setDataAndType(uri, mimeType)
-                            clipData = android.content.ClipData.newRawUri("DNG", uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-
-                        val lrSendIntent = Intent(Intent.ACTION_SEND).apply {
-                            setPackage("com.adobe.lrmobile")
-                            type = mimeType
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            clipData = android.content.ClipData.newRawUri("DNG", uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-
-                        val chooser = Intent.createChooser(editIntent, "Otvoriť v editore (Lightroom, Snapseed...)").apply {
-                            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(lrSendIntent))
-                        }
-
-                        try {
-                            context.startActivity(chooser)
-                        } catch (e: Exception) {
-                            Log.e("CameraScreen", "Nepodarilo sa otvoriť RAW editor", e)
-                        }
-                    },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(RawDarkBackground.copy(alpha = 0.75f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "Otvoriť v editore",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
         }
     }
 }

@@ -704,6 +704,7 @@ class Camera2RawController(
                         val isViewerAffected = state.fullscreenPhotoResult?.uri == uri
                         state.copy(
                             lastSavedResult = null,
+                            sessionPhotos = state.sessionPhotos.filterNot { it.uri == uri },
                             fullscreenPhotoResult = if (isViewerAffected) null else state.fullscreenPhotoResult,
                             isFullscreenViewerOpen = if (isViewerAffected) false else state.isFullscreenViewerOpen
                         )
@@ -2875,7 +2876,7 @@ class Camera2RawController(
             saveResult.onSuccess { dng ->
                 CameraDiagnostics.logDngSaveBenchmark(isSuccess = true)
                 val wasTimelapse = _uiState.value.isTimelapseRunning
-                _uiState.update { it.copy(lastSavedResult = dng, isCapturing = false, exposureCountdownText = null) }
+                _uiState.update { it.copy(lastSavedResult = dng, sessionPhotos = listOf(dng) + it.sessionPhotos, isCapturing = false, exposureCountdownText = null) }
                 if (!wasTimelapse) {
                     DngPreviewCache.enqueue(context, dng) {
                         val now = _uiState.value

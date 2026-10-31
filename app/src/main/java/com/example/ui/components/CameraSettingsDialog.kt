@@ -1593,7 +1593,47 @@ private fun ColumnScope.GeneralTab(
 ) {
     val context = LocalContext.current
 
-    SectionHeader("HAPTICS", first = true)
+    SectionHeader("SCREEN", first = true)
+    SettingsCard {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (isViewfinderBrightnessLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                    contentDescription = if (isViewfinderBrightnessLocked) "Brightness fixed" else "Brightness minimum only",
+                    tint = RawAmber,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onToggleViewfinderBrightnessLock(!isViewfinderBrightnessLocked) }
+                        .padding(6.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Min screen brightness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                val label = if (viewfinderMinBrightness <= 0f) "Off (Auto)" else "${(viewfinderMinBrightness * 100).toInt()}%"
+                Text(label, color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            ThinCameraSlider(
+                value = viewfinderMinBrightness,
+                onValueChange = { onChangeViewfinderMinBrightness(it) },
+                valueRange = 0f..1f,
+                stepHapticThreshold = 0.05f,
+                modifier = Modifier.fillMaxWidth().height(28.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("Off", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Spacer(modifier = Modifier.weight(1f))
+                Text("100%", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            }
+            Text(
+                text = if (isViewfinderBrightnessLocked) "Locked: the screen stays at this brightness."
+                else "Unlocked: minimum in the dark only. In bright light the automatic brightness takes over.",
+                color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+            )
+        }
+    }
+
+    SectionHeader("HAPTICS")
     SettingsCard {
         SwitchRow("Control haptics", "Sliders and buttons", isControlHapticsEnabled, onToggleControlHaptics)
         SwitchRow("Focus ring haptics", "Soft tick at the 1:1 focus ring limits", isFocusRingHapticsEnabled, onToggleFocusRingHaptics, divider = false)
@@ -1716,44 +1756,9 @@ private fun ColumnScope.GeneralTab(
             title = "Disable lens shading",
             subtitle = "SHADING_MODE_OFF: raw sensor vignetting without hardware correction",
             checked = isShadingModeOff,
-            onCheckedChange = onToggleShadingModeOff
+            onCheckedChange = onToggleShadingModeOff,
+            divider = false
         )
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (isViewfinderBrightnessLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                    contentDescription = if (isViewfinderBrightnessLocked) "Brightness fixed" else "Brightness minimum only",
-                    tint = RawAmber,
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onToggleViewfinderBrightnessLock(!isViewfinderBrightnessLocked) }
-                        .padding(6.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Min screen brightness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                val label = if (viewfinderMinBrightness <= 0f) "Off (Auto)" else "${(viewfinderMinBrightness * 100).toInt()}%"
-                Text(label, color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            ThinCameraSlider(
-                value = viewfinderMinBrightness,
-                onValueChange = { onChangeViewfinderMinBrightness(it) },
-                valueRange = 0f..1f,
-                stepHapticThreshold = 0.05f,
-                modifier = Modifier.fillMaxWidth().height(28.dp)
-            )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text("Off", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                Spacer(modifier = Modifier.weight(1f))
-                Text("100%", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            }
-            Text(
-                text = if (isViewfinderBrightnessLocked) "Locked: the screen stays at this brightness."
-                else "Unlocked: minimum in the dark only. In bright light the automatic brightness takes over.",
-                color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-            )
-        }
     }
 
     Spacer(modifier = Modifier.height(12.dp))

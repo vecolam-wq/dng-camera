@@ -84,6 +84,8 @@ data class CameraUiState(
     val isFlashActive: Boolean = false,
     val exposureCountdownText: String? = null,    // Odpočítavanie pri dlhých expozíciách >= 1s
     val lastSavedResult: DngSaveResult? = null,
+    /** Fotky z tohto spustenia aplikácie, najnovšia prvá. */
+    val sessionPhotos: List<DngSaveResult> = emptyList(),
     val errorMessage: String? = null,
 
     // JSON Konfigurácia a profily limitov
