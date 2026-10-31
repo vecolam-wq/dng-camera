@@ -8,10 +8,13 @@ call gradlew.bat installDebug
 if errorlevel 1 (
   echo.
   echo Instalacia zlyhala. Je telefon pripojeny a ladenie povolene?
-  echo Ak hlasi INSTALL_FAILED_UPDATE_INCOMPATIBLE, odinstaluj najprv verziu z AI Studia.
+  echo Ak hlasi INSTALL_FAILED_UPDATE_INCOMPATIBLE, telefon ma verziu so starym podpisom.
+  echo Urob v aplikacii Full backup, odinstaluj ju a spusti tento subor znova.
   pause
   exit /b 1
 )
-"%ADB%" shell am start -n com.samsung.android.ruler/com.example.MainActivity
+for /f "skip=1 tokens=1,2" %%a in ('"%ADB%" devices') do (
+  if "%%b"=="device" "%ADB%" -s %%a shell am start -n com.samsung.android.ruler/com.example.MainActivity
+)
 echo Hotovo.
 timeout /t 3 >nul
