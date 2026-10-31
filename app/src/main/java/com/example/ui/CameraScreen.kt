@@ -431,6 +431,12 @@ private fun CameraContent(
     // movableContentOf v remember by inak navždy držal hodnoty z prvého vykreslenia
     val latestUiState by rememberUpdatedState(uiState)
     val latestResumeTrigger by rememberUpdatedState(resumeTrigger)
+    // Tlačidlo 1:1 je mimo hľadáčika, stav lupy preto žije tu
+    var isDmfOpen by remember { mutableStateOf(false) }
+    val onToggleDmf = {
+        if (!isDmfOpen) viewModel.controller.lockFocusForManualDmf()
+        isDmfOpen = !isDmfOpen
+    }
     val viewfinderSlot = remember {
         movableContentOf { lpLandscape: Boolean, lpAspect: Float ->
             ViewfinderSurface(
@@ -439,6 +445,8 @@ private fun CameraContent(
                 viewModel = viewModel,
                 isLandscape = lpLandscape,
                 resumeTrigger = latestResumeTrigger,
+                isDmfOpen = isDmfOpen,
+                onCloseDmf = { isDmfOpen = false },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -452,6 +460,8 @@ private fun CameraContent(
                 viewModel = viewModel,
                 resumeTrigger = resumeTrigger,
                 onOpenSettings = { showSettingsDialog = true },
+                isDmfOpen = isDmfOpen,
+                onToggleDmf = onToggleDmf,
                 viewfinderContent = { viewfinderSlot(true, sensorAspectRatio) },
                 modifier = Modifier.fillMaxSize()
             )
@@ -462,6 +472,8 @@ private fun CameraContent(
                 viewModel = viewModel,
                 resumeTrigger = resumeTrigger,
                 onOpenSettings = { showSettingsDialog = true },
+                isDmfOpen = isDmfOpen,
+                onToggleDmf = onToggleDmf,
                 viewfinderContent = { viewfinderSlot(false, sensorAspectRatio) },
                 modifier = Modifier.fillMaxSize()
             )
@@ -617,6 +629,8 @@ private fun PortraitCameraLayout(
     viewModel: CameraViewModel,
     resumeTrigger: Int,
     onOpenSettings: () -> Unit,
+    isDmfOpen: Boolean,
+    onToggleDmf: () -> Unit,
     viewfinderContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -694,6 +708,8 @@ private fun PortraitCameraLayout(
             BottomCameraControls(
                 uiState = uiState,
                 viewModel = viewModel,
+                isDmfOpen = isDmfOpen,
+                onToggleDmf = onToggleDmf,
                 onLensSelected = { viewModel.onLensSelected(it) },
                 onShutterClick = { viewModel.takePicture() },
                 modifier = Modifier
@@ -711,6 +727,8 @@ private fun LandscapeCameraLayout(
     viewModel: CameraViewModel,
     resumeTrigger: Int,
     onOpenSettings: () -> Unit,
+    isDmfOpen: Boolean,
+    onToggleDmf: () -> Unit,
     viewfinderContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -768,24 +786,18 @@ private fun LandscapeCameraLayout(
                         }
                 )
             }
-
-            if (uiState.errorMessage != null) {
-                Box(modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
-                    ErrorBanner(
-                        errorMessage = uiState.errorMessage!!,
-                        onDismiss = { viewModel.dismissError() }
-                    )
-                }
-            }
         }
 
         // Pravý ovládací blok s vrstvou nad (zIndex)
-        Row(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .navigationBarsPadding()
-                .zIndex(if (uiState.isShutterModeSelectorOpen) 20f else 0f),
+                .zIndex(if (uiState.isShutterModeSelectorOpen) 20f else 0f)
+        ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Pevný vyhradený slot 44 dp – tlačidlá menu vpravo už nikdy neodskočia
@@ -884,11 +896,21 @@ private fun LandscapeCameraLayout(
                         onToggleSelector = { viewModel.controller.toggleShutterModeSelector(it) }
                     )
 
-                    GalleryThumbnailButton(
-                        lastSavedResult = uiState.lastSavedResult,
-                        onClick = { viewModel.controller.openFullscreenViewer() },
-                        modifier = Modifier.size(46.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        LoupeButton(
+                            isAvailable = viewModel.controller.hasAutofocus,
+                            isOpen = isDmfOpen,
+                            onToggle = onToggleDmf
+                        )
+                        GalleryThumbnailButton(
+                            lastSavedResult = uiState.lastSavedResult,
+                            onClick = { viewModel.controller.openFullscreenViewer() },
+                            modifier = Modifier.size(46.dp)
+                        )
+                    }
                 }
 
                 Row(
@@ -906,6 +928,16 @@ private fun LandscapeCameraLayout(
                 }
             }
         }
+
+        if (uiState.errorMessage != null) {
+            Box(modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp)) {
+                ErrorBanner(
+                    errorMessage = uiState.errorMessage!!,
+                    onDismiss = { viewModel.dismissError() }
+                )
+            }
+        }
+        }
     }
 }
 @Composable
@@ -915,10 +947,11 @@ private fun ViewfinderSurface(
     viewModel: CameraViewModel,
     isLandscape: Boolean,
     resumeTrigger: Int,
+    isDmfOpen: Boolean,
+    onCloseDmf: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var boundTextureView by remember { mutableStateOf<TextureView?>(null) }
-    var isDmfOpen by remember { mutableStateOf(false) }
     var dmfCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var customLoupeOffset by remember { mutableStateOf<Offset?>(null) }
     var surfaceGeneration by remember { mutableIntStateOf(0) }
@@ -946,9 +979,13 @@ private fun ViewfinderSurface(
     }
 
     LaunchedEffect(uiState.selectedLens) {
-        isDmfOpen = false
+        onCloseDmf()
         dmfCropBitmap = null
         customLoupeOffset = null
+    }
+
+    LaunchedEffect(isDmfOpen) {
+        if (!isDmfOpen) customLoupeOffset = null
     }
 
     // Po návrate do aplikácie nemusí byť TextureView hneď dostupný (Honor) a bez nového kreslenia by sa
@@ -1001,22 +1038,7 @@ private fun ViewfinderSurface(
         val viewWidthInt = targetWidthPx.toInt()
         val viewHeightInt = targetHeightPx.toInt()
 
-        // V čistom Auto je EV stále okolo nuly, šero sa tam spozná podľa vysokého ISO
-        val isPureAuto = uiState.manualIso == null && uiState.manualExposureTimeNs == null && !uiState.isAeLocked
-        val isSevereUnderExposed = uiState.isUnderExposureShortcutEnabled && (
-            uiState.rawEvDiff <= uiState.underExposureEvThreshold.toDouble() ||
-                (isPureAuto && (uiState.iso ?: 0) >= uiState.underExposureAutoIso)
-            )
-        var showUnderExposureButton by remember { mutableStateOf(false) }
-
-        LaunchedEffect(isSevereUnderExposed, uiState.underExposureDelaySeconds, isDmfOpen) {
-            if (isSevereUnderExposed && !isDmfOpen) {
-                delay(uiState.underExposureDelaySeconds * 1000L)
-                showUnderExposureButton = true
-            } else {
-                showUnderExposureButton = false
-            }
-        }
+        val showLowLightShortcut = rememberLowLightShortcut(uiState, isDmfOpen)
 
         val activeFocusPoint = uiState.focusPoint ?: Offset(viewWidthInt / 2f, viewHeightInt / 2f)
         val loupeRadiusPx = with(density) { 90.dp.toPx() }
@@ -1137,10 +1159,7 @@ private fun ViewfinderSurface(
                         .fillMaxSize()
                         .zIndex(50f)
                         .pointerInput(Unit) {
-                            detectTapGestures {
-                                isDmfOpen = false
-                                customLoupeOffset = null
-                            }
+                            detectTapGestures { onCloseDmf() }
                         }
                 )
             }
@@ -1182,89 +1201,13 @@ private fun ViewfinderSurface(
                 )
             }
 
-            // Tlačidlo [ 1:1 ] v pravom dolnom rohu
-            if (viewModel.controller.hasAutofocus) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .zIndex(58f)
-                        .size(72.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            if (!isDmfOpen) {
-                                viewModel.controller.lockFocusForManualDmf()
-                            } else {
-                                customLoupeOffset = null
-                            }
-                            isDmfOpen = !isDmfOpen
-                        }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(10.dp)
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(RawDarkBackground.copy(alpha = 0.75f))
-                            .border(1.dp, if (isDmfOpen) RawAmber else Color.White.copy(alpha = 0.6f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "1:1",
-                            color = if (isDmfOpen) RawAmber else Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                }
-            }
-
-            // Diskrétne tlačidlo inej kamery pri silnej podexpozícii
-            AnimatedVisibility(
-                visible = showUnderExposureButton,
-                enter = fadeIn(animationSpec = tween(300)) + scaleIn(animationSpec = tween(300), initialScale = 0.8f),
-                exit = fadeOut(animationSpec = tween(200)),
+            // Výnimka z čistého hľadáčika: v šere si ju treba všimnúť a v nastaveniach sa dá vypnúť
+            LowLightShortcutButton(
+                visible = showLowLightShortcut,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .zIndex(58f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            try {
-                                val cameraIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(Intent.createChooser(cameraIntent, "Open camera app"))
-                            } catch (_: Exception) {}
-                        }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(RawDarkBackground.copy(alpha = 0.75f))
-                            .border(1.dp, RawAmber.copy(alpha = 0.9f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CameraAlt,
-                            contentDescription = "Open another camera app",
-                            tint = RawAmber,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
+            )
 
             if (uiState.exposureCountdownText != null) {
                 Box(
@@ -1546,6 +1489,114 @@ private fun FlatAutoButton(uiState: CameraUiState, viewModel: CameraViewModel) {
     )
 }
 
+/** V šere ukáže skratku až po nastavenom čase a nikdy nie pri otvorenej lupe. */
+@Composable
+private fun rememberLowLightShortcut(uiState: CameraUiState, isDmfOpen: Boolean): Boolean {
+    // V čistom Auto je EV stále okolo nuly, šero sa tam spozná podľa vysokého ISO
+    val isPureAuto = uiState.manualIso == null && uiState.manualExposureTimeNs == null && !uiState.isAeLocked
+    val isSevereUnderExposed = uiState.isUnderExposureShortcutEnabled && (
+        uiState.rawEvDiff <= uiState.underExposureEvThreshold.toDouble() ||
+            (isPureAuto && (uiState.iso ?: 0) >= uiState.underExposureAutoIso)
+        )
+    var isVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isSevereUnderExposed, uiState.underExposureDelaySeconds, isDmfOpen) {
+        if (isSevereUnderExposed && !isDmfOpen) {
+            delay(uiState.underExposureDelaySeconds * 1000L)
+            isVisible = true
+        } else {
+            isVisible = false
+        }
+    }
+    return isVisible
+}
+
+/** Diskrétne tlačidlo inej kamery pri silnej podexpozícii. */
+@Composable
+private fun LowLightShortcutButton(visible: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(300)) + scaleIn(animationSpec = tween(300), initialScale = 0.8f),
+        exit = fadeOut(animationSpec = tween(200)),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    try {
+                        val cameraIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(Intent.createChooser(cameraIntent, "Open camera app"))
+                    } catch (_: Exception) {}
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(RawDarkBackground.copy(alpha = 0.75f))
+                    .border(1.dp, RawAmber.copy(alpha = 0.9f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CameraAlt,
+                    contentDescription = "Open another camera app",
+                    tint = RawAmber,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Lupa 1:1 pri spúšti. Objektív bez ostrenia ju nemá, miesto však ostáva, aby sa rad neposúval. */
+@Composable
+private fun LoupeButton(
+    isAvailable: Boolean,
+    isOpen: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!isAvailable) {
+        Spacer(modifier = modifier.size(46.dp))
+        return
+    }
+    // Dotyková plocha je väčšia než viditeľný krúžok
+    Box(
+        modifier = modifier
+            .size(46.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onToggle)
+            .testTag("loupe_button"),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(RawDarkBackground.copy(alpha = 0.75f))
+                .border(1.dp, if (isOpen) RawAmber else Color.White.copy(alpha = 0.6f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "1:1",
+                color = if (isOpen) RawAmber else Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+    }
+}
+
 /** Samospúšť: ťuknutie OFF → custom → 2s → 5s → 10s → OFF, dlhé podržanie OFF. */
 @Composable
 private fun SelfTimerButton(
@@ -1653,6 +1704,8 @@ private fun FlatFlashButton(
 private fun BottomCameraControls(
     uiState: CameraUiState,
     viewModel: CameraViewModel,
+    isDmfOpen: Boolean,
+    onToggleDmf: () -> Unit,
     onLensSelected: (CameraSensorInfo) -> Unit,
     onShutterClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1704,10 +1757,16 @@ private fun BottomCameraControls(
                 onToggleSelector = { viewModel.controller.toggleShutterModeSelector(it) }
             )
 
-            Box(
+            Row(
                 modifier = Modifier.width(96.dp),
-                contentAlignment = Alignment.CenterEnd
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
             ) {
+                LoupeButton(
+                    isAvailable = viewModel.controller.hasAutofocus,
+                    isOpen = isDmfOpen,
+                    onToggle = onToggleDmf
+                )
                 GalleryThumbnailButton(
                     lastSavedResult = uiState.lastSavedResult,
                     onClick = { viewModel.controller.openFullscreenViewer() },
