@@ -36,7 +36,7 @@ class DngStorageService(private val context: Context) {
 
     companion object {
         private const val TAG = "DngStorageService"
-        private const val DIRECTORY_NAME = "DCIM/RawCamera"
+        private const val DIRECTORY_NAME = "DCIM/DNG Camera"
         private const val MIME_TYPE_DNG = "image/x-adobe-dng"
     }
 
@@ -107,7 +107,7 @@ class DngStorageService(private val context: Context) {
                 throw IllegalStateException("DngCreator wrote an empty file (0 B).")
             }
 
-            // 3. Publikovanie do DCIM/RawCamera cez MediaStore
+            // 3. Publikovanie do DCIM/DNG Camera cez MediaStore
             val contentResolver = context.contentResolver
             val contentValues = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)

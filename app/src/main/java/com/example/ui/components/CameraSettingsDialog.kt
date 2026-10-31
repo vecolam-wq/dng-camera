@@ -1861,7 +1861,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.CameraAlt,
         title = "What DNG Camera does",
-        summary = "Saves single-frame RAW photos (.dng) from the sensor, without the phone's multi-frame processing, noise reduction and sharpening. Photos are in DCIM/RawCamera.\n\nA DNG has no fixed look. Colors and contrast depend on the app that opens it, so the same photo can look different in Lightroom and in your gallery."
+        summary = "Saves single-frame RAW photos (.dng) from the sensor, without the phone's multi-frame processing, noise reduction and sharpening. Photos are in DCIM/DNG Camera.\n\nA DNG has no fixed look. Colors and contrast depend on the app that opens it, so the same photo can look different in Lightroom and in your gallery."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(

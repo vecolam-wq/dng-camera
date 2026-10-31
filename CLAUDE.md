@@ -1,6 +1,6 @@
 # DNG Camera (formerly PureRAW Camera)
 
-Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW photos to `DCIM/RawCamera`. Generated in Google AI Studio, now developed locally.
+Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW photos to `DCIM/DNG Camera`. Generated in Google AI Studio, now developed locally.
 
 ## Working rules
 - Talk to the user and write commit messages in Slovak.
