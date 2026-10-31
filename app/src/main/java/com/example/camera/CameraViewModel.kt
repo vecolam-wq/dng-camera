@@ -10,6 +10,7 @@ import android.util.Size
 import android.view.Surface
 import androidx.lifecycle.AndroidViewModel
 import com.example.data.CameraPreferences
+import com.example.data.DngPreviewCache
 import com.example.data.DngStorageService
 import com.example.model.CameraSensorInfo
 import kotlinx.coroutines.flow.StateFlow
@@ -312,8 +313,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         } catch (_: Exception) {}
     }
 
+    init {
+        // Náhľady platia len počas behu aplikácie (po páde mohli ostať staré)
+        DngPreviewCache.clear(application)
+    }
+
     override fun onCleared() {
         super.onCleared()
+        DngPreviewCache.clear(getApplication())
         shutterSound.release()
         controller.release()
     }

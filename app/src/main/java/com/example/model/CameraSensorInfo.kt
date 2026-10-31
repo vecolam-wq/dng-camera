@@ -18,5 +18,10 @@ data class CameraSensorInfo(
     val isVisible: Boolean = true,
     val zoomRatio: Float = 1.0f,
     val details: String = "",
-    val uniqueKey: String = "${id}_${physicalCameraId ?: "main"}_${zoomRatio}_${label}"
+    val uniqueKey: String = "${id}_${physicalCameraId ?: "main"}_${zoomRatio}_${label}",
+    val equivalentMm: Float = focalLength,     // Ohnisko prepočítané na kinofilm
+    val magnification: Float = 1f,             // Zväčšenie voči hlavnému objektívu
+    val closeFocusCm: Int? = null,             // Vlastné najbližšie ostrenie z karty Lenses
+    val sensorMinFocusDpt: Float = 0f,         // Najbližšie ostrenie nahlásené snímačom
+    val focusCalibration: Int = 0              // LENS_INFO_FOCUS_DISTANCE_CALIBRATION
 )

@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.camera.CameraUtils
 import com.example.ui.theme.RawAmber
 import com.example.ui.theme.RawDarkBackground
 import java.util.Locale
@@ -63,10 +65,18 @@ fun DmfLoupeView(
     onMoveLoupe: ((Offset) -> Unit)? = null,
     onTapRefocus: (() -> Unit)? = null,
     isFocusFailed: Boolean = false,
+    focusCalibration: Int = 1,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+
+    // pointerInput(Unit) sa nespúšťa znova: bez tohto by gestá volali funkcie z prvého vykreslenia
+    // (ťuknutie by ostrilo na pôvodnú polohu lupy, aj keď bola presunutá)
+    val currentOnAdjustFocus by rememberUpdatedState(onAdjustFocus)
+    val currentOnLimitReached by rememberUpdatedState(onLimitReached)
+    val currentOnMoveLoupe by rememberUpdatedState(onMoveLoupe)
+    val currentOnTapRefocus by rememberUpdatedState(onTapRefocus)
 
     val visualSize = 180.dp
     val touchAreaSize = 220.dp
@@ -87,18 +97,6 @@ fun DmfLoupeView(
         else -> RawAmber
     }
 
-    fun formatDistanceLabel(dpt: Float): String {
-        return if (dpt <= 0.05f) {
-            "∞ Infinity"
-        } else {
-            val meters = 1.0f / dpt
-            when {
-                meters < 0.20f -> "${(meters * 1000).toInt()} mm"
-                meters < 1.0f -> "${(meters * 100).toInt()} cm"
-                else -> String.format(Locale.US, "%.2f m", meters)
-            }
-        }
-    }
 
     Box(
         modifier = modifier
@@ -143,7 +141,7 @@ fun DmfLoupeView(
 
                             if (abs(deltaAngle) in 0.015f..0.8f) {
                                 val diopterStep = (deltaAngle / (PI / 6f).toFloat()) * 0.18f
-                                val newDist = onAdjustFocus(diopterStep)
+                                val newDist = currentOnAdjustFocus(diopterStep)
 
                                 val applied = newDist - currentDistanceDiopters
                                 if (abs(applied) > 0.0001f) {
@@ -152,7 +150,7 @@ fun DmfLoupeView(
                                     ringRotationAngle = (ringRotationAngle + deltaDegrees) % 360f
                                 }
                                 val hitLimit = abs(applied) < abs(diopterStep) - 0.0001f
-                                if (hitLimit && !isAtLimit) onLimitReached()
+                                if (hitLimit && !isAtLimit) currentOnLimitReached()
                                 isAtLimit = hitLimit
 
                                 // Červená iba ak sme na doraze a snažíme sa ostriť ešte bližšie (diopterStep > 0)
@@ -201,7 +199,7 @@ fun DmfLoupeView(
                                 val dragDelta = change.positionChange()
                                 if (dragDelta != Offset.Zero) {
                                     change.consume()
-                                    onMoveLoupe?.invoke(dragDelta)
+                                    currentOnMoveLoupe?.invoke(dragDelta)
                                 }
                             }
 
@@ -209,7 +207,7 @@ fun DmfLoupeView(
                                 if (!isLongPressMode && (System.currentTimeMillis() - startTime) < longPressTimeout) {
                                     // Bol to čistý krátky ťuk do lupy -> spustíme preostrenie na stred lupy
                                     change.consume()
-                                    onTapRefocus?.invoke()
+                                    currentOnTapRefocus?.invoke()
                                 }
                                 break
                             }
@@ -298,7 +296,7 @@ fun DmfLoupeView(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = formatDistanceLabel(currentDistanceDiopters),
+                    text = CameraUtils.formatFocusDistance(currentDistanceDiopters, focusCalibration),
                     color = ringColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,

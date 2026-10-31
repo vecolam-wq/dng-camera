@@ -1,0 +1,112 @@
+package com.example
+
+import com.example.data.LensConfig
+import com.example.data.SensorSpec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LensConfigTest {
+
+    private fun sensor(
+        id: String,
+        eq: Float,
+        parent: String? = null,
+        front: Boolean = false,
+        logical: Boolean = false,
+        public: Boolean = false,
+        raw: Boolean = true
+    ) = SensorSpec(id, parent, eq / 5f, eq, front, logical, public, 5f, if (raw) 4000 else 0, 3000)
+
+    /** Rozloženie ako na Galaxy S23: logická 0, skryté 20/21/23, fyzické 52/56/58 a stream 6 pod kamerou 0. */
+    private val s23 = listOf(
+        sensor("0", 23f, logical = true, public = true),
+        sensor("1", 26f, front = true, public = true),
+        sensor("2", 13f, public = true),
+        sensor("3", 26f, front = true, public = true),
+        sensor("5", 23f, parent = "0"),
+        sensor("6", 70f, parent = "0"),
+        sensor("20", 23f, logical = true),
+        sensor("21", 70f, logical = true),
+        sensor("52", 70f),
+        sensor("56", 23f),
+        sensor("58", 13f)
+    )
+
+    @Test
+    fun s23GetsDirectTelephotoWithoutKnowingTheBrand() {
+        val lenses = LensConfig.autoAssign(s23)
+
+        assertEquals(listOf("UW", "1x", "3x", "Selfie"), lenses.map { it.label })
+        assertEquals(listOf("2", "0", "52", "1"), lenses.map { it.cameraId })
+        assertNull(lenses.first { it.label == "3x" }.parentId)
+    }
+
+    @Test
+    fun keysMatchOlderVersionsSoLimitsSurvive() {
+        val keys = LensConfig.autoAssign(s23).map { it.key }
+        assertEquals(listOf("cam_2_uw", "cam_0_wide_1x", "cam_52_tele_3x", "cam_1_selfie"), keys)
+    }
+
+    @Test
+    fun telephotoOnlyAsPhysicalStreamUsesParent() {
+        val lenses = LensConfig.autoAssign(
+            listOf(
+                sensor("0", 24f, logical = true, public = true),
+                sensor("4", 72f, parent = "0"),
+                sensor("1", 24f, front = true, public = true)
+            )
+        )
+        val tele = lenses.first { it.label == "3x" }
+        assertEquals("4", tele.cameraId)
+        assertEquals("0", tele.parentId)
+    }
+
+    @Test
+    fun sensorsWithoutRawAreSkipped() {
+        val lenses = LensConfig.autoAssign(
+            listOf(sensor("0", 24f, public = true), sensor("9", 72f, raw = false))
+        )
+        assertEquals(listOf("1x"), lenses.map { it.label })
+    }
+
+    @Test
+    fun hiddenLensStaysHidden() {
+        val lenses = LensConfig.autoAssign(s23, hiddenKeys = setOf("cam_1_selfie"))
+        assertEquals(false, lenses.first { it.label == "Selfie" }.enabled)
+    }
+
+    @Test
+    fun farReportingLensUsesClosestValueReportedByThePhone() {
+        val tele = sensor("52", 70f).copy(minFocusDpt = 2.5f)
+        val main = sensor("0", 23f, public = true).copy(minFocusDpt = 11.1f)
+        val uw = sensor("2", 13f, public = true).copy(minFocusDpt = 0f)
+        val lenses = LensConfig.autoAssign(listOf(main, uw, tele))
+
+        // Hlavný objektív hlási 11,1 dpt (9 cm), bez akejkoľvek konštanty v kóde
+        assertEquals(9, lenses.first { it.label == "3x" }.closeFocusCm)
+        assertNull(lenses.first { it.label == "1x" }.closeFocusCm)
+        assertNull(lenses.first { it.label == "UW" }.closeFocusCm)
+    }
+
+    @Test
+    fun labelsComeFromRatioToMainLens() {
+        assertEquals("UW", LensConfig.labelForRatio(0.6f))
+        assertEquals("1x", LensConfig.labelForRatio(1f))
+        assertEquals("2x", LensConfig.labelForRatio(2.2f))
+        assertEquals("3x", LensConfig.labelForRatio(3f))
+        assertEquals("5x", LensConfig.labelForRatio(4.8f))
+    }
+
+    @Test
+    fun closeFocusOverrideWinsOverSensor() {
+        assertEquals(2.5f, LensConfig.closeFocusDiopters(null, 2.5f), 0.0001f)
+        assertEquals(100f / 15, LensConfig.closeFocusDiopters(15, 2.5f), 0.0001f)
+    }
+
+    @Test
+    fun equivalentFocalUsesSensorSize() {
+        // Snímač s uhlopriečkou 10 mm a ohnisko 5 mm = kinofilmových 21,6 mm
+        assertEquals(21.6f, LensConfig.equivalentFocalMm(5f, 8f, 6f), 0.1f)
+    }
+}

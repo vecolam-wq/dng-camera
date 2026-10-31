@@ -1,6 +1,7 @@
 package com.example.camera
 
 import android.graphics.Rect
+import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.params.MeteringRectangle
 import kotlin.math.max
 import kotlin.math.min
@@ -39,13 +40,46 @@ object CameraUtils {
      * Prepočíta súradnice dotyku z obrazovky (View) na aktívnu maticu snímača (Active Array),
      * berúc do úvahy rotáciu snímača v portrétnom režime telefónu.
      */
+    /** Strop ISO v automatike, platí aj bez nastaveného limitu. Ručné ISO môže ísť vyššie. */
+    const val AUTO_ISO_CEILING = 3200
+
+    fun autoIsoLimit(userLimit: Int, sensorMaxIso: Int): Int {
+        val limit = if (userLimit > 0) minOf(userLimit, AUTO_ISO_CEILING) else AUTO_ISO_CEILING
+        return minOf(limit, sensorMaxIso)
+    }
+
+    /**
+     * Vzdialenosť ostrenia podľa kalibrácie snímača: presná hodnota, s vlnovkou pri odhade,
+     * a pri nekalibrovanom snímači len dioptrie (centimetre by klamali).
+     */
+    fun formatFocusDistance(diopters: Float, calibration: Int): String {
+        if (calibration == CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED) {
+            return String.format(java.util.Locale.US, "%.2f dpt", diopters)
+        }
+        if (diopters <= 0.05f) return "∞"
+        val meters = 1f / diopters
+        val text = when {
+            meters < 1f -> "${(meters * 100).roundToInt()} cm"
+            else -> String.format(java.util.Locale.US, "%.2f m", meters)
+        }
+        val isApproximate = calibration == CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_APPROXIMATE
+        return if (isApproximate) "~$text" else text
+    }
+
+    /** Polovica ostriaceho poľa ako zlomok snímača: ťuknutie cca 8 % záberu, lupa cca 3 % (jej stred). */
+    const val TAP_AF_DIVISOR = 24
+    const val LOUPE_AF_DIVISOR = 64
+
     fun calculateMeteringRectangle(
         touchX: Float,
         touchY: Float,
         viewWidth: Int,
         viewHeight: Int,
         activeArray: Rect,
-        sensorOrientation: Int
+        sensorOrientation: Int,
+        displayRotationDegrees: Int = 0,
+        isFrontFacing: Boolean = false,
+        halfSizeDivisor: Int = TAP_AF_DIVISOR
     ): MeteringRectangle {
         if (viewWidth <= 0 || viewHeight <= 0) {
             return MeteringRectangle(activeArray, MeteringRectangle.METERING_WEIGHT_MAX)
@@ -55,8 +89,13 @@ object CameraUtils {
         val normX = (touchX / viewWidth).coerceIn(0f, 1f)
         val normY = (touchY / viewHeight).coerceIn(0f, 1f)
 
-        // Prepočet podľa natočenia snímača (portrét je typicky 90° na Android zariadeniach)
-        val (sensorNormX, sensorNormY) = when (sensorOrientation) {
+        // Otočenie snímača voči obrazu na displeji (závisí aj od toho, ako držíš telefón)
+        val relativeRotation = if (isFrontFacing) {
+            (sensorOrientation + displayRotationDegrees) % 360
+        } else {
+            (sensorOrientation - displayRotationDegrees + 360) % 360
+        }
+        val (sensorNormX, sensorNormY) = when (relativeRotation) {
             90 -> Pair(normY, 1f - normX)
             180 -> Pair(1f - normX, 1f - normY)
             270 -> Pair(1f - normY, normX)
@@ -66,9 +105,8 @@ object CameraUtils {
         val centerX = (activeArray.left + sensorNormX * activeArray.width()).toInt()
         val centerY = (activeArray.top + sensorNormY * activeArray.height()).toInt()
 
-        // Veľkosť zaostrovacieho poľa (cca 10 % z rozmerov snímača)
-        val boxHalfWidth = max(20, activeArray.width() / 12)
-        val boxHalfHeight = max(20, activeArray.height() / 12)
+        val boxHalfWidth = max(20, activeArray.width() / halfSizeDivisor)
+        val boxHalfHeight = max(20, activeArray.height() / halfSizeDivisor)
 
         val left = max(activeArray.left, centerX - boxHalfWidth)
         val right = min(activeArray.right, centerX + boxHalfWidth)

@@ -30,13 +30,20 @@ import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import android.view.OrientationEventListener
+import android.hardware.display.DisplayManager
+import android.hardware.camera2.params.MeteringRectangle
+import android.view.Display
 import android.view.Surface
 import androidx.compose.ui.geometry.Offset
 import com.example.data.CameraPreferences
 import com.example.data.DngSaveResult
+import com.example.data.DngPreviewCache
 import com.example.data.DngStorageService
 import com.example.data.LensLimitItem
+import com.example.data.LensConfig
+import com.example.data.LensEntry
 import com.example.data.LimitsProfile
+import com.example.data.SensorSpec
 import com.example.data.ImportedFile
 import com.example.data.SettingsBackup
 import com.example.model.CameraSensorInfo
@@ -71,16 +78,14 @@ class Camera2RawController(
         private const val TAG = "Camera2RawController"
         private const val PREFS_SETTINGS = "camera_settings_prefs"
 
-        // Samsung standalone telephoto IDs (S23: 52 = direct 3x sensor without switching to main lens)
-        private val STANDALONE_TELE_IDS = listOf("52", "21")
-
-        // Closest focus for 3x: 40.1 cm (just above declared 40 cm limit)
-        private const val TELE_MIN_FOCUS_DPT = 1f / 0.401f
-
-        // Experimental toggle for 3x close focus (true = unlocked, false = original 40.1 cm clamp)
-        private const val ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE = true
-
         const val QUICK_PRESET_COUNT = 6
+
+        // Ostrenie po ťuknutí: ako dlho čakať na začiatok hľadania a na jeho koniec
+        private const val AF_SCAN_START_WAIT_MS = 500L
+        private const val AF_SCAN_TIMEOUT_MS = 2_500L
+
+        // Rezerva, aby automatika nenarážala na limit pri bežnom šume hodnoty
+        private const val AF_LIMIT_MARGIN_DPT = 0.25f
 
         // Obnova kamery: po tomto čase bez snímky náhľadu sa kamera otvorí znova
         private const val FRAME_STALL_LIMIT_MS = 6_000L
@@ -170,8 +175,11 @@ class Camera2RawController(
     private var pendingCustomFileName: String? = null
     private val captureSyncLock = Any()
 
-    private var teleFallbackLens: CameraSensorInfo? = null
     private var lastActivePhysicalId: String? = null
+    private var rearTorchCameraId: String? = null
+    @Volatile private var afTriggerAtMs = 0L
+    @Volatile private var afScanSeen = false
+    private var mainEquivalentMm = 0f
 
     // Strážca náhľadu: čas poslednej snímky a počet pokusov o obnovu kamery
     @Volatile private var lastFrameAtMs = 0L
@@ -224,8 +232,8 @@ class Camera2RawController(
         val savedManualExp = preferences.getLastManualExposureTime()
         val savedProfiles = preferences.getProfiles()
         val activeProfile = preferences.getActiveProfileName()
-        // Expanded interval range: 1s to 60s
-        val savedTimelapseInterval = preferences.getTimelapseInterval().coerceIn(1, 60)
+        // Rozsah zodpovedá slideru v nastaveniach: 1 s až 10 min
+        val savedTimelapseInterval = preferences.getTimelapseInterval().coerceIn(1, 600)
         val savedTimelapseDuration = preferences.getTimelapseDuration()
         val underExpEnabled = preferences.isUnderExposureShortcutEnabled()
         val underExpThreshold = preferences.getUnderExposureEvThreshold()
@@ -261,7 +269,9 @@ class Camera2RawController(
                 underExposureDelaySeconds = underExpDelay,
                 isZslEnabled = zslEnabled,
                 isShadingModeOff = shadingOff,
-                viewfinderMinBrightness = minBrightness
+                viewfinderMinBrightness = minBrightness,
+                isViewfinderBrightnessLocked = preferences.isViewfinderBrightnessLocked(),
+                underExposureAutoIso = preferences.getUnderExposureAutoIso()
             )
         }
     }
@@ -491,8 +501,8 @@ class Camera2RawController(
     }
 
     fun setTimelapseInterval(seconds: Int) {
-        // Expanded interval range: 1s to 60s
-        val s = seconds.coerceIn(1, 60)
+        // Rozsah zodpovedá slideru v nastaveniach: 1 s až 10 min
+        val s = seconds.coerceIn(1, 600)
         preferences.setTimelapseInterval(s)
         _uiState.update { it.copy(timelapseIntervalSeconds = s) }
         refreshStorageInfo()
@@ -721,146 +731,28 @@ class Camera2RawController(
 
     fun discoverCameras() {
         try {
-            val cameraIds = cameraManager.cameraIdList
-            val hiddenIds = preferences.getHiddenCameraIds()
-
-            val allCandidateIds = linkedSetOf<String>()
-            allCandidateIds.addAll(cameraIds)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                for (id in cameraIds) {
-                    try {
-                        val chars = cameraManager.getCameraCharacteristics(id)
-                        allCandidateIds.addAll(chars.physicalCameraIds)
-                    } catch (_: Exception) {}
-                }
-            }
-
-            for (probeId in listOf("2", "3", "52")) {
-                try {
-                    cameraManager.getCameraCharacteristics(probeId)
-                    allCandidateIds.add(probeId)
-                } catch (_: Exception) {}
-            }
-
-            val discoveredList = mutableListOf<CameraSensorInfo>()
-
-            var hasTele = false
-            var hasWide = false
-            var hasUltraWide = false
-            var hasFront = false
-
-            teleFallbackLens = findTeleUnderLogicalMain(hiddenIds)
-            findStandaloneTele(hiddenIds)?.let { standaloneTele ->
-                discoveredList.add(standaloneTele)
-                hasTele = true
-            }
-
-            for (id in allCandidateIds) {
+            rearTorchCameraId = cameraManager.cameraIdList.firstOrNull { id ->
                 try {
                     val chars = cameraManager.getCameraCharacteristics(id)
-                    val facing = chars.get(CameraCharacteristics.LENS_FACING) ?: CameraCharacteristics.LENS_FACING_BACK
-                    val isFront = facing == CameraCharacteristics.LENS_FACING_FRONT
-                    val focalLengths = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS) ?: floatArrayOf(0f)
-                    val focalLength = focalLengths.firstOrNull() ?: 0f
-
-                    val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                    val rawSizes = map?.getOutputSizes(ImageFormat.RAW_SENSOR) ?: emptyArray()
-                    val largestRaw = rawSizes.maxByOrNull { it.width * it.height }
-                        ?: chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)?.let { Size(it.width(), it.height()) }
-                        ?: Size(4000, 3000)
-
-                    val capabilities = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
-                    val supportsRaw = capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW) || rawSizes.isNotEmpty()
-
-                    if (isFront) {
-                        if (!hasFront) {
-                            val uniqueKey = "cam_${id}_selfie"
-                            discoveredList.add(
-                                CameraSensorInfo(
-                                    id = id,
-                                    label = "Selfie",
-                                    focalLength = focalLength,
-                                    isFrontFacing = true,
-                                    rawSize = largestRaw,
-                                    supportsRaw = supportsRaw,
-                                    isVisible = !hiddenIds.contains(uniqueKey),
-                                    details = "ID $id • Front sensor (${String.format(Locale.US, "%.1fmm", focalLength)})",
-                                    uniqueKey = uniqueKey
-                                )
-                            )
-                            hasFront = true
-                        }
-                    } else {
-                        when {
-                            focalLength >= 6.0f && !hasTele -> {
-                                val uniqueKey = "cam_${id}_tele_3x"
-                                discoveredList.add(
-                                    CameraSensorInfo(
-                                        id = id,
-                                        label = "3x",
-                                        focalLength = focalLength,
-                                        isFrontFacing = false,
-                                        rawSize = largestRaw,
-                                        supportsRaw = true,
-                                        isPhysical = true,
-                                        physicalCameraId = id,
-                                        logicalParentId = "0",
-                                        zoomRatio = 3.0f,
-                                        isVisible = !hiddenIds.contains(uniqueKey),
-                                        details = "ID $id • 3x optical telephoto (${String.format(Locale.US, "%.1fmm", if (focalLength > 6.0f) focalLength else 7.0f)})",
-                                        uniqueKey = uniqueKey
-                                    )
-                                )
-                                hasTele = true
-                            }
-                            (focalLength in 0.1f..3.0f || id == "2") && !hasUltraWide -> {
-                                val uniqueKey = "cam_${id}_uw"
-                                discoveredList.add(
-                                    CameraSensorInfo(
-                                        id = id,
-                                        label = "UW",
-                                        focalLength = if (focalLength in 0.1f..3.0f) focalLength else 2.2f,
-                                        isFrontFacing = false,
-                                        rawSize = largestRaw,
-                                        supportsRaw = supportsRaw,
-                                        isVisible = !hiddenIds.contains(uniqueKey),
-                                        details = "ID $id • Ultra-wide sensor (${String.format(Locale.US, "%.1fmm", if (focalLength in 0.1f..3.0f) focalLength else 2.2f)})",
-                                        uniqueKey = uniqueKey
-                                    )
-                                )
-                                hasUltraWide = true
-                            }
-                            (focalLength in 3.1f..6.0f || id == "0") && !hasWide -> {
-                                val uniqueKey = "cam_${id}_wide_1x"
-                                discoveredList.add(
-                                    CameraSensorInfo(
-                                        id = id,
-                                        label = "1x",
-                                        focalLength = if (focalLength in 3.1f..6.0f) focalLength else 5.4f,
-                                        isFrontFacing = false,
-                                        rawSize = largestRaw,
-                                        supportsRaw = supportsRaw,
-                                        isVisible = !hiddenIds.contains(uniqueKey),
-                                        details = "ID $id • Main wide sensor (${String.format(Locale.US, "%.1fmm", if (focalLength in 3.1f..6.0f) focalLength else 5.4f)})",
-                                        uniqueKey = uniqueKey
-                                    )
-                                )
-                                hasWide = true
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Error inspecting camera $id", e)
-                }
+                    chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
+                        chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                } catch (_: Exception) { false }
             }
 
-            if (!hasTele) {
-                teleFallbackLens?.let { discoveredList.add(it) }
+            mainEquivalentMm = cameraManager.cameraIdList.firstNotNullOfOrNull { id ->
+                sensorSpecFor(id, emptySet(), emptyMap())?.takeIf { !it.isFront }?.equivalentMm
+            } ?: 0f
+
+            val discoveredList = loadLensEntries().mapNotNull { sensorInfoFor(it) }.ifEmpty {
+                // Zostava z iného telefónu alebo neplatné ID: navrhnúť novú
+                CameraDiagnostics.log("LENS_DISCOVERY", "Uložená zostava sa nedá použiť, navrhujem novú")
+                val fresh = LensConfig.autoAssign(scanSensors(), preferences.getHiddenCameraIds())
+                preferences.setLensEntries(fresh)
+                fresh.mapNotNull { sensorInfoFor(it) }
             }
 
             val sortedList = discoveredList.sortedWith(
-                compareBy<CameraSensorInfo> { it.isFrontFacing }.thenBy { it.focalLength }
+                compareBy<CameraSensorInfo> { it.isFrontFacing }.thenBy { it.equivalentMm }
             )
 
             for (lens in sortedList) {
@@ -879,7 +771,7 @@ class Camera2RawController(
 
             val savedCameraKey = preferences.getLastCameraId()
             val initialSelected = sortedList.find { it.uniqueKey == savedCameraKey && it.isVisible }
-                ?: sortedList.find { it.label == "1x" && it.isVisible }
+                ?: sortedList.filter { !it.isFrontFacing && it.isVisible }.minByOrNull { abs(it.magnification - 1f) }
                 ?: sortedList.find { it.isVisible }
                 ?: sortedList.firstOrNull()
 
@@ -900,84 +792,152 @@ class Camera2RawController(
         }
     }
 
-    private fun findStandaloneTele(hiddenIds: Set<String>): CameraSensorInfo? {
-        for (id in STANDALONE_TELE_IDS) {
-            try {
-                val chars = cameraManager.getCameraCharacteristics(id)
-                val facing = chars.get(CameraCharacteristics.LENS_FACING)
-                val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
-                val isLogical = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && chars.physicalCameraIds.isNotEmpty()
-                if (facing != CameraCharacteristics.LENS_FACING_BACK || focal <= 6.0f || isLogical) {
-                    CameraDiagnostics.log("LENS_DISCOVERY", "ID $id skipped (facing=$facing, focal=$focal mm, logical=$isLogical)")
-                    continue
-                }
-                val rawSizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                    ?.getOutputSizes(ImageFormat.RAW_SENSOR) ?: emptyArray()
-                val rawSize = rawSizes.maxByOrNull { it.width * it.height }
-                    ?: chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)?.let { Size(it.width(), it.height()) }
-                    ?: Size(4000, 3000)
-                val minFocus = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
-                val uniqueKey = "cam_${id}_tele_3x"
-                CameraDiagnostics.log("LENS_DISCOVERY", "3x = standalone sensor ID $id (focal $focal mm, RAW ${rawSize.width}x${rawSize.height}, min focus $minFocus dpt)")
-                return CameraSensorInfo(
-                    id = id,
-                    label = "3x",
-                    focalLength = focal,
-                    isFrontFacing = false,
-                    rawSize = rawSize,
-                    supportsRaw = true,
-                    isVisible = !hiddenIds.contains(uniqueKey),
-                    details = "ID $id • 3x optical telephoto, standalone sensor (${String.format(Locale.US, "%.1fmm", focal)})",
-                    uniqueKey = uniqueKey
-                )
-            } catch (e: Exception) {
-                CameraDiagnostics.log("LENS_DISCOVERY", "ID $id unavailable: ${e.javaClass.simpleName} ${e.message}")
-            }
+    // --- Zostava objektívov (bez znalosti značky alebo modelu) ---
+
+    /** Prečíta parametre snímača. Vráti null, ak telefón také ID nepozná. */
+    private fun sensorSpecFor(id: String, publicIds: Set<String>, parentOf: Map<String, String>): SensorSpec? {
+        return try {
+            val chars = cameraManager.getCameraCharacteristics(id)
+            val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+            val physical = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+            val rawSize = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                ?.getOutputSizes(ImageFormat.RAW_SENSOR)
+                ?.maxByOrNull { it.width * it.height }
+            SensorSpec(
+                id = id,
+                parentId = parentOf[id],
+                focalMm = focal,
+                equivalentMm = if (physical != null) LensConfig.equivalentFocalMm(focal, physical.width, physical.height) else focal,
+                isFront = chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT,
+                isLogical = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && chars.physicalCameraIds.isNotEmpty(),
+                isPublic = id in publicIds,
+                minFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
+                rawWidth = rawSize?.width ?: 0,
+                rawHeight = rawSize?.height ?: 0
+            )
+        } catch (_: Exception) {
+            null
         }
-        return null
     }
 
-    private fun findTeleUnderLogicalMain(hiddenIds: Set<String>): CameraSensorInfo? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
-        try {
-            val mainChars = cameraManager.getCameraCharacteristics("0")
-            for (physId in mainChars.physicalCameraIds) {
-                try {
-                    val physChars = cameraManager.getCameraCharacteristics(physId)
-                    val physFocal = physChars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
-                    if (physFocal >= 6.0f) {
-                        val physMap = physChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                        val physRawSizes = physMap?.getOutputSizes(ImageFormat.RAW_SENSOR) ?: emptyArray()
-                        val physRawSize = physRawSizes.maxByOrNull { it.width * it.height } ?: Size(4000, 3000)
-                        val teleKey = "cam_0_phys_${physId}_3x"
-
-                        return CameraSensorInfo(
-                            id = physId,
-                            label = "3x",
-                            focalLength = if (physFocal > 6.0f) physFocal else 7.0f,
-                            isFrontFacing = false,
-                            rawSize = physRawSize,
-                            supportsRaw = true,
-                            isPhysical = true,
-                            physicalCameraId = physId,
-                            logicalParentId = "0",
-                            zoomRatio = 3.0f,
-                            isVisible = !hiddenIds.contains(teleKey),
-                            details = "ID $physId • 3x optical telephoto (${String.format(Locale.US, "%.1fmm", if (physFocal > 6.0f) physFocal else 7.0f)})",
-                            uniqueKey = teleKey
-                        )
-                    }
-                } catch (_: Exception) {}
-            }
-        } catch (_: Exception) {}
-        return null
+    private fun physicalIdsOfPublicCameras(publicIds: Set<String>): Map<String, String> {
+        val parentOf = linkedMapOf<String, String>()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return parentOf
+        for (id in publicIds) {
+            try {
+                cameraManager.getCameraCharacteristics(id).physicalCameraIds.forEach { physical ->
+                    if (physical !in publicIds) parentOf.putIfAbsent(physical, id)
+                }
+            } catch (_: Exception) {}
+        }
+        return parentOf
     }
 
-    private fun isStandaloneTele(lens: CameraSensorInfo?): Boolean =
-        lens != null && lens.id in STANDALONE_TELE_IDS && lens.logicalParentId == null
+    /** Nájde všetky snímače: verejné, fyzické pod nimi aj skryté (preskúša ID 0–99). */
+    fun scanSensors(): List<SensorSpec> {
+        val publicIds = cameraManager.cameraIdList.toSet()
+        val parentOf = physicalIdsOfPublicCameras(publicIds)
+        val ids = linkedSetOf<String>()
+        ids.addAll(publicIds)
+        ids.addAll(parentOf.keys)
+        (0..99).forEach { ids.add(it.toString()) }
+        val found = ids.mapNotNull { sensorSpecFor(it, publicIds, parentOf) }
+        CameraDiagnostics.log("LENS_SCAN", found.joinToString(" | ") {
+            "${it.id}:${String.format(Locale.US, "%.1f", it.focalMm)}mm eq${it.equivalentMm.toInt()}" +
+                (if (it.isFront) " front" else "") + (if (it.isLogical) " logical" else "") +
+                (if (it.isPublic) " public" else "") + (it.parentId?.let { p -> " via$p" } ?: "") +
+                (if (it.hasRaw) "" else " noRAW")
+        })
+        return found
+    }
+
+    fun sensorSpecForId(id: String): SensorSpec? {
+        val publicIds = cameraManager.cameraIdList.toSet()
+        return sensorSpecFor(id.trim(), publicIds, physicalIdsOfPublicCameras(publicIds))
+    }
+
+    /** Uložená zostava; pri prvom spustení ju navrhne podľa snímačov telefónu. */
+    private fun loadLensEntries(): List<LensEntry> {
+        preferences.getLensEntries()?.let { return it }
+        val entries = LensConfig.autoAssign(scanSensors(), preferences.getHiddenCameraIds())
+        preferences.setLensEntries(entries)
+        CameraDiagnostics.log("LENS_DISCOVERY", "Navrhnutá zostava: ${entries.joinToString { "${it.label}=${it.cameraId}" }}")
+        return entries
+    }
+
+    private fun sensorInfoFor(entry: LensEntry): CameraSensorInfo? {
+        return try {
+            val chars = cameraManager.getCameraCharacteristics(entry.cameraId)
+            val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+            val physical = chars.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+            val eq = if (physical != null) LensConfig.equivalentFocalMm(focal, physical.width, physical.height) else focal
+            val rawSizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                ?.getOutputSizes(ImageFormat.RAW_SENSOR) ?: emptyArray()
+            val largestRaw = rawSizes.maxByOrNull { it.width * it.height }
+                ?: chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)?.let { Size(it.width(), it.height()) }
+                ?: Size(4000, 3000)
+            CameraSensorInfo(
+                id = entry.cameraId,
+                label = entry.label,
+                focalLength = focal,
+                isFrontFacing = chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT,
+                rawSize = largestRaw,
+                supportsRaw = rawSizes.isNotEmpty(),
+                isPhysical = entry.parentId != null,
+                physicalCameraId = if (entry.parentId != null) entry.cameraId else null,
+                logicalParentId = entry.parentId,
+                isVisible = entry.enabled,
+                details = String.format(Locale.US, "Sensor %s • %.1f mm", entry.cameraId, focal),
+                uniqueKey = entry.key,
+                equivalentMm = eq,
+                magnification = if (mainEquivalentMm > 0f) eq / mainEquivalentMm else 1f,
+                closeFocusCm = entry.closeFocusCm,
+                sensorMinFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
+                focusCalibration = chars.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)
+                    ?: CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED
+            )
+        } catch (e: Exception) {
+            CameraDiagnostics.log("LENS_DISCOVERY", "Snímač ${entry.cameraId} (${entry.label}) nie je dostupný: ${e.message}")
+            null
+        }
+    }
+
+    /** Zmena zostavy: uloží ju, načíta objektívy znova a otvorí kameru. */
+    private fun applyLensEntries(entries: List<LensEntry>) {
+        preferences.setLensEntries(entries)
+        discoverCameras()
+        reopenCurrentCamera()
+    }
+
+    fun updateLensEntry(entry: LensEntry) {
+        val current = preferences.getLensEntries() ?: return
+        applyLensEntries(current.map { if (it.key == entry.key) entry else it })
+    }
+
+    fun addLens(sensor: SensorSpec, label: String) {
+        val current = preferences.getLensEntries() ?: emptyList()
+        var key = LensConfig.keyFor(sensor.id, label, sensor.isFront)
+        if (current.any { it.key == key }) key = "${key}_${System.currentTimeMillis() % 10000}"
+        applyLensEntries(current + LensEntry(key, sensor.id, sensor.parentId, label))
+    }
+
+    fun removeLens(key: String) {
+        val current = preferences.getLensEntries() ?: return
+        val remaining = current.filterNot { it.key == key }
+        if (remaining.isNotEmpty()) applyLensEntries(remaining)
+    }
+
+    /** Zahodí vlastnú zostavu a navrhne ju znova podľa snímačov telefónu. */
+    fun resetLensesToAuto() {
+        applyLensEntries(LensConfig.autoAssign(scanSensors()))
+    }
+
+    fun getLensEntries(): List<LensEntry> = preferences.getLensEntries() ?: emptyList()
 
     fun toggleCameraVisibility(sensorKey: String, visible: Boolean) {
-        preferences.setCameraHidden(sensorKey, !visible)
+        preferences.getLensEntries()?.let { entries ->
+            preferences.setLensEntries(entries.map { if (it.key == sensorKey) it.copy(enabled = visible) else it })
+        }
         _uiState.update { state ->
             val updated = state.availableLenses.map {
                 if (it.uniqueKey == sensorKey) it.copy(isVisible = visible) else it
@@ -996,7 +956,9 @@ class Camera2RawController(
     }
 
     fun updateCameraLabel(sensorKey: String, label: String) {
-        preferences.setCustomLabel(sensorKey, label)
+        preferences.getLensEntries()?.let { entries ->
+            preferences.setLensEntries(entries.map { if (it.key == sensorKey) it.copy(label = label) else it })
+        }
         _uiState.update { state ->
             val updated = state.availableLenses.map {
                 if (it.uniqueKey == sensorKey) it.copy(label = label) else it
@@ -1130,10 +1092,7 @@ class Camera2RawController(
             }
 
             val minFocusDist = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
-            val isUw = lens.label.contains("UW", ignoreCase = true) ||
-                    lens.label.contains("0.6", ignoreCase = true) ||
-                    lens.focalLength < 3.0f
-            hasAutofocus = if (isUw) false else minFocusDist > 0f
+            hasAutofocus = minFocusDist > 0f
 
             val isoRange = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
             val minIso = isoRange?.lower ?: 50
@@ -1143,9 +1102,7 @@ class Camera2RawController(
             val minExp = expRange?.lower ?: 125_000L
             val maxExp = maxOf(expRange?.upper ?: 30_000_000_000L, 30_000_000_000L)
 
-            val hasRearFlash = try {
-                cameraManager.getCameraCharacteristics("0").get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            } catch (_: Exception) { false }
+            val hasRearFlash = rearTorchCameraId != null
 
             val isFlashAvail = if (lens.isFrontFacing) {
                 chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
@@ -1196,21 +1153,11 @@ class Camera2RawController(
             CameraDiagnostics.log(
                 "LENS_OPEN",
                 "Lens ${lens.label}: opening ID ${lens.id}" +
-                    (if (isStandaloneTele(lens)) " (standalone sensor)" else "") +
-                    (lens.logicalParentId?.let { " (fallback: logical $it + physical stream ${lens.physicalCameraId})" } ?: "") +
-                    " | min focus $minFocusDist dpt, AF=$hasAutofocus, zoom=${lens.zoomRatio}"
+                    (lens.logicalParentId?.let { " via logical $it (physical stream)" } ?: "") +
+                    " | sensor min focus $minFocusDist dpt, limit ${getMaxFocusDistance()} dpt, AF=$hasAutofocus"
             )
 
-            tryOpenDevice(lens.id, lens, surface) {
-                val fallback = teleFallbackLens
-                if (isStandaloneTele(lens) && fallback != null) {
-                    CameraDiagnostics.log("LENS_OPEN", "Standalone sensor ${lens.id} cannot be opened, using fallback: logical ${fallback.logicalParentId} + physical ${fallback.physicalCameraId}")
-                    closeCamera()
-                    openCamera(fallback, surface)
-                } else if (lens.logicalParentId != null && lens.id != lens.logicalParentId) {
-                    tryOpenDevice(lens.logicalParentId, lens, surface, null)
-                }
-            }
+            tryOpenDevice(lens.logicalParentId ?: lens.id, lens, surface, null)
 
         } catch (e: Exception) {
             Log.e(TAG, "Error opening camera ${lens.id}", e)
@@ -1325,15 +1272,7 @@ class Camera2RawController(
 
                 override fun onConfigureFailed(session: CameraCaptureSession) {
                     if (cameraDevice != camera) return
-                    val fallback = teleFallbackLens
-                    val previewSurfaceNow = previewSurface
-                    if (isStandaloneTele(lens) && fallback != null && previewSurfaceNow != null) {
-                        CameraDiagnostics.log("LENS_OPEN", "Stream configuration for ID ${lens.id} failed, using fallback: logical ${fallback.logicalParentId} + physical ${fallback.physicalCameraId}")
-                        closeCamera()
-                        openCamera(fallback, previewSurfaceNow)
-                        return
-                    }
-                    CameraDiagnostics.log("LENS_OPEN", "Stream configuration for ID ${lens.id} failed")
+                    CameraDiagnostics.log("LENS_OPEN", "Stream configuration failed for ID ${lens.id}")
                     _uiState.update { it.copy(errorMessage = "Preview setup failed.") }
                 }
             }, backgroundHandler)
@@ -1369,11 +1308,6 @@ class Camera2RawController(
                 set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
 
                 applyExposureSettingsToBuilder(this)
-
-                val isDirectPhysicalTele = openedCameraId == "3" || (lens.id == "3" && openedCameraId != "0") || isStandaloneTele(lens)
-                if (!isDirectPhysicalTele && lens.zoomRatio > 1.0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    set(CaptureRequest.CONTROL_ZOOM_RATIO, lens.zoomRatio)
-                }
             }
             previewRequestBuilder = builder
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
@@ -1415,17 +1349,21 @@ class Camera2RawController(
                 }
             }
 
-            // 3x physically focuses down to ~15 cm although declared at 40 cm
-            if (!ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE && isStandaloneTele(activeLens) && hasAutofocus && !isManualFocusActive &&
-                focusDist != null && focusDist > TELE_MIN_FOCUS_DPT + 0.01f
+            // Automatika môže skončiť za limitom objektívu; počas hľadania ju neprerušujeme,
+            // inak by sa šošovka zastavila skôr, než nájde ťuknutý bod
+            val focusLimit = getMaxFocusDistance()
+            val afSearching = afState == CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN ||
+                afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN
+            if (hasAutofocus && !isManualFocusActive && focusLimit > 0f && !afSearching &&
+                focusDist != null && focusDist > focusLimit + AF_LIMIT_MARGIN_DPT
             ) {
-                CameraDiagnostics.log("AF_CLAMP", "[camera ${cameraDevice?.id}] AF moved to ${String.format(Locale.US, "%.2f", focusDist)} dpt (${(100f / focusDist).toInt()} cm) -> clamped at 40.1 cm")
-                lastFocusDistance = TELE_MIN_FOCUS_DPT
+                CameraDiagnostics.log("AF_CLAMP", "[camera ${cameraDevice?.id}] AF moved to ${String.format(Locale.US, "%.2f", focusDist)} dpt -> clamped at $focusLimit dpt")
+                lastFocusDistance = focusLimit
                 lockFocusForManualDmf()
             }
 
-            // On standalone 3x, log where AF actually focuses (on change >= 0.1 dpt)
-            if (isStandaloneTele(activeLens) && focusDist != null && !isManualFocusActive) {
+            // Kam automatika naozaj ostrí (pri zmene o >= 0.1 dpt)
+            if (focusDist != null && !isManualFocusActive) {
                 val prev = lastLoggedAfDistance
                 if (prev == null || abs(focusDist - prev) >= 0.1f) {
                     lastLoggedAfDistance = focusDist
@@ -1452,10 +1390,16 @@ class Camera2RawController(
                 lastFocusDistance = if (maxLimit > 0f) focusDist.coerceIn(0f, maxLimit) else focusDist
             }
 
-            val isAfFocused = afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
-                              afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED ||
-                              !hasAutofocus
-            val isAfFailed = afState == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
+            if (afState == CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) afScanSeen = true
+            val afSettled = afTriggerAtMs == 0L ||
+                (afScanSeen && afState != CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) ||
+                System.currentTimeMillis() - afTriggerAtMs > AF_SCAN_START_WAIT_MS
+            if (afSettled) afTriggerAtMs = 0L
+
+            val isAfFocused = !hasAutofocus || (afSettled && (
+                afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
+                    afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED))
+            val isAfFailed = afSettled && afState == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
 
             val state = _uiState.value
 
@@ -1516,7 +1460,7 @@ class Camera2RawController(
                     val factor = lastMeasuredExpTime.toDouble() / displayExpTime.toDouble()
                     var calculatedIso = (lastMeasuredIso.toDouble() * factor).toInt()
 
-                    val maxAllowedIso = if (state.maxAutoIsoLimit > 0) state.maxAutoIsoLimit else state.maxIso
+                    val maxAllowedIso = autoIsoLimit(state)
                     val safeMaxIso = maxOf(state.minIso, maxAllowedIso)
                     displayIso = calculatedIso.coerceIn(state.minIso, safeMaxIso)
                 }
@@ -1527,16 +1471,16 @@ class Camera2RawController(
                 var calcIso = lastMeasuredIso
                 var calcExp = lastMeasuredExpTime
 
-                if (state.maxAutoIsoLimit > 0 && calcIso > state.maxAutoIsoLimit) {
-                    val factor = calcIso.toDouble() / state.maxAutoIsoLimit.toDouble()
+                if (calcIso > autoIsoLimit(state)) {
+                    val factor = calcIso.toDouble() / autoIsoLimit(state).toDouble()
                     calcExp = (calcExp.toDouble() * factor).toLong()
-                    calcIso = state.maxAutoIsoLimit
+                    calcIso = autoIsoLimit(state)
                 }
 
                 if (state.antiBlurMinShutterSpeedNs > 0L && calcExp > state.antiBlurMinShutterSpeedNs) {
                     val factor = calcExp.toDouble() / state.antiBlurMinShutterSpeedNs.toDouble()
                     calcExp = state.antiBlurMinShutterSpeedNs
-                    val maxAllowedIso = if (state.maxAutoIsoLimit > 0) state.maxAutoIsoLimit else state.maxIso
+                    val maxAllowedIso = autoIsoLimit(state)
                     val safeMaxIso = maxOf(state.minIso, maxAllowedIso)
                     calcIso = (calcIso.toDouble() * factor).toInt().coerceIn(state.minIso, safeMaxIso)
                 }
@@ -1678,9 +1622,10 @@ class Camera2RawController(
     private fun updateStandaloneTorchState(enabled: Boolean) {
         val openedId = cameraDevice?.id
         val isFront = _uiState.value.selectedLens?.isFrontFacing == true
-        if (openedId != null && openedId != "0" && !isFront) {
+        val torchId = rearTorchCameraId
+        if (openedId != null && torchId != null && openedId != torchId && !isFront) {
             try {
-                cameraManager.setTorchMode("0", enabled)
+                cameraManager.setTorchMode(torchId, enabled)
             } catch (_: Exception) {}
         }
     }
@@ -1800,6 +1745,33 @@ class Camera2RawController(
         return modes.contains(CaptureRequest.CONTROL_AF_MODE_MACRO)
     }
 
+    private fun meteringRectFor(
+        touchX: Float,
+        touchY: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        activeArray: Rect,
+        halfSizeDivisor: Int = CameraUtils.TAP_AF_DIVISOR
+    ): MeteringRectangle {
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val rotation = displayManager.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+        return CameraUtils.calculateMeteringRectangle(
+            touchX, touchY, viewWidth, viewHeight, activeArray, currentSensorOrientation,
+            displayRotationDegrees = rotation * 90,
+            isFrontFacing = activeLens?.isFrontFacing == true,
+            halfSizeDivisor = halfSizeDivisor
+        )
+    }
+
+    private fun autoIsoLimit(state: CameraUiState): Int =
+        CameraUtils.autoIsoLimit(state.maxAutoIsoLimit, state.maxIso)
+
+    /** Výsledky spred ťuknutia ešte hlásia starý stav „zaostrené“; platné sú až po skutočnom hľadaní. */
+    private fun markAfTriggered() {
+        afTriggerAtMs = System.currentTimeMillis()
+        afScanSeen = false
+    }
+
     fun onTapToFocus(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
         isManualFocusActive = false
         lastViewWidth = viewWidth
@@ -1808,9 +1780,7 @@ class Camera2RawController(
         val builder = previewRequestBuilder ?: return
         val activeArray = currentActiveArray ?: return
 
-        val meteringRect = CameraUtils.calculateMeteringRectangle(
-            touchX, touchY, viewWidth, viewHeight, activeArray, currentSensorOrientation
-        )
+        val meteringRect = meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray)
 
         val isAeCurrentlyLocked = _uiState.value.isAeLocked
         val supportsMacro = isMacroAfSupported()
@@ -1842,6 +1812,7 @@ class Camera2RawController(
                 builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
                 builder.set(CaptureRequest.CONTROL_AF_MODE, afMode)
                 builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+                markAfTriggered()
             }
 
             if (!isAeCurrentlyLocked) {
@@ -1861,7 +1832,7 @@ class Camera2RawController(
             if (hasAutofocus) {
                 coroutineScope.launch {
                     val startMs = System.currentTimeMillis()
-                    while (isActive && (System.currentTimeMillis() - startMs) < 1400L) {
+                    while (isActive && (System.currentTimeMillis() - startMs) < AF_SCAN_TIMEOUT_MS) {
                         delay(50L)
                         if (_uiState.value.isFocused || _uiState.value.isFocusFailed) {
                             break
@@ -1891,9 +1862,8 @@ class Camera2RawController(
         val builder = previewRequestBuilder ?: return
         val activeArray = currentActiveArray ?: return
 
-        val meteringRect = CameraUtils.calculateMeteringRectangle(
-            touchX, touchY, viewWidth, viewHeight, activeArray, currentSensorOrientation
-        )
+        val meteringRect = meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray, CameraUtils.LOUPE_AF_DIVISOR)
+        CameraDiagnostics.log("AF_REGION", "Lupa: bod [${touchX.toInt()}, ${touchY.toInt()}] v náhľade ${viewWidth}x$viewHeight -> oblasť ${meteringRect.rect} z $activeArray")
 
         val supportsMacro = isMacroAfSupported()
         val afMode = if (supportsMacro) {
@@ -1916,6 +1886,7 @@ class Camera2RawController(
             builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
             builder.set(CaptureRequest.CONTROL_AF_MODE, afMode)
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+            markAfTriggered()
             session.capture(builder.build(), null, backgroundHandler)
 
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
@@ -1924,7 +1895,7 @@ class Camera2RawController(
             coroutineScope.launch {
                 val startMs = System.currentTimeMillis()
                 // Wait for sensor to converge focus (up to 1400ms timeout)
-                while (isActive && (System.currentTimeMillis() - startMs) < 1400L) {
+                while (isActive && (System.currentTimeMillis() - startMs) < AF_SCAN_TIMEOUT_MS) {
                     delay(50L)
                     if (_uiState.value.isFocused || _uiState.value.isFocusFailed) {
                         break
@@ -1947,9 +1918,7 @@ class Camera2RawController(
         val builder = previewRequestBuilder ?: return
         val activeArray = currentActiveArray ?: return
 
-        val meteringRect = CameraUtils.calculateMeteringRectangle(
-            touchX, touchY, viewWidth, viewHeight, activeArray, currentSensorOrientation
-        )
+        val meteringRect = meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray)
 
         val state = _uiState.value
         val isPureManual = state.manualIso != null && state.manualExposureTimeNs != null
@@ -1989,6 +1958,7 @@ class Camera2RawController(
                 builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
                 builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+                markAfTriggered()
             }
             if (shouldLockAe) {
                 builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRect))
@@ -2052,23 +2022,23 @@ class Camera2RawController(
             val factor = rawExpTime.toDouble() / manualExp.toDouble()
             var calculatedIso = (rawIso.toDouble() * factor).toInt()
 
-            val maxAllowedIso = if (curState.maxAutoIsoLimit > 0) curState.maxAutoIsoLimit else curState.maxIso
+            val maxAllowedIso = autoIsoLimit(curState)
             val safeMaxIso = maxOf(curState.minIso, maxAllowedIso)
             newLockedIso = calculatedIso.coerceIn(curState.minIso, safeMaxIso)
         } else {
             var calcIso = rawIso
             var calcExp = rawExpTime
 
-            if (curState.maxAutoIsoLimit > 0 && calcIso > curState.maxAutoIsoLimit) {
-                val factor = calcIso.toDouble() / curState.maxAutoIsoLimit.toDouble()
+            if (calcIso > autoIsoLimit(curState)) {
+                val factor = calcIso.toDouble() / autoIsoLimit(curState).toDouble()
                 calcExp = (calcExp.toDouble() * factor).toLong()
-                calcIso = curState.maxAutoIsoLimit
+                calcIso = autoIsoLimit(curState)
             }
 
             if (curState.antiBlurMinShutterSpeedNs > 0L && calcExp > curState.antiBlurMinShutterSpeedNs) {
                 val factor = calcExp.toDouble() / curState.antiBlurMinShutterSpeedNs.toDouble()
                 calcExp = curState.antiBlurMinShutterSpeedNs
-                val maxAllowedIso = if (curState.maxAutoIsoLimit > 0) curState.maxAutoIsoLimit else curState.maxIso
+                val maxAllowedIso = autoIsoLimit(curState)
                 val safeMaxIso = maxOf(curState.minIso, maxAllowedIso)
                 calcIso = (calcIso.toDouble() * factor).toInt().coerceIn(curState.minIso, safeMaxIso)
             }
@@ -2155,22 +2125,11 @@ class Camera2RawController(
         }
     }
 
+    /** Najbližšie ostrenie objektívu v dioptriách: z karty Lenses, inak hodnota snímača. */
     fun getMaxFocusDistance(): Float {
         if (!hasAutofocus) return 0f
-        if (isStandaloneTele(activeLens)) {
-            if (ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE) {
-                return 10.0f // Unlocked limit up to ~10 cm to test physical VCM stop
-            }
-            val declared = currentCharacteristics?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 2.5f
-            return minOf(declared, TELE_MIN_FOCUS_DPT)
-        }
-        val is3xTele = (cameraDevice?.id ?: _uiState.value.selectedLens?.id) == "3" ||
-                (_uiState.value.selectedLens?.label?.contains("3x", ignoreCase = true) == true)
-        if (is3xTele) {
-            return if (ENABLE_TELE_CLOSE_FOCUS_OVERDRIVE) 10.0f else 2.5f
-        }
-        val chars = currentCharacteristics ?: return 10.0f
-        return chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 10.0f
+        val sensorMin = currentCharacteristics?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
+        return LensConfig.closeFocusDiopters(activeLens?.closeFocusCm, sensorMin)
     }
 
     fun getLastFocusDistance(): Float {
@@ -2325,7 +2284,7 @@ class Camera2RawController(
 
     fun currentFocusBracketStep(): Float {
         val lens = activeLens ?: _uiState.value.selectedLens
-        val isTele = isStandaloneTele(lens) || lens?.label?.contains("3x", ignoreCase = true) == true
+        val isTele = (lens?.magnification ?: 1f) >= 2f
         val base = if (isTele) 0.25f else 0.60f
         return base * _uiState.value.focusBracketStepMultiplier
     }
@@ -2427,7 +2386,7 @@ class Camera2RawController(
         if (overExp > maxAllowedExp) {
             val missing = overExp.toDouble() / maxAllowedExp.toDouble()
             overExp = maxAllowedExp
-            val maxAllowedIso = if (state.maxAutoIsoLimit > 0) state.maxAutoIsoLimit else state.maxIso
+            val maxAllowedIso = autoIsoLimit(state)
             val safeMaxIso = maxOf(state.minIso, maxAllowedIso)
             overIso = (baseIso * missing).toInt().coerceIn(state.minIso, safeMaxIso)
         }
@@ -2529,8 +2488,8 @@ class Camera2RawController(
         val baseExp = (state.manualExposureTimeNs ?: state.lockedExposureTimeNs ?: state.exposureTimeNs ?: lastMeasuredExpTime).coerceIn(state.minExposureTimeNs, state.maxExposureTimeNs)
         val fixedFocus = lastFocusDistance
 
-        // Expanded interval range: 1s to 60s
-        val intervalSec = state.timelapseIntervalSeconds.coerceIn(1, 60)
+        // Rozsah zodpovedá slideru v nastaveniach: 1 s až 10 min
+        val intervalSec = state.timelapseIntervalSeconds.coerceIn(1, 600)
         val durationMin = state.timelapseDurationMinutes
         val maxShotsByDuration = if (durationMin > 0) (durationMin * 60) / intervalSec else Int.MAX_VALUE
 
@@ -2625,7 +2584,7 @@ class Camera2RawController(
         val stillIso = (state.manualIso ?: state.lockedIso ?: state.iso ?: lastMeasuredIso).coerceIn(state.minIso, state.maxIso)
         val stillExp = (state.manualExposureTimeNs ?: state.lockedExposureTimeNs ?: state.exposureTimeNs ?: lastMeasuredExpTime).coerceIn(state.minExposureTimeNs, state.maxExposureTimeNs)
         val fixedFocus = lastFocusDistance
-        val totalShots = state.burstCount.coerceIn(3, 10)
+        val totalShots = state.burstCount.coerceIn(2, 5)
         val seriesTimestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
         _uiState.update { it.copy(isBurstRunning = true) }
@@ -2793,12 +2752,6 @@ class Camera2RawController(
                     set(CaptureRequest.CONTROL_AE_REGIONS, it)
                 }
 
-                val zoomLens = activeLens ?: selectedLens
-                val isDirectPhysicalTele = zoomLens.id == "3" || isStandaloneTele(zoomLens)
-                if (!isDirectPhysicalTele && zoomLens.zoomRatio > 1.0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomLens.zoomRatio)
-                }
-
                 set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_OFF)
                 set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF)
             }
@@ -2902,7 +2855,14 @@ class Camera2RawController(
             )
             saveResult.onSuccess { dng ->
                 CameraDiagnostics.logDngSaveBenchmark(isSuccess = true)
+                val wasTimelapse = _uiState.value.isTimelapseRunning
                 _uiState.update { it.copy(lastSavedResult = dng, isCapturing = false, exposureCountdownText = null) }
+                if (!wasTimelapse) {
+                    DngPreviewCache.enqueue(context, dng) {
+                        val now = _uiState.value
+                        now.isCapturing || now.isBurstRunning || now.isTimerRunning
+                    }
+                }
             }.onFailure { err ->
                 Log.e(TAG, "Failed to save DNG", err)
                 CameraDiagnostics.logDngSaveBenchmark(isSuccess = false, errorMessage = err.message)
@@ -3021,9 +2981,11 @@ class Camera2RawController(
 
     fun closeCamera() {
         try {
-            try {
-                cameraManager.setTorchMode("0", false)
-            } catch (_: Exception) {}
+            rearTorchCameraId?.let { torchId ->
+                try {
+                    cameraManager.setTorchMode(torchId, false)
+                } catch (_: Exception) {}
+            }
             cancelTimer()
             aeLockJob?.cancel()
             exposureCountdownJob?.cancel()
@@ -3061,6 +3023,16 @@ class Camera2RawController(
         _uiState.update { it.copy(isShadingModeOff = enabled) }
         updatePreviewExposure()
         CameraDiagnostics.log("SETTINGS", "Shading Mode OFF: $enabled")
+    }
+
+    fun setViewfinderBrightnessLocked(locked: Boolean) {
+        preferences.setViewfinderBrightnessLocked(locked)
+        _uiState.update { it.copy(isViewfinderBrightnessLocked = locked) }
+    }
+
+    fun setUnderExposureAutoIso(iso: Int) {
+        preferences.setUnderExposureAutoIso(iso)
+        _uiState.update { it.copy(underExposureAutoIso = iso) }
     }
 
     fun setViewfinderMinBrightness(value: Float) {

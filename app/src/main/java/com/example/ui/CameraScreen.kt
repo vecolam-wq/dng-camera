@@ -132,9 +132,11 @@ import com.example.camera.CameraViewModel
 import com.example.camera.FlashMode
 import com.example.camera.SliderMode
 import com.example.camera.CameraDiagnostics
+import com.example.data.DngPreviewCache
 import com.example.data.DngSaveResult
 import com.example.model.CameraSensorInfo
 import com.example.ui.components.CameraSettingsDialog
+import com.example.ui.components.LensIo
 import com.example.ui.components.ProfileIo
 import com.example.ui.components.DmfLoupeView
 import com.example.ui.components.FocusIndicatorView
@@ -149,6 +151,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
+private const val BRIGHTNESS_FLOOR_APPLY_LUX = 30f
+private const val BRIGHTNESS_FLOOR_RELEASE_LUX = 80f
+
 @Composable
 fun CameraScreen(
     viewModel: CameraViewModel,
@@ -160,23 +165,40 @@ fun CameraScreen(
     val uiStateForBrightness by viewModel.uiState.collectAsStateWithLifecycle()
     val activity = context as? android.app.Activity
 
-    DisposableEffect(uiStateForBrightness.viewfinderMinBrightness) {
+    val minBrightness = uiStateForBrightness.viewfinderMinBrightness
+    val brightnessLocked = uiStateForBrightness.isViewfinderBrightnessLocked
+    DisposableEffect(minBrightness, brightnessLocked) {
         view.keepScreenOn = true
-        val minBrightness = uiStateForBrightness.viewfinderMinBrightness
-        if (minBrightness > 0f) {
-            activity?.window?.attributes = activity?.window?.attributes?.apply {
-                screenBrightness = minBrightness
+        val noOverride = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        fun setBrightness(value: Float) {
+            activity?.window?.attributes = activity?.window?.attributes?.apply { screenBrightness = value }
+        }
+        setBrightness(if (minBrightness > 0f) minBrightness else noOverride)
+
+        // Spodná hranica: Android nevie „minimum“ k automatickému jasu. Preto sa hodnota drží len v tme,
+        // na svetle sa vráti systémový automatický jas. Dve prahové hodnoty bránia blikaniu na rozhraní.
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
+        val lightSensor = sensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT)
+        var floorActive = true
+        val listener = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(event: android.hardware.SensorEvent) {
+                val lux = event.values[0]
+                val shouldHold = if (floorActive) lux < BRIGHTNESS_FLOOR_RELEASE_LUX else lux < BRIGHTNESS_FLOOR_APPLY_LUX
+                if (shouldHold != floorActive) {
+                    floorActive = shouldHold
+                    setBrightness(if (shouldHold) minBrightness else noOverride)
+                }
             }
-        } else {
-            activity?.window?.attributes = activity?.window?.attributes?.apply {
-                screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            }
+            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+        }
+        val useFloor = minBrightness > 0f && !brightnessLocked && lightSensor != null
+        if (useFloor) {
+            sensorManager.registerListener(listener, lightSensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
         }
         onDispose {
+            if (useFloor) sensorManager.unregisterListener(listener)
             view.keepScreenOn = false
-            activity?.window?.attributes = activity?.window?.attributes?.apply {
-                screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            }
+            setBrightness(noOverride)
         }
     }
 
@@ -349,6 +371,15 @@ private fun CameraContent(
             onUpdateProfile = { oldName, newName, limits -> viewModel.updateLimitsProfile(oldName, newName, limits) },
             profileNameExists = { name -> viewModel.controller.profileNameExists(name) },
             nextFreeProfileName = { name -> viewModel.controller.nextFreeProfileName(name) },
+            lensIo = LensIo(
+                entries = { viewModel.controller.getLensEntries() },
+                scan = { viewModel.controller.scanSensors() },
+                specForId = { id -> viewModel.controller.sensorSpecForId(id) },
+                update = { entry -> viewModel.controller.updateLensEntry(entry) },
+                add = { sensor, label -> viewModel.controller.addLens(sensor, label) },
+                remove = { key -> viewModel.controller.removeLens(key) },
+                resetToAuto = { viewModel.controller.resetLensesToAuto() }
+            ),
             profileIo = ProfileIo(
                 exportLimitsProfile = { name -> viewModel.controller.exportLimitsProfile(name) },
                 exportBackup = { viewModel.controller.exportBackup() },
@@ -387,6 +418,10 @@ private fun CameraContent(
             isShadingModeOff = uiState.isShadingModeOff,
             onToggleShadingModeOff = { viewModel.controller.setShadingModeOff(it) },
             viewfinderMinBrightness = uiState.viewfinderMinBrightness,
+            isViewfinderBrightnessLocked = uiState.isViewfinderBrightnessLocked,
+            onToggleViewfinderBrightnessLock = { viewModel.controller.setViewfinderBrightnessLocked(it) },
+            underExposureAutoIso = uiState.underExposureAutoIso,
+            onChangeUnderExposureAutoIso = { viewModel.controller.setUnderExposureAutoIso(it) },
             onChangeViewfinderMinBrightness = { viewModel.controller.setViewfinderMinBrightness(it) },
             onSwapQuickPresets = { slotA, slotB -> viewModel.swapQuickPresets(slotA, slotB) },
             onDismiss = { showSettingsDialog = false }
@@ -966,8 +1001,12 @@ private fun ViewfinderSurface(
         val viewWidthInt = targetWidthPx.toInt()
         val viewHeightInt = targetHeightPx.toInt()
 
-        val isSevereUnderExposed = uiState.isUnderExposureShortcutEnabled &&
-                uiState.rawEvDiff <= uiState.underExposureEvThreshold.toDouble()
+        // V čistom Auto je EV stále okolo nuly, šero sa tam spozná podľa vysokého ISO
+        val isPureAuto = uiState.manualIso == null && uiState.manualExposureTimeNs == null && !uiState.isAeLocked
+        val isSevereUnderExposed = uiState.isUnderExposureShortcutEnabled && (
+            uiState.rawEvDiff <= uiState.underExposureEvThreshold.toDouble() ||
+                (isPureAuto && (uiState.iso ?: 0) >= uiState.underExposureAutoIso)
+            )
         var showUnderExposureButton by remember { mutableStateOf(false) }
 
         LaunchedEffect(isSevereUnderExposed, uiState.underExposureDelaySeconds, isDmfOpen) {
@@ -1080,7 +1119,7 @@ private fun ViewfinderSurface(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(Unit) {
+                        .pointerInput(viewWidthInt, viewHeightInt) {
                             detectTapGestures(
                                 onTap = { offset ->
                                     viewModel.onTapToFocus(offset.x, offset.y, viewWidthInt, viewHeightInt)
@@ -1138,6 +1177,7 @@ private fun ViewfinderSurface(
                         viewModel.onRefocusAtLoupe(effectiveLoupePoint.x, effectiveLoupePoint.y, viewWidthInt, viewHeightInt)
                     },
                     isFocusFailed = uiState.isFocusFailed,
+                    focusCalibration = uiState.selectedLens?.focusCalibration ?: 1,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }
@@ -1777,64 +1817,31 @@ private fun FullscreenPhotoViewer(
     // Zatvorenie gestom späť z okraja obrazovky
     BackHandler(onBack = onClose)
 
-    // Jednorazové načítanie plného DNG s okamžitým uvoľnením neotočenej bitmapy a meraním času
+    // Najprv rýchly náhľad z cache, inak plné dekódovanie DNG (a uloženie pre ďalšie otvorenie)
     LaunchedEffect(saveResult.uri) {
         withContext(Dispatchers.IO) {
             val startTotal = System.currentTimeMillis()
             try {
-                val targetDegrees = saveResult.orientationDegrees
-                val startDecode = System.currentTimeMillis()
-
-                val rawBmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val source = ImageDecoder.createSource(context.contentResolver, saveResult.uri)
-                    ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                    }
-                } else {
-                    context.contentResolver.openInputStream(saveResult.uri)?.use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
-                }
-                val decodeDuration = System.currentTimeMillis() - startDecode
-
-                if (rawBmp != null) {
-                    val startRotate = System.currentTimeMillis()
-                    val needsRotation = when {
-                        (targetDegrees == 90 || targetDegrees == 270) && rawBmp.width > rawBmp.height -> true
-                        targetDegrees == 180 && rawBmp.height > rawBmp.width -> true
-                        targetDegrees != 0 && (targetDegrees == 180 || rawBmp.width > rawBmp.height) -> true
-                        else -> false
-                    }
-
-                    val finalBmp = if (needsRotation) {
-                        val matrix = Matrix().apply { postRotate(targetDegrees.toFloat()) }
-                        val rotated = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true)
-                        if (rotated != rawBmp) {
-                            rawBmp.recycle()
-                        }
-                        rotated
-                    } else {
-                        rawBmp
-                    }
-                    val rotateDuration = System.currentTimeMillis() - startRotate
-                    val totalDuration = System.currentTimeMillis() - startTotal
-
+                val cached = DngPreviewCache.loadCached(context, saveResult)
+                val bitmap = cached ?: DngPreviewCache.decodeFull(context, saveResult)
+                if (bitmap != null) {
                     CameraDiagnostics.log(
                         "PREVIEW_BENCHMARK",
-                        "Preview loaded: total=${totalDuration}ms (decode=${decodeDuration}ms, rotate=${rotateDuration}ms) | size=${finalBmp.width}x${finalBmp.height}"
+                        "Preview loaded (${if (cached != null) "cache" else "DNG"}): ${System.currentTimeMillis() - startTotal} ms | size=${bitmap.width}x${bitmap.height}"
                     )
-                    fullBitmap = finalBmp
+                    fullBitmap = bitmap
+                    if (cached == null) DngPreviewCache.store(context, saveResult, bitmap)
                 } else {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Súbor už v úložisku neexistuje", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "The file no longer exists in storage", Toast.LENGTH_SHORT).show()
                         onClose()
                     }
                 }
             } catch (e: Exception) {
-                Log.e("FullscreenViewer", "Chyba načítania plného náhľadu", e)
+                Log.e("FullscreenViewer", "Failed to load the full preview", e)
                 CameraDiagnostics.log("PREVIEW_ERROR", "Failed to load preview: ${e.message}")
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Súbor už v úložisku neexistuje", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "The file no longer exists in storage", Toast.LENGTH_SHORT).show()
                     onClose()
                 }
             }

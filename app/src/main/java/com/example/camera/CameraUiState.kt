@@ -159,7 +159,9 @@ data class CameraUiState(
     // Testovacie prepínače hardvéru
     val isZslEnabled: Boolean = false,
     val isShadingModeOff: Boolean = true,
-    val viewfinderMinBrightness: Float = 0f
+    val viewfinderMinBrightness: Float = 0f,
+    val isViewfinderBrightnessLocked: Boolean = true,  // true = pevný jas, false = len spodná hranica v tme
+    val underExposureAutoIso: Int = 400                // Prah nočnej skratky pre čistý Auto režim
 ) {
     val isIsoLocked: Boolean
         get() = manualIso != null

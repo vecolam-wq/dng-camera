@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.DisposableEffect
+import android.content.Context
+import androidx.compose.material.icons.filled.LockOpen
+import com.example.data.SettingsBackup
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -113,13 +118,14 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val DimText = Color.White.copy(alpha = 0.55f)
-private val DangerText = Color(0xFFFF6B6B)
+internal val DimText = Color.White.copy(alpha = 0.55f)
+internal val DangerText = Color(0xFFFF6B6B)
 
 private enum class SettingsTab(val title: String, val icon: ImageVector) {
     LIMITS("Limits", Icons.Default.Tune),
     PROFILES("Profiles", Icons.Default.FolderOpen),
     MODES("Modes", Icons.Default.Timer),
+    LENSES("Lenses", Icons.Default.CameraAlt),
     GENERAL("General", Icons.Default.Settings),
     HELP("Help", Icons.Default.Info),
     LOGS("Logs", Icons.Default.Description)
@@ -162,6 +168,10 @@ fun CameraSettingsDialog(
     timelapseDurationMinutes: Int = 0,
     storageAvailableFormatted: String = "",
     currentLimitsProvider: () -> Map<String, LensLimitItem> = { emptyMap() },
+    isViewfinderBrightnessLocked: Boolean = true,
+    onToggleViewfinderBrightnessLock: (Boolean) -> Unit = {},
+    underExposureAutoIso: Int = 400,
+    onChangeUnderExposureAutoIso: (Int) -> Unit = {},
     isUnderExposureShortcutEnabled: Boolean = true,
     underExposureEvThreshold: Float = -2.5f,
     underExposureDelaySeconds: Int = 2,
@@ -189,6 +199,7 @@ fun CameraSettingsDialog(
     profileNameExists: (String) -> Boolean = { false },
     nextFreeProfileName: (String) -> String = { it },
     profileIo: ProfileIo = ProfileIo(),
+    lensIo: LensIo = LensIo(),
     onResetAllToDefaults: () -> Unit = {},
     onLoadQuickPreset: (Int) -> Unit = {},
     onSaveQuickPreset: (Int, String) -> Unit = { _, _ -> },
@@ -204,7 +215,18 @@ fun CameraSettingsDialog(
     onDismiss: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    var selectedTab by remember { mutableStateOf(SettingsTab.LIMITS) }
+    val tabPrefs = LocalContext.current.getSharedPreferences(SettingsBackup.PREFS_SETTINGS, Context.MODE_PRIVATE)
+    var selectedTab by remember {
+        mutableStateOf(SettingsTab.entries.find { it.name == tabPrefs.getString("settings_last_tab", null) } ?: SettingsTab.LIMITS)
+    }
+    val tabScrollState = remember(selectedTab) { ScrollState(tabPrefs.getInt("settings_scroll_${selectedTab.name}", 0)) }
+    DisposableEffect(selectedTab) {
+        tabPrefs.edit().putString("settings_last_tab", selectedTab.name).apply()
+        val tab = selectedTab
+        val scroll = tabScrollState
+        onDispose { tabPrefs.edit().putInt("settings_scroll_${tab.name}", scroll.value).apply() }
+    }
+    SliderHaptics.enabled = isControlHapticsEnabled
     var presetAction by remember { mutableStateOf<PresetAction?>(null) }
     var draggingSlot by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
@@ -314,6 +336,7 @@ fun CameraSettingsDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(RawDarkBackground)
+                            .horizontalScroll(rememberScrollState())
                             .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -321,7 +344,7 @@ fun CameraSettingsDialog(
                             val isOn = tab == selectedTab
                             Column(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .width(64.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (isOn) RawAmber else Color.Transparent)
                                     .clickable { selectedTab = tab }
@@ -348,7 +371,7 @@ fun CameraSettingsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(tabScrollState)
                         .padding(14.dp)
                 ) {
                     when (selectedTab) {
@@ -390,6 +413,7 @@ fun CameraSettingsDialog(
                             burstCount = burstCount,
                             onChangeBurstCount = onChangeBurstCount
                         )
+                        SettingsTab.LENSES -> LensesTab(lenses, onToggleVisibility, lensIo)
                         SettingsTab.GENERAL -> GeneralTab(
                             isControlHapticsEnabled = isControlHapticsEnabled,
                             onToggleControlHaptics = onToggleControlHaptics,
@@ -399,8 +423,6 @@ fun CameraSettingsDialog(
                             onToggleShutterSound = onToggleShutterSound,
                             isShutterFlashScreenEnabled = isShutterFlashScreenEnabled,
                             onToggleShutterFlashScreen = onToggleShutterFlashScreen,
-                            lenses = lenses,
-                            onToggleVisibility = onToggleVisibility,
                             isUnderExposureShortcutEnabled = isUnderExposureShortcutEnabled,
                             onToggleUnderExposureShortcut = onToggleUnderExposureShortcut,
                             underExposureEvThreshold = underExposureEvThreshold,
@@ -414,7 +436,11 @@ fun CameraSettingsDialog(
                             isShadingModeOff = isShadingModeOff,
                             onToggleShadingModeOff = onToggleShadingModeOff,
                             viewfinderMinBrightness = viewfinderMinBrightness,
-                            onChangeViewfinderMinBrightness = onChangeViewfinderMinBrightness
+                            onChangeViewfinderMinBrightness = onChangeViewfinderMinBrightness,
+                            isViewfinderBrightnessLocked = isViewfinderBrightnessLocked,
+                            onToggleViewfinderBrightnessLock = onToggleViewfinderBrightnessLock,
+                            underExposureAutoIso = underExposureAutoIso,
+                            onChangeUnderExposureAutoIso = onChangeUnderExposureAutoIso
                         )
                         SettingsTab.HELP -> HelpTab()
                         SettingsTab.LOGS -> LogsTab()
@@ -748,9 +774,14 @@ private fun LimitsTab(
     )
 }
 
+/** Prepínač Control haptics pre všetky slidery v nastaveniach. */
+internal object SliderHaptics {
+    var enabled = true
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ThinCameraSlider(
+internal fun ThinCameraSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
@@ -773,7 +804,7 @@ private fun ThinCameraSlider(
                 val bucket = (newVal / stepHapticThreshold).roundToInt()
                 val lastBucket = (lastHapticBucket / stepHapticThreshold).roundToInt()
                 if (bucket != lastBucket) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (SliderHaptics.enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     lastHapticBucket = newVal
                 }
             } else if (steps > 0) {
@@ -781,7 +812,7 @@ private fun ThinCameraSlider(
                 val bucket = ((newVal - valueRange.start) / stepSize).roundToInt()
                 val lastBucket = ((lastHapticBucket - valueRange.start) / stepSize).roundToInt()
                 if (bucket != lastBucket) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (SliderHaptics.enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     lastHapticBucket = newVal
                 }
             }
@@ -1541,8 +1572,6 @@ private fun ColumnScope.GeneralTab(
     onToggleShutterSound: (Boolean) -> Unit,
     isShutterFlashScreenEnabled: Boolean,
     onToggleShutterFlashScreen: (Boolean) -> Unit,
-    lenses: List<CameraSensorInfo>,
-    onToggleVisibility: (String, Boolean) -> Unit,
     isUnderExposureShortcutEnabled: Boolean,
     onToggleUnderExposureShortcut: (Boolean) -> Unit,
     underExposureEvThreshold: Float,
@@ -1556,7 +1585,11 @@ private fun ColumnScope.GeneralTab(
     isShadingModeOff: Boolean = true,
     onToggleShadingModeOff: (Boolean) -> Unit = {},
     viewfinderMinBrightness: Float = 0f,
-    onChangeViewfinderMinBrightness: (Float) -> Unit = {}
+    onChangeViewfinderMinBrightness: (Float) -> Unit = {},
+    isViewfinderBrightnessLocked: Boolean = true,
+    onToggleViewfinderBrightnessLock: (Boolean) -> Unit = {},
+    underExposureAutoIso: Int = 400,
+    onChangeUnderExposureAutoIso: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -1570,19 +1603,6 @@ private fun ColumnScope.GeneralTab(
     SettingsCard {
         SwitchRow("Shutter sound", "Click sound when the photo is taken", isShutterSoundEnabled, onToggleShutterSound)
         SwitchRow("Screen flash", "Black flash (darken) when the photo is taken", isShutterFlashScreenEnabled, onToggleShutterFlashScreen, divider = false)
-    }
-
-    SectionHeader("LENSES IN VIEWFINDER")
-    SettingsCard {
-        lenses.forEachIndexed { i, lens ->
-            SwitchRow(
-                title = lens.label,
-                subtitle = lens.details,
-                checked = lens.isVisible,
-                onCheckedChange = { onToggleVisibility(lens.uniqueKey, it) },
-                divider = i < lenses.lastIndex
-            )
-        }
     }
 
     SectionHeader("LOW-LIGHT CAMERA SHORTCUT")
@@ -1610,6 +1630,24 @@ private fun ColumnScope.GeneralTab(
                     isSelected = { abs(underExposureEvThreshold - it) < 0.1f },
                     label = { String.format(Locale.US, "%.1f", it) },
                     onClick = onChangeUnderExposureEvThreshold,
+                    spread = true
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Show in full Auto from", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("ISO $underExposureAutoIso", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                ChipRow(
+                    items = listOf(100, 200, 400, 800, 1600, 3200),
+                    isSelected = { underExposureAutoIso == it },
+                    label = { "$it" },
+                    onClick = onChangeUnderExposureAutoIso,
                     spread = true
                 )
 
@@ -1682,7 +1720,18 @@ private fun ColumnScope.GeneralTab(
         )
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Min screen brightness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Icon(
+                    imageVector = if (isViewfinderBrightnessLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                    contentDescription = if (isViewfinderBrightnessLocked) "Brightness fixed" else "Brightness minimum only",
+                    tint = RawAmber,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onToggleViewfinderBrightnessLock(!isViewfinderBrightnessLocked) }
+                        .padding(6.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Min screen brightness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 val label = if (viewfinderMinBrightness <= 0f) "Off (Auto)" else "${(viewfinderMinBrightness * 100).toInt()}%"
                 Text(label, color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
@@ -1699,6 +1748,11 @@ private fun ColumnScope.GeneralTab(
                 Spacer(modifier = Modifier.weight(1f))
                 Text("100%", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             }
+            Text(
+                text = if (isViewfinderBrightnessLocked) "Locked: the screen stays at this brightness."
+                else "Unlocked: minimum in the dark only. In bright light the automatic brightness takes over.",
+                color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+            )
         }
     }
 
@@ -1846,7 +1900,7 @@ private fun LogsTab() {
 // =====================================================================
 
 @Composable
-private fun SectionHeader(text: String, first: Boolean = false) {
+internal fun SectionHeader(text: String, first: Boolean = false) {
     if (!first) Spacer(modifier = Modifier.height(14.dp))
     Text(
         text = text,
@@ -1860,7 +1914,7 @@ private fun SectionHeader(text: String, first: Boolean = false) {
 }
 
 @Composable
-private fun SettingsCard(verticalPadding: Dp = 2.dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCard(verticalPadding: Dp = 2.dp, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1947,7 +2001,7 @@ private fun appTextFieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-private fun AppTextField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier.fillMaxWidth()) {
+internal fun AppTextField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier.fillMaxWidth()) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -1959,7 +2013,7 @@ private fun AppTextField(value: String, onValueChange: (String) -> Unit, placeho
 }
 
 @Composable
-private fun BottomSheetDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun BottomSheetDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(modifier = Modifier.fillMaxSize().clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
             Surface(
@@ -1996,7 +2050,7 @@ private fun SheetAction(icon: ImageVector, title: String, subtitle: String, dang
 }
 
 @Composable
-private fun ConfirmDialog(
+internal fun ConfirmDialog(
     title: String,
     message: String,
     confirmLabel: String,

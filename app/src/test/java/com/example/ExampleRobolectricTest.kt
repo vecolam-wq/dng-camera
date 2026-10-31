@@ -56,6 +56,32 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun tapInCornerHitsSameSensorCornerInEveryPhonePosition() {
+        val active = Rect(0, 0, 4000, 3000)
+        fun center(rotation: Int, x: Float, y: Float, w: Int, h: Int): Pair<Int, Int> {
+            val r = CameraUtils.calculateMeteringRectangle(x, y, w, h, active, 90, displayRotationDegrees = rotation).rect
+            return Pair(r.centerX(), r.centerY())
+        }
+        // Na výšku: zvislá os obrazu je dlhá os snímača
+        val upright = center(0, 270f, 300f, 1080, 1200)
+        assertEquals(1000, upright.first)
+        assertEquals(2250, upright.second)
+        // Na šírku (rotácia 90°): obraz je voči snímaču neotočený
+        val landscape = center(90, 300f, 100f, 1200, 900)
+        assertEquals(1000, landscape.first)
+        assertEquals(333, landscape.second)
+        // Obrátená šírka (270°): ten istý bod na displeji je na opačnom konci snímača
+        val reverse = center(270, 300f, 100f, 1200, 900)
+        assertEquals(3000, reverse.first)
+        assertEquals(2666, reverse.second)
+        // Dolu hlavou (180°): opačný roh než na výšku
+        val portrait = center(0, 270f, 300f, 1080, 1200)
+        val upsideDown = center(180, 270f, 300f, 1080, 1200)
+        assertEquals(4000 - portrait.first, upsideDown.first)
+        assertEquals(3000 - portrait.second, upsideDown.second)
+    }
+
+    @Test
     fun testExposureFormatting() {
         val shutterFraction = CameraUtils.formatExposureSeconds(8_000_000L) // 1/125s
         assertEquals("1/125s", shutterFraction)

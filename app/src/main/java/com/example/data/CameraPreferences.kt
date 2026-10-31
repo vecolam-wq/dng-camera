@@ -93,6 +93,21 @@ class CameraPreferences(context: Context) {
         prefs.edit().putString(KEY_CUSTOM_LABEL_PREFIX + cameraId, label).apply()
     }
 
+    // --- Zostava objektívov (karta Lenses) ---
+    fun getLensEntries(): List<LensEntry>? {
+        val json = prefs.getString("lens_config_json", null) ?: return null
+        return try {
+            LensConfig.fromJson(json).takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            android.util.Log.e("CameraPreferences", "Chyba načítania zostavy objektívov", e)
+            null
+        }
+    }
+
+    fun setLensEntries(entries: List<LensEntry>) {
+        prefs.edit().putString("lens_config_json", LensConfig.toJson(entries)).apply()
+    }
+
     // --- JSON Konfiguračné Profily Limitov ---
     fun getActiveProfileName(): String? {
         return prefs.getString(KEY_ACTIVE_PROFILE_NAME, null)
@@ -223,6 +238,12 @@ class CameraPreferences(context: Context) {
 
     fun isShadingModeOff(): Boolean = prefs.getBoolean("test_shading_off", true)
     fun setShadingModeOff(enabled: Boolean) = prefs.edit().putBoolean("test_shading_off", enabled).apply()
+
+    fun isViewfinderBrightnessLocked(): Boolean = prefs.getBoolean("viewfinder_brightness_locked", true)
+    fun setViewfinderBrightnessLocked(locked: Boolean) = prefs.edit().putBoolean("viewfinder_brightness_locked", locked).apply()
+
+    fun getUnderExposureAutoIso(): Int = prefs.getInt("underexp_auto_iso", 400)
+    fun setUnderExposureAutoIso(iso: Int) = prefs.edit().putInt("underexp_auto_iso", iso).apply()
 
     fun getViewfinderMinBrightness(): Float = prefs.getFloat("viewfinder_min_brightness", 0f)
     fun setViewfinderMinBrightness(value: Float) = prefs.edit().putFloat("viewfinder_min_brightness", value).apply()
