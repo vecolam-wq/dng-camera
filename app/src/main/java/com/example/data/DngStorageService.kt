@@ -45,7 +45,7 @@ class DngStorageService(private val context: Context) {
         characteristics: CameraCharacteristics,
         captureResult: CaptureResult,
         deviceRotationDegrees: Int = 0,
-        profileName: String = "PureRaw",
+        profileName: String = "DNG Camera",
         iso: Int = 100,
         exposureTimeFormatted: String = "--",
         evOffsetFormatted: String = "±0.0 EV",
@@ -84,7 +84,7 @@ class DngStorageService(private val context: Context) {
             FileOutputStream(tempFile).use { fos ->
                 DngCreator(characteristics, captureResult).use { dngCreator ->
                     dngCreator.setOrientation(exifOrientation)
-                    dngCreator.setDescription("PureRaw Camera DNG")
+                    dngCreator.setDescription("DNG Camera DNG")
                     dngCreator.writeImage(fos, image)
                 }
             }
@@ -95,8 +95,8 @@ class DngStorageService(private val context: Context) {
                 exif.setAttribute(ExifInterface.TAG_ORIENTATION, exifOrientation.toString())
                 exif.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER)
                 exif.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
-                exif.setAttribute(ExifInterface.TAG_SOFTWARE, "PureRaw Camera")
-                exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "PureRaw")
+                exif.setAttribute(ExifInterface.TAG_SOFTWARE, "DNG Camera")
+                exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "DNG Camera")
                 exif.saveAttributes()
             } catch (e: Exception) {
                 Log.w(TAG, "ExifInterface saveAttributes zlyhalo", e)

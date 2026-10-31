@@ -1043,7 +1043,7 @@ private fun ProfilesTab(
                 Text("Import file", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Button(
-                onClick = { export("pureraw-backup-${fileStamp()}.json", io.exportBackup()) },
+                onClick = { export("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
                 colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.weight(1f)
@@ -1055,7 +1055,7 @@ private fun ProfilesTab(
         }
         Spacer(modifier = Modifier.height(8.dp))
         Button(
-            onClick = { share("pureraw-backup-${fileStamp()}.json", io.exportBackup()) },
+            onClick = { share("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
             colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1092,11 +1092,11 @@ private fun ProfilesTab(
             SheetAction(Icons.Default.Edit, "Edit", "Name and limits of every lens") { action = ProfileAction.Edit(a.profile) }
             SheetAction(Icons.Default.Share, "Share", "Send as a .json file (mail, Drive, chat…)") {
                 action = null
-                share("pureraw-limits-${safeFileName(a.profile.name)}.json", io.exportLimitsProfile(a.profile.name))
+                share("dngcamera-limits-${safeFileName(a.profile.name)}.json", io.exportLimitsProfile(a.profile.name))
             }
             SheetAction(Icons.Default.Save, "Export to file", "Save as a .json file on this phone") {
                 action = null
-                export("pureraw-limits-${safeFileName(a.profile.name)}.json", io.exportLimitsProfile(a.profile.name))
+                export("dngcamera-limits-${safeFileName(a.profile.name)}.json", io.exportLimitsProfile(a.profile.name))
             }
             SheetAction(Icons.Default.Delete, "Delete", "Asks for confirmation", danger = true) { action = ProfileAction.ConfirmDelete(a.profile.name) }
         }
@@ -1761,9 +1761,9 @@ private fun ColumnScope.GeneralTab(
         try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
             val installed = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(info.lastUpdateTime))
-            "PureRAW Camera ${info.versionName} · installed $installed"
+            "DNG Camera ${info.versionName} · installed $installed"
         } catch (_: Exception) {
-            "PureRAW Camera"
+            "DNG Camera"
         }
     }
     Text(versionText, color = DimText, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -1773,50 +1773,92 @@ private fun ColumnScope.GeneralTab(
 private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.CameraAlt,
-        title = "Pure RAW Photography",
-        summary = "Uncompressed, single-frame 16-bit DNG capture directly from the hardware sensor. PureRAW bypasses computational multi-frame noise reduction, artificial smoothing, and tone mapping."
+        title = "What DNG Camera does",
+        summary = "Saves single-frame RAW photos (.dng) straight from the sensor, without the phone's multi-frame noise reduction, smoothing and tone mapping. Photos are in DCIM/RawCamera. RAW files look flat until you edit them, for example in Lightroom."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.Lock,
-        title = "Focus & AE/AF Lock",
-        summary = "• Tap viewfinder: Spot autofocus and spot metering.\n• Long-press viewfinder: Locks Focus Distance and Auto-Exposure (AE/AF LOCK badge).\n• Tap viewfinder or tap AUTO: Clears lock and restores continuous metering."
+        title = "Focus and exposure",
+        summary = "• Tap the viewfinder: focuses and meters on that spot.\n• Long-press the viewfinder: locks focus and exposure (amber ring).\n• AUTO: clears all locks and manual values.\n\nRing colors: white = searching, green = in focus, amber = locked, red = focus failed or limit reached. Red on a plain surface is normal: the small focus area has nothing to lock onto."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.Tune,
-        title = "Manual Exposure Sliders",
-        summary = "• Tap ISO or S (Shutter) in the control panel to open fine-tuning sliders.\n• Amber zone represents values inside your safety limits; values beyond your preset limit darken as an advisory.\n• Tap the lock icon or long-press to lock values in place.\n• Tap AUTO anytime to instantly reset back to full 30 FPS dynamic auto-metering."
+        title = "1:1 loupe and manual focus",
+        summary = "Tap 1:1 to magnify a small part of the image. Autofocus turns off and the ring focuses by hand.\n\n• Turn the ring around the loupe: moves the focus. A soft tick means the end of the range.\n• Tap inside the loupe: autofocus on the small area at its exact center. Exposure stays locked.\n• Hold, then drag the loupe: moves it to another subject.\n• Tap outside the loupe: closes it. Your focus stays."
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    GuideCard(
+        icon = Icons.Default.Tune,
+        title = "ISO and shutter",
+        summary = "Tap ISO or S to open a slider. Setting a value fixes it; the other one stays automatic. Long-press ISO or S to return it to automatic.\n\nIn full Auto, ISO never goes above 3200. Manual ISO can go higher."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.Timer,
-        title = "Shutter Modes & Self-Timer",
-        summary = "• Long-press the shutter button to switch between:\n  1. Normal: Instant single-frame RAW DNG capture.\n  2. Self-Timer: 1 to 60s countdown with audio beeps and synchronized LED torch pulses.\n  3. AEB Bracketing: Fires 3 consecutive RAW frames (-EV, 0, +EV) with locked focus distance for high-dynamic-range scenes."
+        title = "Shutter modes",
+        summary = "Hold the shutter button to open the mode wheel, slide to a mode and keep your finger there for a moment: it vibrates and switches. You can also let go and tap.\n\n• Center: single photo\n• Right: AEB, 3 shots at different exposures\n• Left: Focus bracketing, 3 shots nearer, at and farther than the focus point\n• Down: Burst, 2 to 5 shots\n• Up: Timelapse\n\nStep sizes and counts are in Settings > Modes. The volume buttons also take a photo."
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    GuideCard(
+        icon = Icons.Default.Timer,
+        title = "Self-timer",
+        summary = "The stopwatch next to the flash adds a delay before the shot: tap to cycle Off, custom, 2s, 5s, 10s. Long-press turns it off. It works with single, AEB, Burst and Focus bracketing, so a whole series starts without touching the phone. Timelapse ignores it. Tap the shutter during the countdown to cancel.\n\nThe custom time is set in Settings > Modes. After restarting the app the timer is off."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.Shield,
-        title = "Handheld Anti-Blur Limits",
-        summary = "• Set your slowest allowed shutter speed (e.g. 1/125s) and Max Auto ISO for each lens.\n• In dynamic auto mode, the camera prioritizes your shutter limit before raising ISO, guaranteeing razor-sharp handheld captures."
+        title = "Limits",
+        summary = "Settings > Limits sets two values for each lens:\n\n• Max auto ISO: the highest ISO in automatic mode.\n• Slowest shutter: the anti-blur limit. Automatic mode stays at or faster than this and raises ISO up to the maximum instead."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
-        icon = Icons.Default.PhotoLibrary,
-        title = "100% Pixel Inspection (1:1 Zoom)",
-        summary = "• Tap the thumbnail to open the instant built-in viewer.\n• Double-tap anywhere to inspect focus at exact 1:1 pixel resolution of the preview (no blurry over-magnification).\n• Pinch to zoom and drag to pan freely across the preview frame."
+        icon = Icons.Default.FolderOpen,
+        title = "Presets, profiles and backup",
+        summary = "• Presets 1 to 6 (top of Settings): one tap applies stored limits. Use the ⋮ menu to rename, save or reset. Hold and drag a preset to swap positions.\n• Limit profiles: a named library of limits for all lenses. Edit, share or export them from the ⋮ menu.\n• Full backup: a file with all settings, lenses, presets and profiles. Save or share it, then restore it with Import file. Import also adds shared limit profiles."
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    GuideCard(
+        icon = Icons.Default.CameraAlt,
+        title = "Lenses: what this tab is for",
+        summary = "Phones have more sensors than they show to apps, and they can switch lenses on their own. For example, a telephoto may quietly become a crop from the main camera at close range. This tab decides exactly which sensor each lens button uses.\n\nOn first start the app proposes a setup by itself. You usually need to change nothing."
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    GuideCard(
+        icon = Icons.Default.CameraAlt,
+        title = "Lenses: how to use it",
+        summary = "• Switch: shows or hides a lens in the viewfinder.\n• Tap a lens: rename it, change its sensor or remove it.\n• Closest focus: how near autofocus and the 1:1 ring may go. Phones often report a cautious value, so a lens can focus closer than declared. Test it, then set the value that gives you a sharp image. \"Use sensor value\" returns to the reported number.\n• Scan sensors: lists everything the phone offers, including hidden sensors. Tap one to add it.\n• + Add by ID: for a sensor the scan does not find.\n• Reset to automatic setup: discards your changes.\n\nIn the scan, DIRECT always uses that sensor. AUTO lets the phone switch lenses by itself, so prefer DIRECT. Focus distances marked ~ are the manufacturer's estimate."
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    GuideCard(
+        icon = Icons.Default.Timer,
+        title = "Timelapse",
+        summary = "Takes RAW photos at a set interval, with exposure and focus locked at the start. Set the interval and maximum duration in Settings > Modes. The screen dims after a while to save the battery; tap to wake it. Recording stops at 95 % storage use."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.FlashOn,
-        title = "Flash & Torch Modes",
-        summary = "• Tap the flash icon to cycle between Off, On, and Torch (continuous light).\n• In Torch mode, an 'F' badge indicates continuous illumination.\n• Long-press flash icon to instantly turn flash Off."
+        title = "Flash and torch",
+        summary = "Tap the flash icon to cycle Off, On and Torch (continuous light, marked F). Long-press turns it off."
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    GuideCard(
+        icon = Icons.Default.Settings,
+        title = "General settings",
+        summary = "• Haptics: control vibration and focus ring vibration switch separately.\n• Shutter sound and screen flash: feedback when a photo is taken.\n• Low-light shortcut: in the dark, a button opens another camera app, for example for night mode.\n• Min screen brightness: with the lock closed the screen stays at this value. With it open, the value applies only in the dark and automatic brightness works in daylight."
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    GuideCard(
+        icon = Icons.Default.PhotoLibrary,
+        title = "Checking and editing photos",
+        summary = "Tap the thumbnail to open the last photo. Double-tap for 100 % view, pinch to zoom and drag to move. The edit button opens the DNG in Lightroom or another editor.\n\nThe first opening of a photo can take a moment. The app prepares previews in the background while you are not shooting, so going back to a photo is fast. They are deleted when you close the app; your DNG files stay."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.Info,
-        title = "Adobe Lightroom & RAW Workflow",
-        summary = "• The built-in viewer uses a fast embedded preview for rapid composition and focus check.\n• The full 12 MP / 50 MP resolution, maximum dynamic range and raw details are developed directly from the DNG bayer data in specialized RAW editors (Adobe Lightroom, Snapseed, Camera Raw).\n• Tap the Editor/Share button in the viewer to open the DNG directly in Lightroom."
+        title = "Something does not work?",
+        summary = "Open Settings > Logs and use Share to send the diagnostic log. If the preview stops, the app reopens the camera by itself."
     )
 }
 

@@ -28,7 +28,7 @@ class ExampleRobolectricTest {
     fun readStringFromContext() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("PureRAW Camera", appName)
+        assertEquals("DNG Camera", appName)
     }
 
     @Test

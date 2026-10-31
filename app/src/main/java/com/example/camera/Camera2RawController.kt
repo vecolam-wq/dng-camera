@@ -224,7 +224,7 @@ class Camera2RawController(
         val timerFlash = prefs.getBoolean("timer_flash", true)
         val bracketingStep = prefs.getFloat("bracketing_ev", 1.0f)
         val focusStepMultiplier = prefs.getFloat("focus_bracket_step", 1f)
-        val profileName = prefs.getString("dng_profile", "PureRaw") ?: "PureRaw"
+        val profileName = prefs.getString("dng_profile", "DNG Camera") ?: "DNG Camera"
 
         val savedMaxIso = preferences.getMaxAutoIso("default")
         val savedAntiBlur = preferences.getAntiBlurMinShutterSpeed("default")
@@ -2834,7 +2834,7 @@ class Camera2RawController(
         }
 
         val deviceRotation = currentDeviceOrientationDegrees
-        val profile = _uiState.value.dngProfileName.ifEmpty { "PureRaw" }
+        val profile = _uiState.value.dngProfileName.ifEmpty { "DNG Camera" }
         val expFormatted = CameraUtils.formatExposureSeconds(stillExp)
         val evFormatted = _uiState.value.evOffsetFormatted
         val lensLabel = _uiState.value.selectedLens?.label ?: "1x"
@@ -2886,7 +2886,7 @@ class Camera2RawController(
     }
 
     fun setDngProfileName(name: String) {
-        val trimmed = name.trim().ifEmpty { "PureRaw" }
+        val trimmed = name.trim().ifEmpty { "DNG Camera" }
         context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
             .edit().putString("dng_profile", trimmed).apply()
         _uiState.update { it.copy(dngProfileName = trimmed) }

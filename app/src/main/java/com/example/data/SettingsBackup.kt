@@ -133,7 +133,7 @@ object SettingsBackup {
     private fun header(type: String) = JSONObject()
         .put("type", type)
         .put("version", FORMAT_VERSION)
-        .put("app", "PureRAW Camera")
+        .put("app", "DNG Camera")
 
     fun limitsProfileFile(p: LimitsProfile): String =
         header(TYPE_LIMITS_PROFILE).put("profile", limitsProfileToJson(p)).toString(2)
@@ -158,7 +158,7 @@ object SettingsBackup {
                         created = root.optLong("created", 0L)
                     )
                 }
-                else -> ImportedFile.Invalid("This is not a PureRAW limit profile or backup file.")
+                else -> ImportedFile.Invalid("This is not a DNG Camera limit profile or backup file.")
             }
         } catch (e: Exception) {
             ImportedFile.Invalid("The file can't be read: ${e.message}")

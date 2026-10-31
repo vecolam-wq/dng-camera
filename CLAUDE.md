@@ -1,4 +1,4 @@
-# PureRAW Camera
+# DNG Camera (formerly PureRAW Camera)
 
 Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW photos to `DCIM/RawCamera`. Generated in Google AI Studio, now developed locally.
 
@@ -17,7 +17,11 @@ Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW pho
 
 ## Do not touch
 - The `signingConfigs` and `signingConfig` lines in `app/build.gradle.kts` are required by AI Studio. The debug build is signed with `debug.keystore` in the project root (a copy of `~/.android/debug.keystore`).
-- `applicationId = "com.samsung.android.ruler"` is intentional (left by AI Studio). Don't change it without asking: a new ID installs as a separate app.
+- `applicationId = "com.samsung.android.ruler"` is intentional: Samsung only opens hidden sensors (e.g. ID 52) to allow-listed packages. Don't change it without asking: a new ID installs as a separate app and loses those sensors.
+- No per-brand or per-model lens logic in code: sensors, labels and closest focus live in the lens config (`LensConfig.kt`, Settings > Lenses).
+
+## Compose pitfalls
+- A lambda used inside `pointerInput(Unit)` or `remember { movableContentOf { ... } }` keeps the values from the first composition. Use `rememberUpdatedState` or real keys. Both caused real bugs here (frozen preview, loupe focusing on the old point).
 
 ## Debugging
 - The app has its own diagnostic log (`CameraDiagnostics.kt`). For crashes use `adb logcat`.

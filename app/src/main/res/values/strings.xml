@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">PureRAW Camera</string>
-    <string name="camera_permission_required">PureRAW Camera requires camera permission to capture RAW sensor photos.</string>
+    <string name="app_name">DNG Camera</string>
+    <string name="camera_permission_required">DNG Camera requires camera permission to capture RAW sensor photos.</string>
     <string name="camera_permission_rationale">Without camera permission, the viewfinder and DNG RAW capture cannot operate.</string>
     <string name="grant_permission">Grant Camera Permission</string>
     <string name="shutter_button_desc">Capture RAW DNG Photo</string>

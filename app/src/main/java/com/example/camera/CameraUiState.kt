@@ -144,7 +144,7 @@ data class CameraUiState(
     // Interný Fullscreen prehliadač poslednej snímky
     val isFullscreenViewerOpen: Boolean = false,
     val fullscreenPhotoResult: DngSaveResult? = null,
-    val dngProfileName: String = "PureRaw",
+    val dngProfileName: String = "DNG Camera",
 
     // Skratka na inú kameru pri silnej podexpozícii
     val isUnderExposureShortcutEnabled: Boolean = true,
