@@ -1500,11 +1500,14 @@ private fun FlatAutoButton(uiState: CameraUiState, viewModel: CameraViewModel) {
 @Composable
 private fun rememberLowLightShortcut(uiState: CameraUiState, isDmfOpen: Boolean): Boolean {
     // V čistom Auto je EV stále okolo nuly, šero sa tam spozná podľa vysokého ISO
-    val isPureAuto = uiState.manualIso == null && uiState.manualExposureTimeNs == null && !uiState.isAeLocked
-    val isSevereUnderExposed = uiState.isUnderExposureShortcutEnabled && (
-        uiState.rawEvDiff <= uiState.underExposureEvThreshold.toDouble() ||
-            (isPureAuto && (uiState.iso ?: 0) >= uiState.underExposureAutoIso)
-        )
+    val isSevereUnderExposed = CameraUtils.isLowLightShortcutNeeded(
+        isEnabled = uiState.isUnderExposureShortcutEnabled,
+        evDiff = uiState.rawEvDiff,
+        evThreshold = uiState.underExposureEvThreshold,
+        iso = uiState.iso,
+        isoThreshold = uiState.underExposureAutoIso,
+        isManualExposure = uiState.manualIso != null || uiState.manualExposureTimeNs != null
+    )
     var isVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(isSevereUnderExposed, uiState.underExposureDelaySeconds, isDmfOpen) {

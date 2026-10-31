@@ -48,6 +48,19 @@ object CameraUtils {
         return minOf(limit, sensorMaxIso)
     }
 
+    /** Hranica ISO platí, kým sú ISO aj čas automatické, teda aj po zámku expozície v Auto. */
+    fun isLowLightShortcutNeeded(
+        isEnabled: Boolean,
+        evDiff: Double,
+        evThreshold: Float,
+        iso: Int?,
+        isoThreshold: Int,
+        isManualExposure: Boolean
+    ): Boolean {
+        if (!isEnabled) return false
+        return evDiff <= evThreshold.toDouble() || (!isManualExposure && (iso ?: 0) >= isoThreshold)
+    }
+
     /**
      * Vzdialenosť ostrenia: pod 10 cm v mm (tam sa ostrí pomaly a jemne), inak cm a m.
      * Odhad výrobcu má znak ~, nekalibrovaný snímač ≈ (len orientačný údaj).

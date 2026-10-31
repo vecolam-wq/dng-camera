@@ -64,4 +64,33 @@ class ShutterFeaturesTest {
         assertEquals(0.05f, mid, 0.0001f)
         assertEquals(0f, far, 0.0001f)
     }
+
+    private fun shortcut(
+        iso: Int?,
+        evDiff: Double = 0.0,
+        isManualExposure: Boolean = false,
+        isEnabled: Boolean = true
+    ) = CameraUtils.isLowLightShortcutNeeded(isEnabled, evDiff, -2.5f, iso, 800, isManualExposure)
+
+    @Test
+    fun lowLightShortcutFollowsIsoThresholdInAuto() {
+        // Zámok expozície v Auto sa do pravidla nezapočítava, zamknuté ISO je stále v uiState.iso
+        assertEquals(true, shortcut(iso = 800))
+        assertEquals(true, shortcut(iso = 3200))
+        assertEquals(false, shortcut(iso = 640))
+        assertEquals(false, shortcut(iso = null))
+    }
+
+    @Test
+    fun lowLightShortcutIgnoresIsoThresholdWithManualExposure() {
+        assertEquals(false, shortcut(iso = 3200, isManualExposure = true))
+        assertEquals(true, shortcut(iso = 100, evDiff = -2.5, isManualExposure = true))
+    }
+
+    @Test
+    fun lowLightShortcutFollowsEvThresholdAndSwitch() {
+        assertEquals(true, shortcut(iso = 100, evDiff = -3.0))
+        assertEquals(false, shortcut(iso = 100, evDiff = -2.4))
+        assertEquals(false, shortcut(iso = 3200, evDiff = -3.0, isEnabled = false))
+    }
 }
