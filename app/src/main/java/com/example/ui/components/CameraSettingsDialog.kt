@@ -1873,7 +1873,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.Tune,
         title = "1:1 loupe and manual focus",
-        summary = "Tap 1:1 to magnify a small part of the image. Autofocus turns off and the ring focuses by hand.\n\n• Turn the ring around the loupe: moves the focus. A soft tick means the end of the range.\n• Tap inside the loupe: autofocus on the small area at its exact center. Exposure stays locked.\n• Hold, then drag the loupe: moves it to another subject.\n• Tap outside the loupe: closes it. Your focus stays."
+        summary = "Tap 1:1 next to the shutter to magnify a small part of the image. Autofocus turns off and the ring focuses by hand.\n\n• Turn the ring around the loupe: moves the focus. A soft tick means the end of the range.\n• Tap inside the loupe: autofocus on the small area at its exact center. Exposure stays locked.\n• Hold, then drag the loupe: moves it to another subject.\n• Tap outside the loupe: closes it. Your focus stays."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
@@ -1897,13 +1897,13 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.Shield,
         title = "Limits",
-        summary = "Settings > Limits sets two values for each lens:\n\n• Max auto ISO: the highest ISO in automatic mode.\n• Slowest shutter: the anti-blur limit. Automatic mode stays at or faster than this and raises ISO up to the maximum instead."
+        summary = "Settings > Exposure > Limits sets two values for each lens:\n\n• Max auto ISO: the highest ISO in automatic mode.\n• Slowest shutter: the anti-blur limit. Automatic mode stays at or faster than this and raises ISO up to the maximum instead."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.FolderOpen,
         title = "Presets, profiles and backup",
-        summary = "• Presets 1 to 6 (top of Settings): one tap applies stored limits. Use the ⋮ menu to rename, save or reset. Hold and drag a preset to swap positions.\n• Limit profiles: a named library of limits for all lenses. Edit, share or export them from the ⋮ menu.\n• Full backup: a file with all settings, lenses, presets and profiles. Save or share it, then restore it with Import file. Import also adds shared limit profiles."
+        summary = "• Presets 1 to 6 (top of Settings): one tap applies stored limits. Use the ⋮ menu to rename, save or reset. Hold and drag a preset to swap positions.\n• Limit profiles (Settings > Exposure): a named library of limits for all lenses. Edit, share or export them from the ⋮ menu.\n• Full backup (Settings > General > Backup): a file with all settings, lenses, presets and profiles. Save or share it, then restore it with Import file. Import also adds shared limit profiles."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
@@ -1933,19 +1933,19 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.Settings,
         title = "General settings",
-        summary = "• Haptics: control vibration and focus ring vibration switch separately.\n• Shutter sound and screen flash: feedback when a photo is taken.\n• Low-light shortcut: in the dark, a button opens another camera app, for example for night mode.\n• Min screen brightness: with the lock closed the screen stays at this value. With it open, the value applies only in the dark and automatic brightness works in daylight."
+        summary = "• Min screen brightness: with the lock closed the screen stays at this value. With it open, the value applies only in the dark and automatic brightness works in daylight.\n• Sound and haptics: control vibration, focus ring vibration, shutter sound and screen flash switch separately.\n• Low-light shortcut: in the dark, a button in the viewfinder opens another camera app, for example for night mode.\n• Backup, Help and Logs are at the bottom of this tab."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.PhotoLibrary,
         title = "Checking and editing photos",
-        summary = "Tap the thumbnail to open the last photo. Double-tap for 100 % view, pinch to zoom and drag to move. The edit button opens the DNG in Lightroom or another editor.\n\nThe first opening of a photo can take a moment. The app prepares previews in the background while you are not shooting, so going back to a photo is fast. They are deleted when you close the app; your DNG files stay."
+        summary = "Tap the thumbnail to open the last photo. Swipe left or right to browse the photos taken since you started the app. Double-tap for 100 % view, pinch to zoom and drag to move. The edit button opens the DNG in Lightroom or another editor.\n\nThe first opening of a photo can take a moment. The app prepares previews in the background while you are not shooting, so going back to a photo is fast. They are deleted when you close the app; your DNG files stay."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.Info,
         title = "Something does not work?",
-        summary = "Open Settings > Logs and use Share to send the diagnostic log. If the preview stops, the app reopens the camera by itself."
+        summary = "Open Settings > General > Logs and use Share to send the diagnostic log. If the preview stops, the app reopens the camera by itself."
     )
 }
 
