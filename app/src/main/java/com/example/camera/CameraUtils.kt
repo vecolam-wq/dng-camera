@@ -49,21 +49,23 @@ object CameraUtils {
     }
 
     /**
-     * Vzdialenosť ostrenia podľa kalibrácie snímača: presná hodnota, s vlnovkou pri odhade,
-     * a pri nekalibrovanom snímači len dioptrie (centimetre by klamali).
+     * Vzdialenosť ostrenia: pod 10 cm v mm (tam sa ostrí pomaly a jemne), inak cm a m.
+     * Odhad výrobcu má znak ~, nekalibrovaný snímač ≈ (len orientačný údaj).
      */
     fun formatFocusDistance(diopters: Float, calibration: Int): String {
-        if (calibration == CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED) {
-            return String.format(java.util.Locale.US, "%.2f dpt", diopters)
-        }
         if (diopters <= 0.05f) return "∞"
         val meters = 1f / diopters
         val text = when {
+            meters < 0.1f -> "${(meters * 1000).roundToInt()} mm"
             meters < 1f -> "${(meters * 100).roundToInt()} cm"
             else -> String.format(java.util.Locale.US, "%.2f m", meters)
         }
-        val isApproximate = calibration == CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_APPROXIMATE
-        return if (isApproximate) "~$text" else text
+        val prefix = when (calibration) {
+            CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_CALIBRATED -> ""
+            CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_APPROXIMATE -> "~"
+            else -> "≈"
+        }
+        return prefix + text
     }
 
     /** Polovica ostriaceho poľa ako zlomok snímača: ťuknutie cca 8 % záberu, lupa cca 3 % (jej stred). */

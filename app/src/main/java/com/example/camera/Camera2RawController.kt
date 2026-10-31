@@ -84,6 +84,9 @@ class Camera2RawController(
         private const val AF_SCAN_START_WAIT_MS = 500L
         private const val AF_SCAN_TIMEOUT_MS = 2_500L
 
+        // Čas na premeranie bielej: dovtedy sa výsledky ešte môžu týkať predchádzajúceho zámku
+        private const val AWB_REMEASURE_MS = 700L
+
         // Rezerva, aby automatika nenarážala na limit pri bežnom šume hodnoty
         private const val AF_LIMIT_MARGIN_DPT = 0.25f
 
@@ -141,6 +144,7 @@ class Camera2RawController(
 
     private var isTorchSuspendedForViewer: Boolean = false
     private var hasAwbConverged: Boolean = false
+    @Volatile private var awbRemeasureUntilMs = 0L
     private var lastAwbGains: RggbChannelVector? = null
     private var lastAwbTransform: ColorSpaceTransform? = null
 
@@ -1342,9 +1346,12 @@ class Camera2RawController(
             val awbTransform = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM)
             if (awbGains != null) lastAwbGains = awbGains
             if (awbTransform != null) lastAwbTransform = awbTransform
-            if (awbState == CaptureResult.CONTROL_AWB_STATE_CONVERGED || awbState == CaptureResult.CONTROL_AWB_STATE_LOCKED) {
+            val awbSettled = awbState == CaptureResult.CONTROL_AWB_STATE_CONVERGED ||
+                awbState == CaptureResult.CONTROL_AWB_STATE_LOCKED
+            if (awbSettled && System.currentTimeMillis() >= awbRemeasureUntilMs) {
                 if (!hasAwbConverged) {
                     hasAwbConverged = true
+                    CameraDiagnostics.log("AWB", "Biela ustálená: $awbGains")
                     if (_uiState.value.isAeLocked) {
                         updatePreviewExposure()
                     }
@@ -1966,6 +1973,12 @@ class Camera2RawController(
                 builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
                 markAfTriggered()
             }
+            // Biela sa premeria spolu s expozíciou a ostrením; zamkne sa až po ustálení
+            builder.set(CaptureRequest.CONTROL_AWB_LOCK, false)
+            hasAwbConverged = false
+            awbRemeasureUntilMs = System.currentTimeMillis() + AWB_REMEASURE_MS
+            CameraDiagnostics.log("AWB", "Premeranie bielej (podržanie prsta)")
+
             if (shouldLockAe) {
                 builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRect))
                 builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
@@ -2710,7 +2723,7 @@ class Camera2RawController(
 
                 CameraExperimental.applyToStillCapture(this, state)
 
-                if (state.isAeLocked) {
+                if (state.isAeLocked && hasAwbConverged) {
                     set(CaptureRequest.CONTROL_AWB_LOCK, true)
                 } else {
                     set(CaptureRequest.CONTROL_AWB_LOCK, false)

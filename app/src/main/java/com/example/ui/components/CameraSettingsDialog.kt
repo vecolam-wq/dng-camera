@@ -1828,7 +1828,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.CameraAlt,
         title = "Lenses: how to use it",
-        summary = "• Switch: shows or hides a lens in the viewfinder.\n• Tap a lens: rename it, change its sensor or remove it.\n• Closest focus: how near autofocus and the 1:1 ring may go. Phones often report a cautious value, so a lens can focus closer than declared. Test it, then set the value that gives you a sharp image. \"Use sensor value\" returns to the reported number.\n• Scan sensors: lists everything the phone offers, including hidden sensors. Tap one to add it.\n• + Add by ID: for a sensor the scan does not find.\n• Reset to automatic setup: discards your changes.\n\nIn the scan, DIRECT always uses that sensor. AUTO lets the phone switch lenses by itself, so prefer DIRECT. Focus distances marked ~ are the manufacturer's estimate."
+        summary = "• Switch: shows or hides a lens in the viewfinder.\n• Tap a lens: rename it, change its sensor or remove it.\n• Closest focus: how near autofocus and the 1:1 ring may go. Phones often report a cautious value, so a lens can focus closer than declared. Test it, then set the value that gives you a sharp image. \"Use sensor value\" returns to the reported number.\n• Scan sensors: lists everything the phone offers, including hidden sensors. Tap one to add it.\n• + Add by ID: for a sensor the scan does not find.\n• Reset to automatic setup: discards your changes.\n\nIn the scan, DIRECT always uses that sensor. AUTO lets the phone switch lenses by itself, so prefer DIRECT. Focus distances marked ~ are the manufacturer's estimate, ≈ means a rough guide only."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(

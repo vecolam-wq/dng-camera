@@ -28,6 +28,17 @@ class ShutterFeaturesTest {
     }
 
     @Test
+    fun focusDistanceFormatting() {
+        // Kalibrácia: 0 = nekalibrovaný, 1 = odhad, 2 = kalibrovaný
+        assertEquals("80 mm", CameraUtils.formatFocusDistance(12.5f, 2))
+        assertEquals("~45 cm", CameraUtils.formatFocusDistance(1f / 0.45f, 1))
+        assertEquals("≈85 mm", CameraUtils.formatFocusDistance(1f / 0.085f, 0))
+        assertEquals("≈16 cm", CameraUtils.formatFocusDistance(1f / 0.16f, 0))
+        assertEquals("≈2.00 m", CameraUtils.formatFocusDistance(0.5f, 0))
+        assertEquals("∞", CameraUtils.formatFocusDistance(0f, 0))
+    }
+
+    @Test
     fun focusBracketMainLens() {
         // 1x: stred 1 dpt (1 m), krok 0.30 dpt, najbližšie ostrenie 10 dpt
         val (near, mid, far) = CameraUtils.focusBracketDistances(1.0f, 0.30f, 10f)
