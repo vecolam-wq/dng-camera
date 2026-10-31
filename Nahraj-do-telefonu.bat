@@ -4,7 +4,7 @@ cd /d "%~dp0"
 set ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe
 
 "%ADB%" devices -l
-call gradlew.bat installDebug
+call "%~dp0gradlew.bat" installDebug
 if errorlevel 1 (
   echo.
   echo Instalacia zlyhala. Je telefon pripojeny a ladenie povolene?

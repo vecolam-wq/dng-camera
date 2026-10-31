@@ -6,7 +6,7 @@ if not exist keystore.env (
   pause
   exit /b 1
 )
-call gradlew.bat assembleRelease
+call "%~dp0gradlew.bat" assembleRelease
 if errorlevel 1 (
   pause
   exit /b 1
