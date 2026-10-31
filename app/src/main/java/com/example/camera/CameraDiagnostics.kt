@@ -41,12 +41,7 @@ object CameraDiagnostics {
             val dir = context.getExternalFilesDir(null) ?: context.filesDir
             logFile = File(dir, LOG_FILE_NAME)
 
-            // Veľký log sa presunie stranou, aby súbor nerástol donekonečna
-            logFile?.takeIf { it.length() > MAX_LOG_FILE_BYTES }?.let { current ->
-                val previous = File(dir, PREVIOUS_LOG_FILE_NAME)
-                previous.delete()
-                current.renameTo(previous)
-            }
+            rotateIfTooBig()
 
             // Append mode so past sessions and crash logs are preserved
             FileWriter(logFile, true).use { writer ->
@@ -88,6 +83,14 @@ object CameraDiagnostics {
         }
     }
 
+    /** Veľký log sa presunie stranou a nahradí starší, spolu teda zaberú najviac dva limity. */
+    private fun rotateIfTooBig() {
+        val current = logFile?.takeIf { it.length() > MAX_LOG_FILE_BYTES } ?: return
+        val previous = File(current.parentFile, PREVIOUS_LOG_FILE_NAME)
+        previous.delete()
+        current.renameTo(previous)
+    }
+
     @Synchronized
     fun log(category: String, message: String) {
         if (!isEnabled) return
@@ -104,6 +107,8 @@ object CameraDiagnostics {
         }
 
         try {
+            // Časozber môže bežať celé hodiny, kontrola iba pri štarte by nestačila
+            rotateIfTooBig()
             logFile?.let { file ->
                 FileWriter(file, true).use { writer ->
                     writer.write(formattedLine + "\n")
@@ -140,6 +145,7 @@ object CameraDiagnostics {
                 FileWriter(it, false).use { writer ->
                     writer.write("=== LOG CLEARED: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())} ===\n")
                 }
+                File(it.parentFile, PREVIOUS_LOG_FILE_NAME).delete()
             }
             lastEvaluationSummary = "Log has been cleared."
         } catch (e: Exception) {
