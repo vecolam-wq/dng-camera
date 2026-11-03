@@ -129,6 +129,8 @@ import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.camera.CameraUiState
@@ -173,7 +175,10 @@ fun CameraScreen(
 
     val minBrightness = uiStateForBrightness.viewfinderMinBrightness
     val brightnessLocked = uiStateForBrightness.isViewfinderBrightnessLocked
-    DisposableEffect(minBrightness, brightnessLocked) {
+    // Snímač svetla beží iba s aplikáciou na obrazovke
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    DisposableEffect(minBrightness, brightnessLocked, isResumed) {
         view.keepScreenOn = true
         val noOverride = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         fun setBrightness(value: Float) {
@@ -197,7 +202,7 @@ fun CameraScreen(
             }
             override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
         }
-        val useFloor = minBrightness > 0f && !brightnessLocked && lightSensor != null
+        val useFloor = isResumed && minBrightness > 0f && !brightnessLocked && lightSensor != null
         if (useFloor) {
             sensorManager.registerListener(listener, lightSensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
         }
@@ -233,6 +238,7 @@ fun CameraScreen(
     var resumeCounter by remember { mutableIntStateOf(0) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onAppResumed()
         viewModel.dismissError()
         viewModel.refreshCameras()
         viewModel.checkLastSavedResultExists()
@@ -241,6 +247,7 @@ fun CameraScreen(
 
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         viewModel.onSurfaceDestroyed()
+        viewModel.onAppPaused()
     }
 
     Box(
@@ -1966,8 +1973,8 @@ private fun FullscreenPhotoViewer(
                         .background(RawDarkBackground.copy(alpha = 0.75f))
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close preview",
+                        imageVector = Icons.Default.CameraAlt,
+                        contentDescription = "Back to camera",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )

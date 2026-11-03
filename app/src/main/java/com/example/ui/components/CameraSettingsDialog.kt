@@ -1939,7 +1939,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.PhotoLibrary,
         title = "Checking and editing photos",
-        summary = "Tap the thumbnail to open the last photo. Swipe left or right to browse the photos taken since you started the app. Tap or double-tap to zoom in, up to about 100 %, and back. Pinch to zoom and drag to move. The share button opens the DNG in Lightroom or another editor.\n\nThis preview is for checking focus and exposure. Its colors can differ from your editor.\n\nThe first opening of a photo can take a moment. The app prepares previews in the background while you are not shooting, so going back to a photo is fast. Timelapse frames are not prepared. Previews are deleted when you close the app; your DNG files stay."
+        summary = "Tap the thumbnail to open the last photo. Swipe left or right to browse the photos taken since you started the app. Tap or double-tap to zoom in, up to about 100 %, and back. Pinch to zoom and drag to move. The share button opens the DNG in Lightroom or another editor, the camera icon returns to the viewfinder. If you leave the app for more than a minute, it opens in the camera.\n\nThis preview is for checking focus and exposure. Its colors can differ from your editor.\n\nThe first opening of a photo can take a moment. The app prepares previews in the background while you are not shooting, so going back to a photo is fast. Timelapse frames are not prepared. Previews are deleted when you close the app; your DNG files stay."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(

@@ -39,6 +39,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.onSurfaceDestroyed()
     }
 
+    fun onAppPaused() {
+        controller.onAppPaused()
+    }
+
+    fun onAppResumed() {
+        controller.onAppResumed()
+    }
+
     fun getOptimalPreviewSize(isLandscape: Boolean = false): Size? {
         return controller.getOptimalPreviewSize(isLandscape)
     }

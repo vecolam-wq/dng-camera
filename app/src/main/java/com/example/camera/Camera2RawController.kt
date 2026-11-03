@@ -93,6 +93,8 @@ class Camera2RawController(
         // Obnova kamery: po tomto čase bez snímky náhľadu sa kamera otvorí znova
         private const val FRAME_STALL_LIMIT_MS = 6_000L
         private const val MAX_CAMERA_REOPEN_ATTEMPTS = 3
+        /** Toľko môže byť aplikácia na pozadí, aby sa po návrate ostal otvorený náhľad fotky. */
+        private const val VIEWER_KEEP_IN_BACKGROUND_MS = 60_000L
     }
 
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -193,6 +195,7 @@ class Camera2RawController(
     private var frameWatchdogJob: Job? = null
     private var activeLens: CameraSensorInfo? = null
     private var lastLoggedAfDistance: Float? = null
+    private var pausedAtMs = 0L
 
     init {
         val crashPrefs = context.getSharedPreferences("camera_settings_prefs", Context.MODE_PRIVATE)
@@ -1020,6 +1023,32 @@ class Camera2RawController(
 
     fun hasPreviewSurface(): Boolean = previewSurface != null
 
+    /** Aplikácia odišla do pozadia. Kameru zavrie onSurfaceDestroyed, tu sa vypne všetko ostatné. */
+    fun onAppPaused() {
+        pausedAtMs = System.currentTimeMillis()
+        try {
+            orientationEventListener.disable()
+        } catch (_: Exception) {}
+        frameWatchdogJob?.cancel()
+        frameWatchdogJob = null
+        DngPreviewCache.setPaused(true)
+        CameraDiagnostics.log("LIFECYCLE", "App paused: orientation sensor, watchdog and preview cache stopped")
+    }
+
+    /** Krátky odchod (napr. zdieľanie do Lightroomu) nechá náhľad fotky otvorený, po dlhšom sa otvorí fotoaparát. */
+    fun onAppResumed() {
+        try {
+            orientationEventListener.enable()
+        } catch (_: Exception) {}
+        DngPreviewCache.setPaused(false)
+        val awayMs = if (pausedAtMs > 0L) System.currentTimeMillis() - pausedAtMs else 0L
+        pausedAtMs = 0L
+        if (awayMs > VIEWER_KEEP_IN_BACKGROUND_MS && _uiState.value.isFullscreenViewerOpen) {
+            closeFullscreenViewer()
+        }
+        CameraDiagnostics.log("LIFECYCLE", "App resumed after ${awayMs / 1000} s")
+    }
+
     fun onSurfaceDestroyed() {
         cameraRecoveryJob?.cancel()
         previewSurface = null
@@ -1310,7 +1339,14 @@ class Camera2RawController(
                 addTarget(surface)
                 set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
 
-                if (hasAutofocus) {
+                // Po návrate do aplikácie sa zamknuté ostrenie obnoví, inak by sa prepol na spojité
+                val lockedFocus = lastFocusDistance?.takeIf { isManualFocusActive || _uiState.value.isAfLocked }
+                if (hasAutofocus && lockedFocus != null) {
+                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                    set(CaptureRequest.LENS_FOCUS_DISTANCE, lockedFocus)
+                    isManualFocusActive = true
+                    CameraDiagnostics.log("DMF_FOCUS", "[camera ${camera.id}] Locked focus restored at $lockedFocus dpt")
+                } else if (hasAutofocus) {
                     set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 } else {
                     set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)

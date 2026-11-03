@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.Executors
@@ -39,6 +41,12 @@ object DngPreviewCache {
     private val queue = ArrayDeque<DngSaveResult>()
     private var workerRunning = false
     @Volatile private var decodingFile: File? = null
+    private val isPaused = MutableStateFlow(false)
+
+    /** Na pozadí sa nedekóduje, práca čaká bez budenia procesora, kým sa aplikácia nevráti. */
+    fun setPaused(paused: Boolean) {
+        isPaused.value = paused
+    }
 
     private fun dir(context: Context) = File(context.cacheDir, "preview_cache").apply { mkdirs() }
 
@@ -106,6 +114,7 @@ object DngPreviewCache {
         }
         scope.launch {
             while (true) {
+                isPaused.first { !it }
                 while (isBusy()) delay(BUSY_POLL_MS)
                 val next = synchronized(queue) {
                     queue.removeFirstOrNull().also { if (it == null) workerRunning = false }
