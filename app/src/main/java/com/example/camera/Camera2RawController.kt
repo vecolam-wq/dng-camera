@@ -1802,16 +1802,9 @@ class Camera2RawController(
         val meteringRect = meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray)
 
         val isAeCurrentlyLocked = _uiState.value.isAeLocked
-        val supportsMacro = isMacroAfSupported()
-        val afMode = if (supportsMacro) {
-            CaptureRequest.CONTROL_AF_MODE_MACRO
-        } else {
-            CaptureRequest.CONTROL_AF_MODE_AUTO
-        }
-        CameraDiagnostics.log(
-            "AF_MACRO",
-            "onTapToFocus: using ${if (supportsMacro) "CONTROL_AF_MODE_MACRO" else "CONTROL_AF_MODE_AUTO"} [camera ${cameraDevice?.id}, lens ${activeLens?.label}]"
-        )
+        // MACRO hľadá iba nablízku a vzdialený objekt by nenašiel; najbližšie ostrenie stráži limit objektívu
+        val afMode = CaptureRequest.CONTROL_AF_MODE_AUTO
+        CameraDiagnostics.log("AF_MODE", "onTapToFocus: CONTROL_AF_MODE_AUTO [camera ${cameraDevice?.id}, lens ${activeLens?.label}]")
 
         _uiState.update {
             it.copy(
@@ -1882,18 +1875,11 @@ class Camera2RawController(
         val activeArray = currentActiveArray ?: return
 
         val meteringRect = meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray, CameraUtils.LOUPE_AF_DIVISOR)
-        CameraDiagnostics.log("AF_REGION", "Lupa: bod [${touchX.toInt()}, ${touchY.toInt()}] v náhľade ${viewWidth}x$viewHeight -> oblasť ${meteringRect.rect} z $activeArray")
+        CameraDiagnostics.log("AF_REGION", "Loupe: point [${touchX.toInt()}, ${touchY.toInt()}] in preview ${viewWidth}x$viewHeight -> region ${meteringRect.rect} of $activeArray")
 
-        val supportsMacro = isMacroAfSupported()
-        val afMode = if (supportsMacro) {
-            CaptureRequest.CONTROL_AF_MODE_MACRO
-        } else {
-            CaptureRequest.CONTROL_AF_MODE_AUTO
-        }
-        CameraDiagnostics.log(
-            "AF_MACRO",
-            "refocusAtLoupe: using ${if (supportsMacro) "CONTROL_AF_MODE_MACRO" else "CONTROL_AF_MODE_AUTO"} [camera ${cameraDevice?.id}, lens ${activeLens?.label}]"
-        )
+        // MACRO hľadá iba nablízku a vzdialený objekt by nenašiel; najbližšie ostrenie stráži limit objektívu
+        val afMode = CaptureRequest.CONTROL_AF_MODE_AUTO
+        CameraDiagnostics.log("AF_MODE", "refocusAtLoupe: CONTROL_AF_MODE_AUTO [camera ${cameraDevice?.id}, lens ${activeLens?.label}]")
 
         // Keep AE lock intact, unlock AF temporarily to focus on loupe center
         _uiState.update { it.copy(isAfLocked = false, isFocused = false, isFocusFailed = false) }
