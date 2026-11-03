@@ -1007,7 +1007,7 @@ private fun ViewfinderSurface(
                 if (optimalSize != null) {
                     tv.surfaceTexture?.setDefaultBufferSize(optimalSize.width, optimalSize.height)
                 }
-                CameraDiagnostics.log("RESUME", "TextureView dostupný po ${attempt * 100} ms, otváram kameru")
+                CameraDiagnostics.log("RESUME", "TextureView available after ${attempt * 100} ms, opening the camera")
                 viewModel.onSurfaceAvailable(Surface(tv.surfaceTexture), tv.surfaceTexture)
                 return@LaunchedEffect
             }
@@ -1015,7 +1015,7 @@ private fun ViewfinderSurface(
             delay(100)
         }
         if (!viewModel.controller.hasPreviewSurface()) {
-            CameraDiagnostics.log("RESUME", "TextureView nedostupný ani po 3 s, vytváram nový")
+            CameraDiagnostics.log("RESUME", "TextureView still unavailable after 3 s, creating a new one")
             surfaceGeneration++
         }
     }
@@ -1834,7 +1834,7 @@ private fun GalleryThumbnailButton(
                         } else null
                     }
                 } catch (e: Exception) {
-                    Log.w("CameraScreen", "Nepodarilo sa načítať thumbnail", e)
+                    Log.w("CameraScreen", "Failed to load the thumbnail", e)
                 }
             }
         }
@@ -1966,7 +1966,7 @@ private fun FullscreenPhotoViewer(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Zavrieť náhľad",
+                        contentDescription = "Close preview",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1991,14 +1991,14 @@ private fun FullscreenPhotoViewer(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
 
-                        val chooser = Intent.createChooser(editIntent, "Otvoriť v editore (Lightroom, Snapseed...)").apply {
+                        val chooser = Intent.createChooser(editIntent, "Open in editor (Lightroom, Snapseed…)").apply {
                             putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(lrSendIntent))
                         }
 
                         try {
                             context.startActivity(chooser)
                         } catch (e: Exception) {
-                            Log.e("CameraScreen", "Nepodarilo sa otvoriť RAW editor", e)
+                            Log.e("CameraScreen", "Failed to open the RAW editor", e)
                         }
                     },
                     modifier = Modifier
@@ -2008,7 +2008,7 @@ private fun FullscreenPhotoViewer(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
-                        contentDescription = "Otvoriť v editore",
+                        contentDescription = "Open in editor",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
@@ -2173,7 +2173,7 @@ private fun FullscreenPhotoPage(
             )
         } else {
             Text(
-                text = if (isMissing) "The file no longer exists in storage" else "Načítavam náhľad...",
+                text = if (isMissing) "The file no longer exists in storage" else "Loading preview…",
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace

@@ -88,7 +88,7 @@ fun ShutterButton(
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        CameraDiagnostics.logShutterGesture("DOWN", "Pozícia: [${down.position.x}, ${down.position.y}]")
+                        CameraDiagnostics.logShutterGesture("DOWN", "Position: [${down.position.x}, ${down.position.y}]")
 
                         val centerPx = Offset(size.width / 2f, size.height / 2f)
                         val thresholdPx = with(density) { 26.dp.toPx() }
@@ -111,18 +111,18 @@ fun ShutterButton(
 
                         if (longPressChange == null) {
                             // Krátky dotyk
-                            CameraDiagnostics.logShutterGesture("TAP", "Krátky dotyk vyhodnotený ako klik")
+                            CameraDiagnostics.logShutterGesture("TAP", "Short touch treated as a tap")
                             if (currentUiState.isShutterModeSelectorOpen) {
                                 currentOnToggleSelector(false)
-                                CameraDiagnostics.logShutterSelector(false, "Zatvorenie klikom na spúšť")
+                                CameraDiagnostics.logShutterSelector(false, "Closed by tapping the shutter")
                             } else {
                                 currentOnShutterClick()
                             }
                         } else {
                             // Dlhé stlačenie potvrdené – otvoríme kruhový volič
-                            CameraDiagnostics.logShutterGesture("LONG_PRESS", "Dlhé podržanie potvrdené")
+                            CameraDiagnostics.logShutterGesture("LONG_PRESS", "Long press confirmed")
                             currentOnToggleSelector(true)
-                            CameraDiagnostics.logShutterSelector(true, "Otvorený kruhový volič")
+                            CameraDiagnostics.logShutterSelector(true, "Mode wheel opened")
 
                             var hasDraggedOutside = false
                             var currentTarget: ShutterMode? = null
@@ -150,7 +150,7 @@ fun ShutterButton(
                                     awaitPointerEvent(PointerEventPass.Main)
                                 }
                                 if (event == null) {
-                                    if (target != null) commitTarget(target, "Podržanie prsta na režime")
+                                    if (target != null) commitTarget(target, "Finger held on a mode")
                                     continue
                                 }
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -173,13 +173,13 @@ fun ShutterButton(
                                 if (!change.pressed) {
                                     if (hasDraggedOutside && currentTarget != null) {
                                         // Potiahnuté k režimu -> aktivujeme a zatvoríme
-                                        CameraDiagnostics.logShutterGesture("UP_DRAG", "Uvoľnenie po potiahnutí na režime: $currentTarget")
+                                        CameraDiagnostics.logShutterGesture("UP_DRAG", "Released after dragging to mode: $currentTarget")
                                         currentOnSetShutterMode(currentTarget)
                                         CameraDiagnostics.logShutterModeChange(currentUiState.shutterMode.name, currentTarget.name, "Drag-to-select")
                                         currentOnToggleSelector(false)
                                     } else {
                                         // Pustené na mieste -> menu ZOSTÁVA OTVORENÉ pre ťuknutie
-                                        CameraDiagnostics.logShutterGesture("UP_HOLD", "Pustenie bez potiahnutia – volič zostáva otvorený")
+                                        CameraDiagnostics.logShutterGesture("UP_HOLD", "Released without dragging, the wheel stays open")
                                     }
                                     dragHighlightedMode = null
                                     change.consume()
@@ -188,7 +188,7 @@ fun ShutterButton(
                                     if (hasDraggedOutside) {
                                         val newTarget = calculateTargetMode(change.position)
                                         if (newTarget != currentTarget) {
-                                            CameraDiagnostics.logShutterGesture("DRAG_MOVE", "Cieľ: $newTarget")
+                                            CameraDiagnostics.logShutterGesture("DRAG_MOVE", "Target: $newTarget")
                                             currentTarget = newTarget
                                             targetSinceMs = System.currentTimeMillis()
                                             dragHighlightedMode = newTarget
@@ -328,7 +328,7 @@ fun ShutterButton(
                         .clip(CircleShape)
                         .background(if (isTlActive) RawAmber else RawSurfaceDark)
                         .clickable {
-                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.TIMELAPSE.name, "Tap na ikonu Časozber")
+                            CameraDiagnostics.logShutterModeChange(uiState.shutterMode.name, ShutterMode.TIMELAPSE.name, "Tap on the Timelapse icon")
                             onSetShutterMode(ShutterMode.TIMELAPSE)
                             onToggleSelector(false)
                         },

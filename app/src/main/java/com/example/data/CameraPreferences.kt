@@ -99,7 +99,7 @@ class CameraPreferences(context: Context) {
         return try {
             LensConfig.fromJson(json).takeIf { it.isNotEmpty() }
         } catch (e: Exception) {
-            android.util.Log.e("CameraPreferences", "Chyba načítania zostavy objektívov", e)
+            android.util.Log.e("CameraPreferences", "Failed to load the lens setup", e)
             null
         }
     }
@@ -129,7 +129,7 @@ class CameraPreferences(context: Context) {
             val jsonArray = org.json.JSONArray(jsonStr)
             (0 until jsonArray.length()).map { SettingsBackup.limitsProfileFromJson(jsonArray.getJSONObject(it)) }
         } catch (e: Exception) {
-            android.util.Log.e("CameraPreferences", "Chyba načítania JSON profilov", e)
+            android.util.Log.e("CameraPreferences", "Failed to load JSON profiles", e)
             emptyList()
         }
     }

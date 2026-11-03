@@ -755,7 +755,7 @@ class Camera2RawController(
 
             val discoveredList = loadLensEntries().mapNotNull { sensorInfoFor(it) }.ifEmpty {
                 // Zostava z iného telefónu alebo neplatné ID: navrhnúť novú
-                CameraDiagnostics.log("LENS_DISCOVERY", "Uložená zostava sa nedá použiť, navrhujem novú")
+                CameraDiagnostics.log("LENS_DISCOVERY", "Saved lens setup is not usable, proposing a new one")
                 val fresh = LensConfig.autoAssign(scanSensors(), preferences.getHiddenCameraIds())
                 preferences.setLensEntries(fresh)
                 fresh.mapNotNull { sensorInfoFor(it) }
@@ -873,7 +873,7 @@ class Camera2RawController(
         preferences.getLensEntries()?.let { return it }
         val entries = LensConfig.autoAssign(scanSensors(), preferences.getHiddenCameraIds())
         preferences.setLensEntries(entries)
-        CameraDiagnostics.log("LENS_DISCOVERY", "Navrhnutá zostava: ${entries.joinToString { "${it.label}=${it.cameraId}" }}")
+        CameraDiagnostics.log("LENS_DISCOVERY", "Proposed lens setup: ${entries.joinToString { "${it.label}=${it.cameraId}" }}")
         return entries
     }
 
@@ -909,7 +909,7 @@ class Camera2RawController(
                     ?: CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED
             )
         } catch (e: Exception) {
-            CameraDiagnostics.log("LENS_DISCOVERY", "Snímač ${entry.cameraId} (${entry.label}) nie je dostupný: ${e.message}")
+            CameraDiagnostics.log("LENS_DISCOVERY", "Sensor ${entry.cameraId} (${entry.label}) is not available: ${e.message}")
             null
         }
     }
@@ -1031,13 +1031,13 @@ class Camera2RawController(
     private fun scheduleCameraRecovery(reason: String) {
         if (previewSurface == null || cameraRecoveryJob?.isActive == true) return
         if (cameraReopenAttempts >= MAX_CAMERA_REOPEN_ATTEMPTS) {
-            CameraDiagnostics.log("CAMERA_RECOVERY", "Vzdávam obnovu po $cameraReopenAttempts pokusoch: $reason")
+            CameraDiagnostics.log("CAMERA_RECOVERY", "Giving up recovery after $cameraReopenAttempts attempts: $reason")
             _uiState.update { it.copy(errorMessage = "The camera stopped responding. Reopen the app.") }
             return
         }
         cameraReopenAttempts++
         val attempt = cameraReopenAttempts
-        CameraDiagnostics.log("CAMERA_RECOVERY", "Pokus $attempt/$MAX_CAMERA_REOPEN_ATTEMPTS: $reason")
+        CameraDiagnostics.log("CAMERA_RECOVERY", "Attempt $attempt/$MAX_CAMERA_REOPEN_ATTEMPTS: $reason")
         cameraRecoveryJob = coroutineScope.launch {
             delay(500L * attempt)
             if (previewSurface != null) reopenCurrentCamera()
@@ -1060,7 +1060,7 @@ class Camera2RawController(
                 val silence = now - lastFrameAtMs
                 if (silence > limit) {
                     lastFrameAtMs = now
-                    scheduleCameraRecovery("žiadna snímka náhľadu ${silence} ms (kamera ${cameraDevice?.id})")
+                    scheduleCameraRecovery("no preview frame for ${silence} ms (camera ${cameraDevice?.id})")
                 }
             }
         }
@@ -1196,7 +1196,7 @@ class Camera2RawController(
                     val wasCurrent = cameraDevice == camera
                     camera.close()
                     if (wasCurrent) cameraDevice = null
-                    CameraDiagnostics.log("CAMERA_RECOVERY", "Kamera ${camera.id} odpojená systémom")
+                    CameraDiagnostics.log("CAMERA_RECOVERY", "Camera ${camera.id} disconnected by the system")
                     if (wasCurrent) coroutineScope.launch { scheduleCameraRecovery("odpojenie kamery ${camera.id}") }
                 }
 
@@ -1204,11 +1204,11 @@ class Camera2RawController(
                     val wasCurrent = cameraDevice == camera || cameraDevice == null
                     camera.close()
                     if (cameraDevice == camera) cameraDevice = null
-                    CameraDiagnostics.log("CAMERA_RECOVERY", "Chyba kamery ${camera.id}, kód $error")
+                    CameraDiagnostics.log("CAMERA_RECOVERY", "Camera ${camera.id} error, code $error")
                     if (onFail != null) {
                         onFail()
                     } else if (wasCurrent) {
-                        coroutineScope.launch { scheduleCameraRecovery("chyba kamery ${camera.id}, kód $error") }
+                        coroutineScope.launch { scheduleCameraRecovery("camera ${camera.id} error, code $error") }
                     }
                 }
             }, backgroundHandler)
@@ -1357,7 +1357,7 @@ class Camera2RawController(
             if (awbSettled && System.currentTimeMillis() >= awbRemeasureUntilMs) {
                 if (!hasAwbConverged) {
                     hasAwbConverged = true
-                    CameraDiagnostics.log("AWB", "Biela ustálená: $awbGains")
+                    CameraDiagnostics.log("AWB", "White balance settled: $awbGains")
                     if (_uiState.value.isAeLocked) {
                         updatePreviewExposure()
                     }
@@ -1983,7 +1983,7 @@ class Camera2RawController(
             builder.set(CaptureRequest.CONTROL_AWB_LOCK, false)
             hasAwbConverged = false
             awbRemeasureUntilMs = System.currentTimeMillis() + AWB_REMEASURE_MS
-            CameraDiagnostics.log("AWB", "Premeranie bielej (podržanie prsta)")
+            CameraDiagnostics.log("AWB", "Re-measuring white balance (long press)")
 
             if (shouldLockAe) {
                 builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRect))

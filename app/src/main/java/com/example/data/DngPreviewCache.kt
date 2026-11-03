@@ -91,7 +91,7 @@ object DngPreviewCache {
             trim(context)
         } catch (e: Exception) {
             temp.delete()
-            CameraDiagnostics.log("PREVIEW_CACHE", "Uloženie náhľadu zlyhalo: ${e.message}")
+            CameraDiagnostics.log("PREVIEW_CACHE", "Saving the preview failed: ${e.message}")
         }
     }
 
@@ -124,10 +124,10 @@ object DngPreviewCache {
             val bitmap = decodeFull(context, result) ?: return
             store(context, result, bitmap)
             bitmap.recycle()
-            CameraDiagnostics.log("PREVIEW_CACHE", "${result.fileName}: pripravené za ${System.currentTimeMillis() - started} ms, ${file.length() / 1024} kB")
+            CameraDiagnostics.log("PREVIEW_CACHE", "${result.fileName}: ready in ${System.currentTimeMillis() - started} ms, ${file.length() / 1024} kB")
         } catch (e: Throwable) {
             // Vrátane OutOfMemoryError: náhľad nie je dôležitejší než fotenie
-            CameraDiagnostics.log("PREVIEW_CACHE", "${result.fileName}: príprava zlyhala: ${e.message}")
+            CameraDiagnostics.log("PREVIEW_CACHE", "${result.fileName}: preparation failed: ${e.message}")
         } finally {
             decodingFile = null
         }

@@ -78,7 +78,7 @@ class DngStorageService(private val context: Context) {
             }
 
             CameraDiagnostics.log("ORIENTATION", "Sensor: $sensorOrientation°, Device: $deviceRotationDegrees°, Calculated: $photoRotation°, ExifTag: $exifOrientation")
-            Log.d(TAG, "Zápis DNG: model=${Build.MODEL}, make=${Build.MANUFACTURER}, rotácia=$photoRotation°, exifTag=$exifOrientation")
+            Log.d(TAG, "Writing DNG: model=${Build.MODEL}, make=${Build.MANUFACTURER}, rotation=$photoRotation°, exifTag=$exifOrientation")
 
             // 1. Zápis surových dát pomocou DngCreator (plná matica bez orezania a As-Shot WB)
             FileOutputStream(tempFile).use { fos ->
@@ -99,7 +99,7 @@ class DngStorageService(private val context: Context) {
                 exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "DNG Camera")
                 exif.saveAttributes()
             } catch (e: Exception) {
-                Log.w(TAG, "ExifInterface saveAttributes zlyhalo", e)
+                Log.w(TAG, "ExifInterface saveAttributes failed", e)
             }
 
             val fileSize = tempFile.length()
@@ -138,7 +138,7 @@ class DngStorageService(private val context: Context) {
             }
 
             val formattedSize = formatFileSize(fileSize)
-            Log.d(TAG, "DNG úspešne uložené: $fileName ($formattedSize), profil: $profileName")
+            Log.d(TAG, "DNG saved: $fileName ($formattedSize), profile: $profileName")
             Result.success(
                 DngSaveResult(
                     fileName = fileName,
@@ -153,10 +153,10 @@ class DngStorageService(private val context: Context) {
                 )
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Chyba pri zápise RAW DNG", e)
+            Log.e(TAG, "Writing the RAW DNG failed", e)
             Result.failure(e)
         } finally {
-            try { image.close() } catch (e: Exception) { Log.w(TAG, "Chyba pri zatváraní Image buffera", e) }
+            try { image.close() } catch (e: Exception) { Log.w(TAG, "Closing the Image buffer failed", e) }
             try { if (tempFile.exists()) tempFile.delete() } catch (_: Exception) {}
         }
     }
