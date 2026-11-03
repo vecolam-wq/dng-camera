@@ -6,6 +6,9 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** Kalibračný bod vzdialenosti: čo hlásil telefón a skutočná vzdialenosť, oboje v dioptriách. */
+data class FocusCalPoint(val reportedDpt: Float, val realDpt: Float)
+
 /** Jeden objektív v používateľskej zostave. Ukladá sa do preferencií, a tým aj do zálohy. */
 data class LensEntry(
     val key: String,                // Stabilný kľúč, viažu sa naň limity a predvoľby
@@ -13,7 +16,8 @@ data class LensEntry(
     val parentId: String? = null,   // Logická kamera, cez ktorú je snímač dostupný (null = otvára sa priamo)
     val label: String,
     val enabled: Boolean = true,
-    val closeFocusCm: Int? = null   // null = hodnota nahlásená snímačom
+    val closeFocusCm: Int? = null,  // null = hodnota nahlásená snímačom
+    val distanceCalibration: List<FocusCalPoint> = emptyList()   // prázdne = údaje telefónu
 )
 
 /** Údaje o snímači zistené skenovaním. */
@@ -119,6 +123,40 @@ object LensConfig {
     fun closeFocusDiopters(closeFocusCm: Int?, sensorMinDpt: Float): Float =
         if (closeFocusCm != null && closeFocusCm > 0) 100f / closeFocusCm else sensorMinDpt
 
+    /**
+     * Hodnota telefónu prepočítaná na skutočnú vzdialenosť (dpt). Za najvzdialenejším bodom smeruje prepočet
+     * k nekonečnu telefónu (0 = 0): predĺžiť blízky úsek až po nekonečno by v diaľke dalo nezmysly.
+     * Bližšie než najbližší bod pokračuje krajný úsek.
+     */
+    fun calibratedDiopters(points: List<FocusCalPoint>, reportedDpt: Float): Float =
+        interpolate(withInfinity(points).map { it.reportedDpt to it.realDpt }, reportedDpt)
+
+    /** Opačný prepočet: skutočná vzdialenosť (dpt) na hodnotu, ktorú treba poslať telefónu. */
+    fun reportedDiopters(points: List<FocusCalPoint>, realDpt: Float): Float =
+        interpolate(withInfinity(points).map { it.realDpt to it.reportedDpt }, realDpt)
+
+    private fun withInfinity(points: List<FocusCalPoint>): List<FocusCalPoint> =
+        if (points.isEmpty() || points.any { it.realDpt <= 0f || it.reportedDpt <= 0f }) points
+        else points + FocusCalPoint(reportedDpt = 0f, realDpt = 0f)
+
+    /** Bližšia skutočná vzdialenosť musí dať vyššiu hodnotu telefónu, inak body nepatria k sebe. */
+    fun isCalibrationConsistent(points: List<FocusCalPoint>): Boolean =
+        points.sortedBy { it.realDpt }.zipWithNext().all { (a, b) -> b.realDpt > a.realDpt && b.reportedDpt > a.reportedDpt }
+
+    private fun interpolate(pairs: List<Pair<Float, Float>>, x: Float): Float {
+        if (pairs.isEmpty()) return x
+        val sorted = pairs.sortedBy { it.first }
+        if (sorted.size == 1) {
+            val (px, py) = sorted[0]
+            return if (px > 0f) (x * py / px).coerceAtLeast(0f) else x
+        }
+        val i = sorted.indexOfLast { it.first <= x }.coerceIn(0, sorted.size - 2)
+        val (x0, y0) = sorted[i]
+        val (x1, y1) = sorted[i + 1]
+        val y = if (x1 - x0 > 1e-6f) y0 + (x - x0) * (y1 - y0) / (x1 - x0) else y0
+        return y.coerceAtLeast(0f)
+    }
+
     fun describe(s: SensorSpec): String =
         String.format(Locale.US, "%.1f mm · RAW %dx%d", s.focalMm, s.rawWidth, s.rawHeight)
 
@@ -132,6 +170,13 @@ object LensConfig {
                 .put("enabled", e.enabled)
             e.parentId?.let { obj.put("parentId", it) }
             e.closeFocusCm?.let { obj.put("closeFocusCm", it) }
+            if (e.distanceCalibration.isNotEmpty()) {
+                val points = JSONArray()
+                e.distanceCalibration.forEach {
+                    points.put(JSONObject().put("reportedDpt", it.reportedDpt.toDouble()).put("realDpt", it.realDpt.toDouble()))
+                }
+                obj.put("distanceCalibration", points)
+            }
             arr.put(obj)
         }
         return arr.toString()
@@ -147,7 +192,13 @@ object LensConfig {
                 parentId = if (o.has("parentId")) o.getString("parentId") else null,
                 label = o.getString("label"),
                 enabled = o.optBoolean("enabled", true),
-                closeFocusCm = if (o.has("closeFocusCm")) o.getInt("closeFocusCm") else null
+                closeFocusCm = if (o.has("closeFocusCm")) o.getInt("closeFocusCm") else null,
+                distanceCalibration = o.optJSONArray("distanceCalibration")?.let { points ->
+                    (0 until points.length()).map { j ->
+                        val p = points.getJSONObject(j)
+                        FocusCalPoint(p.getDouble("reportedDpt").toFloat(), p.getDouble("realDpt").toFloat())
+                    }
+                } ?: emptyList()
             )
         }
     }

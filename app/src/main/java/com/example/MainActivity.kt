@@ -85,7 +85,8 @@ class MainActivity : ComponentActivity() {
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
-            cameraViewModel.takePicture()
+            // Uspatú kameru tlačidlo iba zobudí, nefotí
+            if (!cameraViewModel.wakeIfAsleep()) cameraViewModel.takePicture()
             return true
         }
         return super.onKeyDown(keyCode, event)

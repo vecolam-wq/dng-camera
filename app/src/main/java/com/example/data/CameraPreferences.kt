@@ -247,6 +247,9 @@ class CameraPreferences(context: Context) {
 
     fun getViewfinderMinBrightness(): Float = prefs.getFloat("viewfinder_min_brightness", 0f)
     fun setViewfinderMinBrightness(value: Float) = prefs.edit().putFloat("viewfinder_min_brightness", value).apply()
+
+    fun getIdleSleepSeconds(): Int = prefs.getInt("idle_sleep_seconds", 120)
+    fun setIdleSleepSeconds(value: Int) = prefs.edit().putInt("idle_sleep_seconds", value).apply()
 }
 
 data class LensLimitItem(

@@ -195,6 +195,8 @@ fun CameraSettingsDialog(
     onToggleShadingModeOff: (Boolean) -> Unit = {},
     viewfinderMinBrightness: Float = 0f,
     onChangeViewfinderMinBrightness: (Float) -> Unit = {},
+    idleSleepSeconds: Int = 120,
+    onChangeIdleSleepSeconds: (Int) -> Unit = {},
     onSwapQuickPresets: (Int, Int) -> Unit = { _, _ -> },
     onToggleVisibility: (String, Boolean) -> Unit,
     onSelectMaxIso: (Int) -> Unit,
@@ -459,6 +461,8 @@ fun CameraSettingsDialog(
                             onToggleShadingModeOff = onToggleShadingModeOff,
                             viewfinderMinBrightness = viewfinderMinBrightness,
                             onChangeViewfinderMinBrightness = onChangeViewfinderMinBrightness,
+                            idleSleepSeconds = idleSleepSeconds,
+                            onChangeIdleSleepSeconds = onChangeIdleSleepSeconds,
                             isViewfinderBrightnessLocked = isViewfinderBrightnessLocked,
                             onToggleViewfinderBrightnessLock = onToggleViewfinderBrightnessLock,
                             underExposureAutoIso = underExposureAutoIso,
@@ -1579,6 +1583,9 @@ private fun ModesTab(
     }
 }
 
+private fun formatIdleLabel(sec: Int): String =
+    if (sec % 60 == 0) "${sec / 60} min" else "${sec / 60} min ${sec % 60} s"
+
 private fun formatIntervalLabel(sec: Int): String {
     return when {
         sec < 60 -> "${sec}s"
@@ -1652,6 +1659,8 @@ private fun ColumnScope.GeneralTab(
     onToggleShadingModeOff: (Boolean) -> Unit = {},
     viewfinderMinBrightness: Float = 0f,
     onChangeViewfinderMinBrightness: (Float) -> Unit = {},
+    idleSleepSeconds: Int = 120,
+    onChangeIdleSleepSeconds: (Int) -> Unit = {},
     isViewfinderBrightnessLocked: Boolean = true,
     onToggleViewfinderBrightnessLock: (Boolean) -> Unit = {},
     underExposureAutoIso: Int = 400,
@@ -1699,6 +1708,23 @@ private fun ColumnScope.GeneralTab(
             )
         }
     }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    val idleSteps = (60..300 step 30).toList()
+    StepSliderCard(
+        title = "Dim and sleep after",
+        valueLabel = formatIdleLabel(idleSleepSeconds),
+        index = idleSteps.indexOfFirst { it >= idleSleepSeconds }.let { if (it < 0) idleSteps.lastIndex else it },
+        stepCount = idleSteps.size,
+        minLabel = "1 min",
+        maxLabel = "5 min",
+        onIndexChange = { onChangeIdleSleepSeconds(idleSteps[it]) }
+    )
+    Text(
+        "Without a touch for this long the screen dims, 30 s later the camera sleeps. Tap or press a volume button to wake it. Timelapse, the self-timer and running captures are never interrupted.",
+        color = DimText, fontSize = 10.sp, lineHeight = 14.sp,
+        modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp)
+    )
 
     Spacer(modifier = Modifier.height(4.dp))
     val feedbackOn = listOf(isControlHapticsEnabled, isFocusRingHapticsEnabled, isShutterSoundEnabled, isShutterFlashScreenEnabled).count { it }
@@ -1867,7 +1893,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.Lock,
         title = "Focus and exposure",
-        summary = "• Tap the viewfinder: focuses on that spot and stays there. Exposure is measured there too, unless it is locked or set by hand.\n• Long-press the viewfinder: focuses on that spot and locks focus, exposure and white balance.\n• AUTO: clears all locks and manual values and returns to continuous autofocus.\n\nRing colors: white = searching, green = in focus, amber = exposure locked, red = focus failed. Red on a plain surface is normal: the small focus area has nothing to lock onto."
+        summary = "• Tap the viewfinder: focuses on that spot and stays there. Exposure is measured there too, unless it is locked or set by hand.\n• Long-press the viewfinder: focuses on that spot and locks focus, exposure and white balance.\n• AUTO: clears all locks and manual values and returns to continuous autofocus.\n\nRing colors, the same for the focus ring and the 1:1 loupe: white = autofocus is searching, green = in focus, amber = locked by a long press or focused by hand with the ring, red = focus failed or the ring is pushed past the closest focus. Red on a plain surface is normal: the small focus area has nothing to lock onto."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
@@ -1915,7 +1941,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.CameraAlt,
         title = "Lenses: how to use it",
-        summary = "• Switch: shows or hides a lens in the viewfinder.\n• Tap a lens: rename it, change its sensor or remove it.\n• Closest focus (lenses with autofocus): how near the lens may focus. If autofocus ends nearer, the lens stops at this limit. The 1:1 ring stops here too. Phones often report a cautious value, so a lens can focus closer than declared. Test it, then set the value that gives you a sharp image. \"Use sensor value\" returns to the reported number.\n• Scan sensors: lists the sensors this phone lets the app open, including some hidden ones. Tap one to add it.\n• + Add by ID: for a sensor the scan does not find.\n• Reset to automatic setup: discards your changes.\n\nIn the scan, DIRECT always uses that sensor. AUTO lets the phone switch lenses by itself, so prefer DIRECT. Focus distances marked ~ are the manufacturer's estimate, ≈ means a rough guide only."
+        summary = "• Switch: shows or hides a lens in the viewfinder.\n• Tap a lens: rename it, change its sensor or remove it.\n• Closest focus (lenses with autofocus): how near the lens may focus. If autofocus ends nearer, the lens stops at this limit. The 1:1 ring stops here too. Phones often report a cautious value, so a lens can focus closer than declared. Test it, then set the value that gives you a sharp image. \"Use sensor value\" returns to the reported number.\n• Calibrate distances (lenses with autofocus): focus on the closest sharp point and on targets at 30 cm, 1 m and 5 m and enter the measured distances. The loupe then shows real distances and the closest point becomes the closest focus. Any step can be skipped. A new calibration replaces the previous one; Reset calibration returns to the phone values.\n• Scan sensors: lists the sensors this phone lets the app open, including some hidden ones. Tap one to add it.\n• + Add by ID: for a sensor the scan does not find.\n• Reset to automatic setup: discards your changes.\n\nIn the scan, DIRECT always uses that sensor. AUTO lets the phone switch lenses by itself, so prefer DIRECT. Focus distances marked ~ are the manufacturer's estimate, ≈ means a rough guide only."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
@@ -1933,7 +1959,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.Settings,
         title = "General settings",
-        summary = "• Min screen brightness: with the lock closed the screen stays at this value. With it open, the value applies only in the dark and automatic brightness works in daylight.\n• Sound and haptics: control vibration, focus ring vibration, shutter sound and screen flash switch separately.\n• Low-light shortcut: in the dark, a button in the viewfinder opens another camera app, for example for night mode.\n• Backup, Help and Logs are at the bottom of this tab."
+        summary = "• Min screen brightness: with the lock closed the screen stays at this value. With it open, the value applies only in the dark and automatic brightness works in daylight.\n• Dim and sleep after: without a touch the screen dims, 30 s later the camera sleeps to save the battery. Tap or press a volume button to wake it. Timelapse, the self-timer and running captures are never interrupted.\n• Sound and haptics: control vibration, focus ring vibration, shutter sound and screen flash switch separately.\n• Low-light shortcut: in the dark, a button in the viewfinder opens another camera app, for example for night mode.\n• Backup, Help and Logs are at the bottom of this tab."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
@@ -2160,7 +2186,7 @@ private fun <T> ChipRow(
 }
 
 @Composable
-private fun appTextFieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun appTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Color.White,
     unfocusedTextColor = Color.White,
     focusedBorderColor = RawAmber,

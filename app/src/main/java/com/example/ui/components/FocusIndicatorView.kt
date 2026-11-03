@@ -29,15 +29,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.camera.FocusRingState
 import com.example.ui.theme.RawAmber
+
+/** Rovnaké farby pre kruh zaostrenia aj lupu. */
+fun focusRingColor(state: FocusRingState): Color = when (state) {
+    FocusRingState.SEARCHING -> Color.White
+    FocusRingState.FOCUSED -> Color(0xFF22C55E)
+    FocusRingState.LOCKED -> RawAmber
+    FocusRingState.FAILED -> Color(0xFFFF3B30)
+}
 
 @Composable
 fun FocusIndicatorView(
     point: Offset,
-    isAeLocked: Boolean,
-    isAfLocked: Boolean,
-    isFocused: Boolean = false,
-    isFocusFailed: Boolean = false,
+    state: FocusRingState,
     modifier: Modifier = Modifier
 ) {
     val scale = remember { Animatable(1.35f) }
@@ -54,13 +60,7 @@ fun FocusIndicatorView(
     }
 
     val boxSize = 72.dp
-    // Červená = zlyhanie, oranžová = zámok, zelená = zaostrené v automatike, biela = hľadá
-    val ringColor = when {
-        isFocusFailed -> Color(0xFFFF3B30)
-        isAeLocked -> RawAmber
-        isFocused -> Color(0xFF22C55E)
-        else -> Color.White
-    }
+    val ringColor = focusRingColor(state)
 
     Box(
         modifier = modifier

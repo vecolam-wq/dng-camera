@@ -44,7 +44,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import android.hardware.camera2.CameraMetadata
 import com.example.camera.CameraUtils
+import com.example.camera.FocusRingState
+import com.example.data.FocusCalPoint
+import com.example.data.LensConfig
 import com.example.ui.theme.RawAmber
 import com.example.ui.theme.RawDarkBackground
 import java.util.Locale
@@ -64,9 +68,10 @@ fun DmfLoupeView(
     onLimitReached: () -> Unit = {},
     onMoveLoupe: ((Offset) -> Unit)? = null,
     onTapRefocus: (() -> Unit)? = null,
-    isFocusFailed: Boolean = false,
+    ringState: FocusRingState = FocusRingState.LOCKED,
     focusCalibration: Int = 1,
     equivalentMm: Float = 24f,
+    distanceCalibration: List<FocusCalPoint> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -95,8 +100,9 @@ fun DmfLoupeView(
     }
 
     val ringColor = when {
-        isTryingPastNearLimit || isFocusFailed -> Color(0xFFFF3B30)
-        else -> RawAmber
+        // Tlačenie krúžkom za limit objektívu je červené hneď, ostatné farby sú spoločné s kruhom zaostrenia
+        isTryingPastNearLimit -> focusRingColor(FocusRingState.FAILED)
+        else -> focusRingColor(ringState)
     }
 
 
@@ -299,7 +305,14 @@ fun DmfLoupeView(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = CameraUtils.formatFocusDistance(currentDistanceDiopters, focusCalibration),
+                    text = if (distanceCalibration.isEmpty()) {
+                        CameraUtils.formatFocusDistance(currentDistanceDiopters, focusCalibration)
+                    } else {
+                        CameraUtils.formatFocusDistance(
+                            LensConfig.calibratedDiopters(distanceCalibration, currentDistanceDiopters),
+                            CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_CALIBRATED
+                        )
+                    },
                     color = ringColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,

@@ -71,6 +71,7 @@ fun ShutterButton(
     val isTimelapseMode = uiState.shutterMode == ShutterMode.TIMELAPSE
     val isBurstMode = uiState.shutterMode == ShutterMode.BURST
     val hasOrangeBorder = isFocusMode || isBracketingMode || isTimelapseMode || isBurstMode
+    val isExposing = uiState.isCapturing || uiState.seriesProgress != null || uiState.isBurstRunning
 
     val activeHighlight = dragHighlightedMode ?: uiState.shutterMode
 
@@ -209,8 +210,13 @@ fun ShutterButton(
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.25f))
                 .border(
-                    width = if (hasOrangeBorder) 2.5.dp else 0.dp,
-                    color = if (hasOrangeBorder) RawAmber else Color.Transparent,
+                    // Počas expozície (aj celej série) hrubý oranžový okraj, inak tenký pri inom režime než Normal
+                    width = when {
+                        isExposing -> 4.dp
+                        hasOrangeBorder -> 2.5.dp
+                        else -> 0.dp
+                    },
+                    color = if (isExposing || hasOrangeBorder) RawAmber else Color.Transparent,
                     shape = CircleShape
                 )
                 .padding(3.dp),
@@ -222,7 +228,7 @@ fun ShutterButton(
                     .clip(CircleShape)
                     .background(
                         when {
-                            uiState.isCapturing || uiState.isTimelapseRunning || uiState.isBurstRunning -> RawAmber
+                            isExposing || uiState.isTimelapseRunning -> RawAmber
                             hasOrangeBorder -> RawDarkBackground
                             else -> Color.White
                         }
@@ -235,6 +241,15 @@ fun ShutterButton(
                             text = "${uiState.timerRemainingSeconds}",
                             color = RawAmber,
                             fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    uiState.seriesProgress != null -> {
+                        Text(
+                            text = uiState.seriesProgress,
+                            color = Color.Black,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )

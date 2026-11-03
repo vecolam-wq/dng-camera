@@ -61,7 +61,8 @@ class LensIo(
     val update: (LensEntry) -> Unit = {},
     val add: (SensorSpec, String) -> Unit = { _, _ -> },
     val remove: (String) -> Unit = {},
-    val resetToAuto: () -> Unit = {}
+    val resetToAuto: () -> Unit = {},
+    val calibrate: (String) -> Unit = {}
 )
 
 private sealed interface LensAction {
@@ -94,7 +95,9 @@ internal fun LensesTab(
                 lens = lens,
                 onToggle = { onToggleVisibility(lens.uniqueKey, it) },
                 onEdit = { action = LensAction.Edit(entry) },
-                onCloseFocusChange = { cm -> io.update(entry.copy(closeFocusCm = cm)) }
+                onCloseFocusChange = { cm -> io.update(entry.copy(closeFocusCm = cm)) },
+                onCalibrate = { io.calibrate(entry.key) },
+                onResetCalibration = { io.update(entry.copy(distanceCalibration = emptyList())) }
             )
         }
     }
@@ -205,7 +208,9 @@ private fun LensCard(
     lens: CameraSensorInfo,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
-    onCloseFocusChange: (Int?) -> Unit
+    onCloseFocusChange: (Int?) -> Unit,
+    onCalibrate: () -> Unit,
+    onResetCalibration: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -252,6 +257,43 @@ private fun LensCard(
                 sensorMinDpt = lens.sensorMinFocusDpt,
                 onChange = onCloseFocusChange
             )
+            DistanceCalibrationRow(
+                pointCount = lens.distanceCalibration.size,
+                onCalibrate = onCalibrate,
+                onReset = onResetCalibration
+            )
+        }
+    }
+}
+
+/** Stav kalibrácie vzdialeností a jej spustenie. Samotná kalibrácia beží v hľadáčiku. */
+@Composable
+private fun DistanceCalibrationRow(pointCount: Int, onCalibrate: () -> Unit, onReset: () -> Unit) {
+    val isCalibrated = pointCount > 0
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Distances", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(
+            text = if (isCalibrated) "Calibrated · $pointCount ${if (pointCount == 1) "point" else "points"}" else "Not calibrated",
+            color = if (isCalibrated) RawAmber else DimText,
+            fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
+        )
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = onCalibrate,
+            colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text(if (isCalibrated) "Calibrate again" else "Calibrate distances", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        if (isCalibrated) {
+            Button(
+                onClick = onReset,
+                colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("Reset calibration", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }

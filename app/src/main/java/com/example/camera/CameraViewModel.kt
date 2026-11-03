@@ -40,11 +40,20 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onAppPaused() {
+        controller.stopIdleTimer()
         controller.onAppPaused()
     }
 
     fun onAppResumed() {
         controller.onAppResumed()
+        controller.onUserActivity()
+    }
+
+    /** Vráti true, ak kamera spala: udalosť ju iba zobudila a nemá sa vykonať. */
+    fun wakeIfAsleep(): Boolean {
+        val wasAsleep = uiState.value.idleStage == IdleStage.ASLEEP
+        controller.onUserActivity()
+        return wasAsleep
     }
 
     fun getOptimalPreviewSize(isLandscape: Boolean = false): Size? {

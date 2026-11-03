@@ -1,6 +1,7 @@
 package com.example.model
 
 import android.util.Size
+import com.example.data.FocusCalPoint
 
 /**
  * Reprezentuje snímač (fyzický alebo logický) objektívu.
@@ -23,5 +24,6 @@ data class CameraSensorInfo(
     val magnification: Float = 1f,             // Zväčšenie voči hlavnému objektívu
     val closeFocusCm: Int? = null,             // Vlastné najbližšie ostrenie z karty Lenses
     val sensorMinFocusDpt: Float = 0f,         // Najbližšie ostrenie nahlásené snímačom
-    val focusCalibration: Int = 0              // LENS_INFO_FOCUS_DISTANCE_CALIBRATION
+    val focusCalibration: Int = 0,             // LENS_INFO_FOCUS_DISTANCE_CALIBRATION
+    val distanceCalibration: List<FocusCalPoint> = emptyList()   // Vlastná kalibrácia vzdialeností
 )

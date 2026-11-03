@@ -42,6 +42,7 @@ import com.example.data.DngStorageService
 import com.example.data.LensLimitItem
 import com.example.data.LensConfig
 import com.example.data.LensEntry
+import com.example.data.FocusCalPoint
 import com.example.data.LimitsProfile
 import com.example.data.SensorSpec
 import com.example.data.ImportedFile
@@ -65,6 +66,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.roundToInt
@@ -95,6 +97,19 @@ class Camera2RawController(
         private const val MAX_CAMERA_REOPEN_ATTEMPTS = 3
         /** Toľko môže byť aplikácia na pozadí, aby sa po návrate ostal otvorený náhľad fotky. */
         private const val VIEWER_KEEP_IN_BACKGROUND_MS = 60_000L
+        /** Počas kalibrácie najbližšieho ostrenia sa limit uvoľní až po 2 cm, aby sa dalo nájsť skutočné minimum. */
+        private const val CALIBRATION_FOCUS_LIMIT_DPT = 50f
+        /** Ako blízko k udanému najbližšiemu ostreniu musí AUTO skončiť, aby sa skúsilo MACRO. */
+        private const val MACRO_RETRY_MARGIN_DPT = 0.3f
+        /** Čas na prepnutie režimu ostrenia, kým sa spustí hľadanie (asi dve snímky náhľadu). */
+        private const val AF_MODE_SWITCH_DELAY_MS = 120L
+        private const val DMF_CHECK_DELAY_MS = 500L
+        /** Ako blízko k limitu najbližšieho ostrenia už zaostrenie nie je potvrdené. */
+        private const val CLOSEST_FOCUS_TOLERANCE_DPT = 0.05f
+        /** Od stlmenia obrazovky po uspanie kamery. */
+        private const val IDLE_DIM_TO_SLEEP_MS = 30_000L
+        /** Ako často sa pri výnimke (časozber, samospúšť, fotenie) overí, či už skončila. */
+        private const val IDLE_EXEMPT_RECHECK_MS = 5_000L
     }
 
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -185,6 +200,8 @@ class Camera2RawController(
     private var rearTorchCameraId: String? = null
     @Volatile private var afTriggerAtMs = 0L
     @Volatile private var afScanSeen = false
+    // Diagnostika: po ťuknutí zapísať, akú oblasť ostrenia telefón naozaj použil a ako skončil
+    @Volatile private var afResultLogPending = false
     private var mainEquivalentMm = 0f
 
     // Strážca náhľadu: čas poslednej snímky a počet pokusov o obnovu kamery
@@ -196,6 +213,12 @@ class Camera2RawController(
     private var activeLens: CameraSensorInfo? = null
     private var lastLoggedAfDistance: Float? = null
     private var pausedAtMs = 0L
+    private var idleJob: Job? = null
+    private var afScanJob: Job? = null
+    // Diagnostika: kam sa šošovka naozaj nastaví po prepnutí na ručné ostrenie
+    @Volatile private var dmfCheckTarget: Float? = null
+    @Volatile private var dmfCheckAtMs = 0L
+    private var lastUserActivityMs = 0L
 
     init {
         val crashPrefs = context.getSharedPreferences("camera_settings_prefs", Context.MODE_PRIVATE)
@@ -277,6 +300,7 @@ class Camera2RawController(
                 isZslEnabled = zslEnabled,
                 isShadingModeOff = shadingOff,
                 viewfinderMinBrightness = minBrightness,
+                idleSleepSeconds = preferences.getIdleSleepSeconds(),
                 isViewfinderBrightnessLocked = preferences.isViewfinderBrightnessLocked(),
                 underExposureAutoIso = preferences.getUnderExposureAutoIso()
             )
@@ -907,6 +931,7 @@ class Camera2RawController(
                 equivalentMm = eq,
                 magnification = if (mainEquivalentMm > 0f) eq / mainEquivalentMm else 1f,
                 closeFocusCm = entry.closeFocusCm,
+                distanceCalibration = entry.distanceCalibration,
                 sensorMinFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
                 focusCalibration = chars.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)
                     ?: CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED
@@ -1383,6 +1408,18 @@ class Camera2RawController(
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val aeState = result.get(CaptureResult.CONTROL_AE_STATE)
             val focusDist = result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+            if (afResultLogPending && afScanSeen && (afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
+                    afState == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED)
+            ) {
+                afResultLogPending = false
+                val used = result.get(CaptureResult.CONTROL_AF_REGIONS)?.joinToString { it.rect.toShortString() } ?: "none"
+                val requested = result.request.get(CaptureRequest.CONTROL_AF_REGIONS)?.joinToString { it.rect.toShortString() } ?: "none"
+                val mode = result.get(CaptureResult.CONTROL_AF_MODE)
+                CameraDiagnostics.log(
+                    "AF_RESULT",
+                    "[camera ${cameraDevice?.id}] ${if (afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED) "FOCUSED" else "NOT FOCUSED"} at $focusDist dpt, mode $mode, region requested $requested, used by phone $used"
+                )
+            }
             val awbState = result.get(CaptureResult.CONTROL_AWB_STATE)
             val awbGains = result.get(CaptureResult.COLOR_CORRECTION_GAINS)
             val awbTransform = result.get(CaptureResult.COLOR_CORRECTION_TRANSFORM)
@@ -1415,6 +1452,7 @@ class Camera2RawController(
                 CameraDiagnostics.log("AF_CLAMP", "[camera ${cameraDevice?.id}] AF moved to ${String.format(Locale.US, "%.2f", focusDist)} dpt -> clamped at $focusLimit dpt")
                 lastFocusDistance = focusLimit
                 lockFocusForManualDmf()
+                _uiState.update { it.copy(focusRingState = FocusRingState.LOCKED) }
             }
 
             // Kam automatika naozaj ostrí (pri zmene o >= 0.1 dpt)
@@ -1440,9 +1478,18 @@ class Camera2RawController(
             }
 
             // In manual focus (DMF), sensor must not overwrite chosen value
+            // Skutočná poloha šošovky; limit stráži zastavenie na limite vyššie, orezanie by po otvorení lupy odostrilo
             if (focusDist != null && focusDist > 0f && !isManualFocusActive) {
-                val maxLimit = getMaxFocusDistance()
-                lastFocusDistance = if (maxLimit > 0f) focusDist.coerceIn(0f, maxLimit) else focusDist
+                lastFocusDistance = focusDist
+            }
+            dmfCheckTarget?.let { target ->
+                if (System.currentTimeMillis() - dmfCheckAtMs > DMF_CHECK_DELAY_MS) {
+                    dmfCheckTarget = null
+                    CameraDiagnostics.log(
+                        "DMF_CHECK",
+                        "[camera ${cameraDevice?.id}] requested $target dpt, lens reports $focusDist dpt, lens state ${result.get(CaptureResult.LENS_STATE)}"
+                    )
+                }
             }
 
             if (afState == CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) afScanSeen = true
@@ -1825,6 +1872,7 @@ class Camera2RawController(
     private fun markAfTriggered() {
         afTriggerAtMs = System.currentTimeMillis()
         afScanSeen = false
+        afResultLogPending = true
     }
 
     fun onTapToFocus(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
@@ -1848,46 +1896,36 @@ class Camera2RawController(
                 showFocusRing = true,
                 isFocused = !hasAutofocus,
                 isFocusFailed = false,
+                focusRingState = if (hasAutofocus) FocusRingState.SEARCHING else FocusRingState.FOCUSED,
                 isAfLocked = hasAutofocus
             )
         }
 
         try {
-            if (hasAutofocus) {
-                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
-                session.capture(builder.build(), null, backgroundHandler)
-
-                builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
-                builder.set(CaptureRequest.CONTROL_AF_MODE, afMode)
-                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
-                markAfTriggered()
-            }
-
             if (!isAeCurrentlyLocked) {
                 builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRect))
                 if (_uiState.value.manualIso == null && _uiState.value.manualExposureTimeNs == null) {
                     builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
                 }
             }
-
-            session.capture(builder.build(), null, backgroundHandler)
-
-            if (hasAutofocus) {
-                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
+            if (!hasAutofocus) {
+                session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
             }
-            session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
 
             if (hasAutofocus) {
-                coroutineScope.launch {
-                    val startMs = System.currentTimeMillis()
-                    while (isActive && (System.currentTimeMillis() - startMs) < AF_SCAN_TIMEOUT_MS) {
-                        delay(50L)
-                        if (_uiState.value.isFocused || _uiState.value.isFocusFailed) {
-                            break
-                        }
+                afScanJob?.cancel()
+                afScanJob = coroutineScope.launch {
+                    focusAndWait(meteringRect, afMode, "onTapToFocus")
+                    if (shouldRetryInMacro()) {
+                        CameraDiagnostics.log("AF_MODE", "onTapToFocus: AUTO stopped at the declared closest focus ($lastFocusDistance dpt), retrying in CONTROL_AF_MODE_MACRO")
+                        focusAndWait(meteringRect, CaptureRequest.CONTROL_AF_MODE_MACRO, "onTapToFocus macro")
                     }
-                    if (!_uiState.value.isFocused && _uiState.value.showFocusRing) {
-                        _uiState.update { it.copy(isFocusFailed = true) }
+                    val focused = isConfirmedFocus()
+                    _uiState.update {
+                        it.copy(
+                            isFocusFailed = !focused,
+                            focusRingState = if (focused) FocusRingState.FOCUSED else FocusRingState.FAILED
+                        )
                     }
                 }
             }
@@ -1918,40 +1956,103 @@ class Camera2RawController(
         CameraDiagnostics.log("AF_MODE", "refocusAtLoupe: CONTROL_AF_MODE_AUTO [camera ${cameraDevice?.id}, lens ${activeLens?.label}]")
 
         // Keep AE lock intact, unlock AF temporarily to focus on loupe center
-        _uiState.update { it.copy(isAfLocked = false, isFocused = false, isFocusFailed = false) }
+        _uiState.update { it.copy(isAfLocked = false, isFocused = false, isFocusFailed = false, focusRingState = FocusRingState.SEARCHING) }
 
         try {
-            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
-            session.capture(builder.build(), null, backgroundHandler)
-
-            builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
-            builder.set(CaptureRequest.CONTROL_AF_MODE, afMode)
-            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
-            markAfTriggered()
-            session.capture(builder.build(), null, backgroundHandler)
-
-            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
-            session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
-
-            coroutineScope.launch {
-                val startMs = System.currentTimeMillis()
-                // Wait for sensor to converge focus (up to 1400ms timeout)
-                while (isActive && (System.currentTimeMillis() - startMs) < AF_SCAN_TIMEOUT_MS) {
-                    delay(50L)
-                    if (_uiState.value.isFocused || _uiState.value.isFocusFailed) {
-                        break
-                    }
+            afScanJob?.cancel()
+            afScanJob = coroutineScope.launch {
+                focusAndWait(meteringRect, afMode, "refocusAtLoupe")
+                if (shouldRetryInMacro()) {
+                    CameraDiagnostics.log("AF_MODE", "refocusAtLoupe: AUTO stopped at the declared closest focus ($lastFocusDistance dpt), retrying in CONTROL_AF_MODE_MACRO")
+                    focusAndWait(meteringRect, CaptureRequest.CONTROL_AF_MODE_MACRO, "refocusAtLoupe macro")
                 }
-                if (!_uiState.value.isFocused) {
+                val focused = isConfirmedFocus()
+                if (!focused) {
                     _uiState.update { it.copy(isFocusFailed = true) }
                 }
-                lockFocusForManualDmf()
+                holdFocusForLoupe()
+                _uiState.update { it.copy(focusRingState = if (focused) FocusRingState.FOCUSED else FocusRingState.FAILED) }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error refocusing at loupe", e)
         }
     }
+    /**
+     * Zaostrenie, ktorému sa dá veriť. Na limite najbližšieho ostrenia (alebo za ním) telefón hlási
+     * „zaostrené“, aj keď je cieľ ešte bližšie a šošovka ďalej nevie: vtedy sa to berie ako neúspech.
+     */
+    private fun isConfirmedFocus(): Boolean {
+        if (!_uiState.value.isFocused) return false
+        val limit = getMaxFocusDistance()
+        val dist = lastFocusDistance ?: return true
+        val atLimit = limit > 0f && dist >= limit - CLOSEST_FOCUS_TOLERANCE_DPT
+        if (atLimit) CameraDiagnostics.log("AF_RESULT", "[camera ${cameraDevice?.id}] focused at $dist dpt, at the closest focus limit $limit dpt: shown as not focused")
+        return !atLimit
+    }
+
+    /** Čaká, kým automatika zaostrí alebo to vzdá (najviac AF_SCAN_TIMEOUT_MS). */
+    private suspend fun awaitAfResult() {
+        val startMs = System.currentTimeMillis()
+        while (System.currentTimeMillis() - startMs < AF_SCAN_TIMEOUT_MS) {
+            delay(50L)
+            if (_uiState.value.isFocused || _uiState.value.isFocusFailed) break
+        }
+    }
+
+    /**
+     * AUTO hľadá iba po najbližšie ostrenie, ktoré udáva telefón. Ak naň narazilo a limit objektívu
+     * z karty Lenses dovoľuje ísť bližšie, objekt môže byť ešte bližšie: vtedy sa hľadá znova v MACRO.
+     */
+    private fun shouldRetryInMacro(): Boolean {
+        if (!isMacroAfSupported()) return false
+        val sensorMin = currentCharacteristics?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: return false
+        val dist = lastFocusDistance ?: return false
+        // Iba keď AUTO stojí na hranici: niektoré objektívy (3x) v AUTO ostria aj bližšie, než udávajú
+        return sensorMin > 0f && getMaxFocusDistance() > sensorMin + MACRO_RETRY_MARGIN_DPT &&
+            abs(dist - sensorMin) <= MACRO_RETRY_MARGIN_DPT
+    }
+
+    /**
+     * Spustí hľadanie ostrosti a počká na výsledok. Telefón ignoruje spustenie v tej istej snímke,
+     * v ktorej sa mení režim ostrenia (z ručného na AUTO), a vráti starý stav „zaostrené“. Preto sa režim
+     * zapne samostatne a hľadanie sa spustí až potom; ak sa aj tak nezačne, spustí sa ešte raz.
+     */
+    private suspend fun focusAndWait(meteringRect: MeteringRectangle, afMode: Int, caller: String) {
+        triggerAfScan(meteringRect, afMode)
+        awaitAfResult()
+        if (!afScanSeen) {
+            CameraDiagnostics.log("AF_MODE", "$caller: the phone did not start a new search, triggering again")
+            _uiState.update { it.copy(isFocused = false, isFocusFailed = false) }
+            triggerAfScan(meteringRect, afMode)
+            awaitAfResult()
+        }
+    }
+
+    private suspend fun triggerAfScan(meteringRect: MeteringRectangle, afMode: Int) {
+        val session = captureSession ?: return
+        val builder = previewRequestBuilder ?: return
+        try {
+            val previousMode = builder.get(CaptureRequest.CONTROL_AF_MODE)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
+            session.capture(builder.build(), null, backgroundHandler)
+            builder.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(meteringRect))
+            builder.set(CaptureRequest.CONTROL_AF_MODE, afMode)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
+            session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+            if (previousMode != afMode) delay(AF_MODE_SWITCH_DELAY_MS)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+            markAfTriggered()
+            session.capture(builder.build(), null, backgroundHandler)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
+            session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+        } catch (e: Exception) {
+            Log.e(TAG, "Starting the focus search failed", e)
+        }
+    }
+
     fun onLongPressLock(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
+        // Kalibrácia meria iba ostrenie, zámok expozície a ostrenia by ju rozhodil
+        if (_uiState.value.distanceCalibration != null) return
         isManualFocusActive = false
         lastViewWidth = viewWidth
         lastViewHeight = viewHeight
@@ -1987,6 +2088,8 @@ class Camera2RawController(
                 focusPoint = Offset(touchX, touchY),
                 showFocusRing = true,
                 isFocused = !hasAutofocus,
+                isFocusFailed = false,
+                focusRingState = FocusRingState.SEARCHING,
                 isAeLocked = false,
                 isAfLocked = hasAutofocus,
                 lockedIso = null,
@@ -2026,6 +2129,15 @@ class Camera2RawController(
                 builder.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CameraMetadata.CONTROL_AE_PRECAPTURE_TRIGGER_IDLE)
             }
             session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+
+            coroutineScope.launch {
+                if (hasAutofocus) awaitAfResult()
+                val failed = hasAutofocus && !_uiState.value.isFocused
+                _uiState.update {
+                    if (it.focusRingState != FocusRingState.SEARCHING) it
+                    else it.copy(isFocusFailed = failed, focusRingState = if (failed) FocusRingState.FAILED else FocusRingState.LOCKED)
+                }
+            }
 
             if (shouldLockAe) {
                 aeLockJob = coroutineScope.launch {
@@ -2143,17 +2255,79 @@ class Camera2RawController(
         updatePreviewExposure()
     }
 
+    /**
+     * Otvorenie lupy a koniec ťuknutia do lupy. Ak automatika ostrenie zamkla, šošovka sa už nepresúva:
+     * vzdialenosť, ktorú automatika hlási, poslaná späť v ručnom režime nastaví šošovku trochu inde
+     * (telefóny majú vzdialenosti kalibrované len približne). Do ručného režimu sa prejde až krúžkom.
+     */
+    fun holdFocusForLoupe() {
+        if (!hasAutofocus) return
+        val session = captureSession
+        val builder = previewRequestBuilder
+        val mode = builder?.get(CaptureRequest.CONTROL_AF_MODE)
+        if (session == null || builder == null || mode == null || mode == CaptureRequest.CONTROL_AF_MODE_OFF) {
+            lockFocusForManualDmf()
+            return
+        }
+        val isContinuous = mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE ||
+            mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+        isManualFocusActive = false
+        _uiState.update {
+            it.copy(
+                isAfLocked = true,
+                isFocusFailed = false,
+                isFocused = if (isContinuous) false else it.isFocused,
+                focusRingState = when {
+                    isContinuous -> FocusRingState.SEARCHING
+                    it.focusRingState == FocusRingState.FOCUSED -> FocusRingState.FOCUSED
+                    else -> FocusRingState.LOCKED
+                }
+            )
+        }
+        try {
+            if (isContinuous) {
+                // Spojité ostrenie sa zamkne tam, kde práve je; telefón pritom povie, či je zaostrené
+                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+                markAfTriggered()
+                session.capture(builder.build(), null, backgroundHandler)
+                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
+                session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
+                coroutineScope.launch {
+                    awaitAfResult()
+                    val focused = isConfirmedFocus()
+                    _uiState.update {
+                        if (it.focusRingState != FocusRingState.SEARCHING) it
+                        else it.copy(focusRingState = if (focused) FocusRingState.FOCUSED else FocusRingState.FAILED)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Holding the focus failed", e)
+        }
+        CameraDiagnostics.log("DMF_FOCUS", "[camera ${cameraDevice?.id}] Autofocus lock kept (mode $mode) at $lastFocusDistance dpt, lens not moved")
+    }
+
     fun lockFocusForManualDmf() {
         if (!hasAutofocus) return
         isManualFocusActive = true
-        _uiState.update { it.copy(isAfLocked = true) }
+        _uiState.update {
+            it.copy(
+                isAfLocked = true,
+                isFocusFailed = false,
+                // Otvorením lupy sa ostrí ručne: ostane iba potvrdené zelené zaostrenie, inak oranžová
+                focusRingState = if (it.focusRingState == FocusRingState.FOCUSED) FocusRingState.FOCUSED else FocusRingState.LOCKED
+            )
+        }
 
         val session = captureSession ?: return
         val builder = previewRequestBuilder ?: return
         try {
             val maxLimit = getMaxFocusDistance()
-            val dist = (lastFocusDistance ?: if (maxLimit > 0f) (maxLimit / 2f) else 1.0f).coerceIn(0f, maxLimit)
+            // Poloha nájdená automatikou ostane, aj keby bola bližšie než limit
+            val dist = lastFocusDistance?.coerceAtLeast(0f) ?: (if (maxLimit > 0f) (maxLimit / 2f) else 1.0f)
             lastFocusDistance = dist
+            dmfCheckTarget = dist
+            dmfCheckAtMs = System.currentTimeMillis()
 
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
             builder.set(CaptureRequest.CONTROL_AF_REGIONS, null)
@@ -2176,7 +2350,74 @@ class Camera2RawController(
     fun getMaxFocusDistance(): Float {
         if (!hasAutofocus) return 0f
         val sensorMin = currentCharacteristics?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
-        return LensConfig.closeFocusDiopters(activeLens?.closeFocusCm, sensorMin)
+        val lens = activeLens
+        val realLimit = LensConfig.closeFocusDiopters(lens?.closeFocusCm, sensorMin)
+        // Vlastný limit je skutočná vzdialenosť, telefónu sa posiela jeho vlastná hodnota
+        val calibration = lens?.distanceCalibration.orEmpty()
+        val limit = if (calibration.isNotEmpty() && lens?.closeFocusCm != null) {
+            LensConfig.reportedDiopters(calibration, realLimit)
+        } else {
+            realLimit
+        }
+        return if (_uiState.value.distanceCalibration != null) maxOf(limit, CALIBRATION_FOCUS_LIMIT_DPT) else limit
+    }
+
+    fun isPreviewActive(): Boolean = captureSession != null
+
+    // ---- Kalibrácia vzdialeností ----
+
+    fun startDistanceCalibration(lensKey: String) {
+        val lens = _uiState.value.availableLenses.find { it.uniqueKey == lensKey } ?: return
+        if (_uiState.value.selectedLens?.uniqueKey != lensKey) selectLens(lens)
+        _uiState.update { it.copy(distanceCalibration = DistanceCalibrationSession(lensKey, lens.label)) }
+        CameraDiagnostics.log("CALIBRATION", "Started for ${lens.label} (sensor ${lens.id})")
+    }
+
+    fun saveCalibrationStep(realCm: Float) {
+        val session = _uiState.value.distanceCalibration ?: return
+        val reported = lastFocusDistance ?: return
+        if (session.isSummary) return
+        val results = session.results.toMutableList()
+        results[session.step] = CalibrationStepResult(realCm, reported)
+        CameraDiagnostics.log("CALIBRATION", "Point ${session.step + 1}: real $realCm cm, phone $reported dpt")
+        _uiState.update { it.copy(distanceCalibration = session.copy(step = session.step + 1, results = results, error = null)) }
+    }
+
+    fun skipCalibrationStep() {
+        val session = _uiState.value.distanceCalibration ?: return
+        if (session.isSummary) return
+        _uiState.update { it.copy(distanceCalibration = session.copy(step = session.step + 1, error = null)) }
+    }
+
+    fun redoDistanceCalibration() {
+        val session = _uiState.value.distanceCalibration ?: return
+        _uiState.update { it.copy(distanceCalibration = DistanceCalibrationSession(session.lensKey, session.lensLabel)) }
+    }
+
+    fun cancelDistanceCalibration() {
+        _uiState.update { it.copy(distanceCalibration = null) }
+        CameraDiagnostics.log("CALIBRATION", "Cancelled")
+    }
+
+    fun finishDistanceCalibration() {
+        val session = _uiState.value.distanceCalibration ?: return
+        val measured = session.results.filterNotNull()
+        val fail = { text: String -> _uiState.update { it.copy(distanceCalibration = session.copy(error = text)) } }
+        if (measured.isEmpty()) {
+            fail("Save at least one point.")
+            return
+        }
+        val points = measured.map { FocusCalPoint(reportedDpt = it.reportedDpt, realDpt = 100f / it.realCm) }
+        if (!LensConfig.isCalibrationConsistent(points)) {
+            fail("The points don't fit together: a nearer distance must give a higher phone value. Redo the calibration.")
+            return
+        }
+        val entry = preferences.getLensEntries()?.find { it.key == session.lensKey } ?: return
+        // Zaokrúhlenie nahor: limit nesmie byť bližšie, než sa dá naozaj zaostriť
+        val closeFocusCm = session.results.firstOrNull()?.realCm?.let { ceil(it).toInt().coerceAtLeast(1) } ?: entry.closeFocusCm
+        _uiState.update { it.copy(distanceCalibration = null) }
+        CameraDiagnostics.log("CALIBRATION", "Saved ${points.size} points for ${session.lensLabel}, closest focus $closeFocusCm cm")
+        updateLensEntry(entry.copy(distanceCalibration = points, closeFocusCm = closeFocusCm))
     }
 
     fun getLastFocusDistance(): Float {
@@ -2191,13 +2432,16 @@ class Camera2RawController(
         if (maxDiopters <= 0f) return 0f
 
         val current = lastFocusDistance ?: (maxDiopters / 2f)
-        val newDist = (current + deltaDiopters).coerceIn(0.0f, maxDiopters)
+        // Ak automatika zaostrila bližšie než limit, krúžok odtiaľ smie ísť iba ďalej
+        val newDist = (current + deltaDiopters).coerceIn(0.0f, maxOf(maxDiopters, current))
         lastFocusDistance = newDist
 
         _uiState.update {
             it.copy(
                 isAfLocked = true,
-                isFocused = true
+                isFocused = true,
+                isFocusFailed = false,
+                focusRingState = FocusRingState.LOCKED
             )
         }
 
@@ -2363,7 +2607,20 @@ class Camera2RawController(
         val maxDiopters = getMaxFocusDistance()
         val center = lastFocusDistance ?: (maxDiopters / 2f)
         val step = currentFocusBracketStep()
-        val (near, mid, far) = CameraUtils.focusBracketDistances(center, step, maxDiopters)
+        // Krok platí v skutočných dioptriách; pri kalibrovanom objektíve sa prepočíta na hodnoty telefónu
+        val calibration = activeLens?.distanceCalibration.orEmpty()
+        val (near, mid, far) = if (calibration.isEmpty()) {
+            CameraUtils.focusBracketDistances(center, step, maxDiopters)
+        } else {
+            val (realNear, _, realFar) = CameraUtils.focusBracketDistances(
+                LensConfig.calibratedDiopters(calibration, center), step, LensConfig.calibratedDiopters(calibration, maxDiopters)
+            )
+            Triple(
+                LensConfig.reportedDiopters(calibration, realNear).coerceIn(0f, maxDiopters),
+                center,
+                LensConfig.reportedDiopters(calibration, realFar).coerceIn(0f, maxDiopters)
+            )
+        }
         val seriesTimestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
         val wasManualFocus = isManualFocusActive
@@ -2381,6 +2638,7 @@ class Camera2RawController(
         coroutineScope.launch {
             try {
                 listOf(near, mid, far).forEachIndexed { index, distance ->
+                    _uiState.update { it.copy(seriesProgress = "${index + 1}/3") }
                     moveLensAndSettle(distance)
                     captureStillFrame(
                         stillIso, stillExp, onShutterFeedback,
@@ -2390,6 +2648,7 @@ class Camera2RawController(
                     waitForStillCapture()
                 }
             } finally {
+                _uiState.update { it.copy(seriesProgress = null) }
                 lastFocusDistance = mid
                 isManualFocusActive = wasManualFocus
                 val builder = previewRequestBuilder
@@ -2464,28 +2723,26 @@ class Camera2RawController(
                     "3. Over=[ISO ${over.iso}, ${CameraUtils.formatExposureSeconds(over.expTimeNs)}]"
         )
 
-        val fixedFocusDistance = lastFocusDistance
+        // Zamknutú automatiku netreba prepisovať číslom, posunulo by šošovku; spojité ostrenie sa pre sériu zastaví
+        val afMode = previewRequestBuilder?.get(CaptureRequest.CONTROL_AF_MODE)
+        val isAfLockHeld = !isManualFocusActive && state.isAfLocked &&
+            (afMode == CaptureRequest.CONTROL_AF_MODE_AUTO || afMode == CaptureRequest.CONTROL_AF_MODE_MACRO)
+        val fixedFocusDistance = if (isAfLockHeld) null else lastFocusDistance
 
         coroutineScope.launch {
-            captureStillFrame(
-                under.iso, under.expTimeNs, onShutterFeedback,
-                forceFixedFocus = fixedFocusDistance,
-                customFileName = "RAW_${seriesTimestamp}_AEB_1of3.dng"
-            )
-            waitForStillCapture()
-
-            captureStillFrame(
-                base.iso, base.expTimeNs, onShutterFeedback,
-                forceFixedFocus = fixedFocusDistance,
-                customFileName = "RAW_${seriesTimestamp}_AEB_2of3.dng"
-            )
-            waitForStillCapture()
-
-            captureStillFrame(
-                over.iso, over.expTimeNs, onShutterFeedback,
-                forceFixedFocus = fixedFocusDistance,
-                customFileName = "RAW_${seriesTimestamp}_AEB_3of3.dng"
-            )
+            try {
+                listOf(under, base, over).forEachIndexed { index, exposure ->
+                    _uiState.update { it.copy(seriesProgress = "${index + 1}/3") }
+                    captureStillFrame(
+                        exposure.iso, exposure.expTimeNs, onShutterFeedback,
+                        forceFixedFocus = fixedFocusDistance,
+                        customFileName = "RAW_${seriesTimestamp}_AEB_${index + 1}of3.dng"
+                    )
+                    waitForStillCapture()
+                }
+            } finally {
+                _uiState.update { it.copy(seriesProgress = null) }
+            }
         }
     }
 
@@ -2682,7 +2939,8 @@ class Camera2RawController(
                 it.copy(
                     focusPoint = centerOffset,
                     showFocusRing = true,
-                    isFocused = true
+                    isFocused = true,
+                    focusRingState = FocusRingState.FOCUSED
                 )
             }
             coroutineScope.launch {
@@ -2775,11 +3033,16 @@ class Camera2RawController(
                         set(CaptureRequest.LENS_FOCUS_DISTANCE, forceFixedFocus)
                         set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
                         set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
-                    } else if (state.isAfLocked || state.focusPoint != null) {
+                    } else if (isManualFocusActive) {
                         set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
                         lastFocusDistance?.let { dist ->
                             set(CaptureRequest.LENS_FOCUS_DISTANCE, dist)
                         }
+                        set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
+                        set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
+                    } else if (state.isAfLocked || state.focusPoint != null) {
+                        // Zamknutá automatika: rovnaký režim bez spustenia, šošovka ostane, kde ju automatika dala
+                        set(CaptureRequest.CONTROL_AF_MODE, previewRequestBuilder?.get(CaptureRequest.CONTROL_AF_MODE) ?: CaptureRequest.CONTROL_AF_MODE_AUTO)
                         set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
                         set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
                     } else {
@@ -3080,6 +3343,51 @@ class Camera2RawController(
     fun setUnderExposureAutoIso(iso: Int) {
         preferences.setUnderExposureAutoIso(iso)
         _uiState.update { it.copy(underExposureAutoIso = iso) }
+    }
+
+    fun setIdleSleepSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(60, 300)
+        preferences.setIdleSleepSeconds(clamped)
+        _uiState.update { it.copy(idleSleepSeconds = clamped) }
+        onUserActivity()
+        CameraDiagnostics.log("SETTINGS", "Dim and sleep after: $clamped s")
+    }
+
+    /** Časozber, samospúšť a rozbehnuté fotenie sa nečinnosťou neprerušia. */
+    private fun isIdleExempt(state: CameraUiState): Boolean =
+        state.isTimelapseRunning || state.isTimerRunning || state.isCapturing ||
+            state.isBurstRunning || state.exposureCountdownText != null
+
+    /** Dotyk, tlačidlo hlasitosti alebo návrat do aplikácie: zobudí obrazovku a spustí odpočet nečinnosti znova. */
+    fun onUserActivity() {
+        // Pohyb prsta posiela desiatky udalostí za sekundu, odpočet stačí obnoviť raz za sekundu
+        val now = System.currentTimeMillis()
+        if (_uiState.value.idleStage == IdleStage.ACTIVE && idleJob?.isActive == true && now - lastUserActivityMs < 1_000L) return
+        lastUserActivityMs = now
+        if (_uiState.value.idleStage != IdleStage.ACTIVE) {
+            CameraDiagnostics.log("IDLE", "Woken up from ${_uiState.value.idleStage}")
+            _uiState.update { it.copy(idleStage = IdleStage.ACTIVE) }
+        }
+        idleJob?.cancel()
+        idleJob = coroutineScope.launch {
+            val limitMs = _uiState.value.idleSleepSeconds * 1000L
+            delay(limitMs)
+            while (isIdleExempt(_uiState.value)) delay(IDLE_EXEMPT_RECHECK_MS)
+            _uiState.update { it.copy(idleStage = IdleStage.DIMMED) }
+            CameraDiagnostics.log("IDLE", "Screen dimmed after ${limitMs / 1000} s without touch")
+            delay(IDLE_DIM_TO_SLEEP_MS)
+            if (isIdleExempt(_uiState.value)) {
+                onUserActivity()
+                return@launch
+            }
+            _uiState.update { it.copy(idleStage = IdleStage.ASLEEP) }
+            CameraDiagnostics.log("IDLE", "Camera asleep")
+        }
+    }
+
+    fun stopIdleTimer() {
+        idleJob?.cancel()
+        idleJob = null
     }
 
     fun setViewfinderMinBrightness(value: Float) {

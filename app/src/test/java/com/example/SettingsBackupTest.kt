@@ -3,7 +3,10 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CameraPreferences
+import com.example.data.FocusCalPoint
 import com.example.data.ImportedFile
+import com.example.data.LensConfig
+import com.example.data.LensEntry
 import com.example.data.LensLimitItem
 import com.example.data.LimitsProfile
 import com.example.data.SettingsBackup
@@ -98,5 +101,14 @@ class SettingsBackupTest {
 
         assertTrue(SettingsBackup.parseFile("{\"type\":\"something\"}") is ImportedFile.Invalid)
         assertTrue(SettingsBackup.parseFile("not json") is ImportedFile.Invalid)
+    }
+
+    @Test
+    fun calibrationSurvivesJson() {
+        val entry = LensEntry("cam_52_tele_3x", "52", null, "3x", closeFocusCm = 10, distanceCalibration = listOf(FocusCalPoint(12.6f, 100f / 9.5f), FocusCalPoint(1.2f, 1f)))
+        val back = LensConfig.fromJson(LensConfig.toJson(listOf(entry))).single()
+        assertEquals(entry, back)
+        val plain = LensEntry("cam_0_wide_1x", "0", null, "1x")
+        assertEquals(plain, LensConfig.fromJson(LensConfig.toJson(listOf(plain))).single())
     }
 }

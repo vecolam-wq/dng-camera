@@ -110,6 +110,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -134,6 +135,9 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.camera.CameraUiState
+import com.example.camera.IdleStage
+import com.example.camera.DistanceCalibrationSession
+import com.example.ui.components.DistanceCalibrationPanel
 import com.example.camera.SelfTimer
 import com.example.camera.CameraUtils
 import com.example.camera.CameraViewModel
@@ -161,6 +165,8 @@ import java.util.Locale
 
 private const val BRIGHTNESS_FLOOR_APPLY_LUX = 30f
 private const val BRIGHTNESS_FLOOR_RELEASE_LUX = 80f
+/** Jas stlmenej obrazovky pri nečinnosti. */
+private const val IDLE_DIM_BRIGHTNESS = 0.02f
 
 @Composable
 fun CameraScreen(
@@ -175,16 +181,24 @@ fun CameraScreen(
 
     val minBrightness = uiStateForBrightness.viewfinderMinBrightness
     val brightnessLocked = uiStateForBrightness.isViewfinderBrightnessLocked
+    val idleStage = uiStateForBrightness.idleStage
     // Snímač svetla beží iba s aplikáciou na obrazovke
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    DisposableEffect(minBrightness, brightnessLocked, isResumed) {
-        view.keepScreenOn = true
+    DisposableEffect(minBrightness, brightnessLocked, isResumed, idleStage) {
+        // Uspatá kamera nechá obrazovku zhasnúť podľa systému
+        view.keepScreenOn = idleStage != IdleStage.ASLEEP
         val noOverride = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         fun setBrightness(value: Float) {
             activity?.window?.attributes = activity?.window?.attributes?.apply { screenBrightness = value }
         }
-        setBrightness(if (minBrightness > 0f) minBrightness else noOverride)
+        setBrightness(
+            when {
+                idleStage != IdleStage.ACTIVE -> IDLE_DIM_BRIGHTNESS
+                minBrightness > 0f -> minBrightness
+                else -> noOverride
+            }
+        )
 
         // Spodná hranica: Android nevie „minimum“ k automatickému jasu. Preto sa hodnota drží len v tme,
         // na svetle sa vráti systémový automatický jas. Dve prahové hodnoty bránia blikaniu na rozhraní.
@@ -202,7 +216,7 @@ fun CameraScreen(
             }
             override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
         }
-        val useFloor = isResumed && minBrightness > 0f && !brightnessLocked && lightSensor != null
+        val useFloor = isResumed && idleStage == IdleStage.ACTIVE && minBrightness > 0f && !brightnessLocked && lightSensor != null
         if (useFloor) {
             sensorManager.registerListener(listener, lightSensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
         }
@@ -250,10 +264,33 @@ fun CameraScreen(
         viewModel.onAppPaused()
     }
 
+    // Uspatie: kamera a snímače sa vypnú ako pri odchode z aplikácie, zobudenie ich otvorí znova
+    var wasAsleep by remember { mutableStateOf(false) }
+    LaunchedEffect(idleStage) {
+        val isAsleep = idleStage == IdleStage.ASLEEP
+        if (isAsleep && !wasAsleep) {
+            viewModel.onSurfaceDestroyed()
+            viewModel.controller.onAppPaused()
+        } else if (!isAsleep && wasAsleep) {
+            viewModel.controller.onAppResumed()
+            resumeCounter++
+        }
+        wasAsleep = isAsleep
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            // Každý dotyk odloží stlmenie; udalosť sa iba sleduje, nespotrebuje
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        viewModel.controller.onUserActivity()
+                    }
+                }
+            }
     ) {
         if (hasCameraPermission) {
             CameraContent(
@@ -344,6 +381,13 @@ private fun CameraContent(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showSettingsDialog by remember { mutableStateOf(false) }
+    // Dotyky v nastaveniach idú do iného okna; kým sú otvorené, stlmenie sa odkladá
+    LaunchedEffect(showSettingsDialog) {
+        while (showSettingsDialog) {
+            viewModel.controller.onUserActivity()
+            delay(10_000L)
+        }
+    }
 
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -391,7 +435,11 @@ private fun CameraContent(
                 update = { entry -> viewModel.controller.updateLensEntry(entry) },
                 add = { sensor, label -> viewModel.controller.addLens(sensor, label) },
                 remove = { key -> viewModel.controller.removeLens(key) },
-                resetToAuto = { viewModel.controller.resetLensesToAuto() }
+                resetToAuto = { viewModel.controller.resetLensesToAuto() },
+                calibrate = { key ->
+                    showSettingsDialog = false
+                    viewModel.controller.startDistanceCalibration(key)
+                }
             ),
             profileIo = ProfileIo(
                 exportLimitsProfile = { name -> viewModel.controller.exportLimitsProfile(name) },
@@ -431,6 +479,8 @@ private fun CameraContent(
             isShadingModeOff = uiState.isShadingModeOff,
             onToggleShadingModeOff = { viewModel.controller.setShadingModeOff(it) },
             viewfinderMinBrightness = uiState.viewfinderMinBrightness,
+            idleSleepSeconds = uiState.idleSleepSeconds,
+            onChangeIdleSleepSeconds = { viewModel.controller.setIdleSleepSeconds(it) },
             isViewfinderBrightnessLocked = uiState.isViewfinderBrightnessLocked,
             onToggleViewfinderBrightnessLock = { viewModel.controller.setViewfinderBrightnessLocked(it) },
             underExposureAutoIso = uiState.underExposureAutoIso,
@@ -447,8 +497,37 @@ private fun CameraContent(
     // Tlačidlo 1:1 je mimo hľadáčika, stav lupy preto žije tu
     var isDmfOpen by remember { mutableStateOf(false) }
     val onToggleDmf = {
-        if (!isDmfOpen) viewModel.controller.lockFocusForManualDmf()
+        if (!isDmfOpen) viewModel.controller.holdFocusForLoupe()
         isDmfOpen = !isDmfOpen
+    }
+
+    // Kalibrácia sa robí v lupe: otvorí sa sama, keď už beží kamera, a počas kalibrácie sa nedá zavrieť
+    val isCalibrating = uiState.distanceCalibration != null
+    LaunchedEffect(isCalibrating, uiState.selectedLens?.uniqueKey) {
+        if (!isCalibrating) return@LaunchedEffect
+        var waitedMs = 0
+        while (!viewModel.controller.isPreviewActive() && waitedMs < 3000) {
+            delay(100)
+            waitedMs += 100
+        }
+        delay(300)
+        when {
+            isDmfOpen -> Unit
+            viewModel.controller.isPreviewActive() -> {
+                CameraDiagnostics.log("CALIBRATION", "Opening the loupe")
+                onToggleDmf()
+            }
+            else -> CameraDiagnostics.log("CALIBRATION", "Camera not ready, loupe not opened")
+        }
+    }
+    // Po kalibrácii sa lupa zavrie, zaostrenie ostane
+    var wasCalibrating by remember { mutableStateOf(false) }
+    LaunchedEffect(isCalibrating) {
+        if (wasCalibrating && !isCalibrating) isDmfOpen = false
+        wasCalibrating = isCalibrating
+    }
+    BackHandler(enabled = uiState.distanceCalibration != null) {
+        viewModel.controller.cancelDistanceCalibration()
     }
     val viewfinderSlot = remember {
         movableContentOf { lpLandscape: Boolean, lpAspect: Float ->
@@ -459,7 +538,7 @@ private fun CameraContent(
                 isLandscape = lpLandscape,
                 resumeTrigger = latestResumeTrigger,
                 isDmfOpen = isDmfOpen,
-                onCloseDmf = { isDmfOpen = false },
+                onCloseDmf = { if (latestUiState.distanceCalibration == null) isDmfOpen = false },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -626,6 +705,26 @@ private fun CameraContent(
         }
 
         // Interný Fullscreen prehliadač fotografií
+        if (uiState.idleStage == IdleStage.ASLEEP) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        viewModel.controller.onUserActivity()
+                    }
+                    .testTag("idle_sleep_overlay"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Camera is sleeping · Tap to wake",
+                    color = Color.White.copy(alpha = 0.4f),
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
         if (uiState.isFullscreenViewerOpen) {
             FullscreenPhotoViewer(
                 saveResult = uiState.fullscreenPhotoResult ?: uiState.lastSavedResult,
@@ -719,17 +818,22 @@ private fun PortraitCameraLayout(
                 .zIndex(if (uiState.isShutterModeSelectorOpen) 20f else 0f),
             contentAlignment = Alignment.Center
         ) {
-            BottomCameraControls(
-                uiState = uiState,
-                viewModel = viewModel,
-                isDmfOpen = isDmfOpen,
-                onToggleDmf = onToggleDmf,
-                onLensSelected = { viewModel.onLensSelected(it) },
-                onShutterClick = { viewModel.takePicture() },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(vertical = 4.dp)
-            )
+            val calibrationSession = uiState.distanceCalibration
+            if (calibrationSession != null) {
+                CalibrationPanelFor(calibrationSession, viewModel, isDmfOpen, onToggleDmf, Modifier.fillMaxSize())
+            } else {
+                BottomCameraControls(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    isDmfOpen = isDmfOpen,
+                    onToggleDmf = onToggleDmf,
+                    onLensSelected = { viewModel.onLensSelected(it) },
+                    onShutterClick = { viewModel.takePicture() },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 4.dp)
+                )
+            }
         }
     }
 }
@@ -810,6 +914,10 @@ private fun LandscapeCameraLayout(
                 .navigationBarsPadding()
                 .zIndex(if (uiState.isShutterModeSelectorOpen) 20f else 0f)
         ) {
+        val calibrationSession = uiState.distanceCalibration
+        if (calibrationSession != null) {
+            CalibrationPanelFor(calibrationSession, viewModel, isDmfOpen, onToggleDmf, Modifier.fillMaxSize().statusBarsPadding())
+        } else {
         Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
@@ -941,6 +1049,7 @@ private fun LandscapeCameraLayout(
                     )
                 }
             }
+        }
         }
 
         if (uiState.errorMessage != null) {
@@ -1182,10 +1291,7 @@ private fun ViewfinderSurface(
             if (uiState.showFocusRing && uiState.focusPoint != null && !isDmfOpen) {
                 FocusIndicatorView(
                     point = uiState.focusPoint,
-                    isAeLocked = uiState.isAeLocked,
-                    isAfLocked = uiState.isAfLocked,
-                    isFocused = uiState.isFocused,
-                    isFocusFailed = uiState.isFocusFailed,
+                    state = uiState.focusRingState,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }
@@ -1209,9 +1315,10 @@ private fun ViewfinderSurface(
                     onTapRefocus = {
                         viewModel.onRefocusAtLoupe(effectiveLoupePoint.x, effectiveLoupePoint.y, viewWidthInt, viewHeightInt)
                     },
-                    isFocusFailed = uiState.isFocusFailed,
+                    ringState = uiState.focusRingState,
                     focusCalibration = uiState.selectedLens?.focusCalibration ?: 1,
                     equivalentMm = uiState.selectedLens?.equivalentMm ?: 24f,
+                    distanceCalibration = uiState.selectedLens?.distanceCalibration.orEmpty(),
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }
@@ -1501,6 +1608,27 @@ private fun FlatAutoButton(uiState: CameraUiState, viewModel: CameraViewModel) {
             .clickable { viewModel.resetAllToAuto() }
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("auto_reset_button")
+    )
+}
+
+@Composable
+private fun CalibrationPanelFor(
+    session: DistanceCalibrationSession,
+    viewModel: CameraViewModel,
+    isDmfOpen: Boolean,
+    onToggleDmf: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val controller = viewModel.controller
+    DistanceCalibrationPanel(
+        session = session,
+        readReportedDpt = { if (controller.isPreviewActive()) controller.getLastFocusDistance() else null },
+        onSavePoint = { cm -> controller.saveCalibrationStep(cm) },
+        onSkip = { controller.skipCalibrationStep() },
+        onCancel = { controller.cancelDistanceCalibration() },
+        onRedo = { controller.redoDistanceCalibration() },
+        onFinish = { controller.finishDistanceCalibration() },
+        modifier = modifier
     )
 }
 

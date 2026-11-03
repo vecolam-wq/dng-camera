@@ -1,9 +1,12 @@
 package com.example
 
+import com.example.data.FocusCalPoint
 import com.example.data.LensConfig
 import com.example.data.SensorSpec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LensConfigTest {
@@ -120,5 +123,55 @@ class LensConfigTest {
     fun equivalentFocalUsesSensorSize() {
         // Snímač s uhlopriečkou 10 mm a ohnisko 5 mm = kinofilmových 21,6 mm
         assertEquals(21.6f, LensConfig.equivalentFocalMm(5f, 8f, 6f), 0.1f)
+    }
+
+    // Telefón hlási o 20 % viac, než je skutočnosť: 9,5 cm, 30 cm a 1 m
+    private val calibration = listOf(
+        FocusCalPoint(reportedDpt = 12.6f, realDpt = 100f / 9.5f),
+        FocusCalPoint(reportedDpt = 4.0f, realDpt = 100f / 30f),
+        FocusCalPoint(reportedDpt = 1.2f, realDpt = 1f)
+    )
+
+    @Test
+    fun calibrationMapsPhoneValuesToRealDistances() {
+        assertEquals(1f, LensConfig.calibratedDiopters(calibration, 1.2f), 0.0001f)
+        assertEquals(100f / 30f, LensConfig.calibratedDiopters(calibration, 4.0f), 0.0001f)
+        // Medzi bodmi lineárne
+        assertEquals((1f + 100f / 30f) / 2f, LensConfig.calibratedDiopters(calibration, 2.6f), 0.0001f)
+        // Za najvzdialenejším bodom smerom k nekonečnu telefónu
+        assertEquals(0f, LensConfig.calibratedDiopters(calibration, 0f), 0.0001f)
+        assertEquals(0.5f, LensConfig.calibratedDiopters(calibration, 0.6f), 0.0001f)
+    }
+
+    @Test
+    fun twoNearPointsDoNotBreakFarDistances() {
+        // Skutočná kalibrácia 1x z telefónu: 6,5 cm a 30 cm. Predĺženie blízkeho úseku dávalo pre 4 m asi 1 m.
+        val near = listOf(FocusCalPoint(20.02f, 100f / 6.5f), FocusCalPoint(3.268f, 100f / 30f))
+        val at4m = LensConfig.calibratedDiopters(near, 0.25f)
+        assertEquals(0.255f, at4m, 0.01f)
+        assertEquals(0f, LensConfig.calibratedDiopters(near, 0f), 0.0001f)
+    }
+
+    @Test
+    fun calibrationInverseReturnsPhoneValue() {
+        for (reported in listOf(0.5f, 1.2f, 3f, 8f, 12.6f)) {
+            val real = LensConfig.calibratedDiopters(calibration, reported)
+            assertEquals(reported, LensConfig.reportedDiopters(calibration, real), 0.001f)
+        }
+    }
+
+    @Test
+    fun calibrationWithoutPointsKeepsPhoneValues() {
+        assertEquals(2.5f, LensConfig.calibratedDiopters(emptyList(), 2.5f), 0.0001f)
+        // Jediný bod: pomer cez nulu
+        val single = listOf(FocusCalPoint(reportedDpt = 4f, realDpt = 2f))
+        assertEquals(1f, LensConfig.calibratedDiopters(single, 2f), 0.0001f)
+    }
+
+    @Test
+    fun inconsistentCalibrationIsRejected() {
+        assertTrue(LensConfig.isCalibrationConsistent(calibration))
+        val swapped = listOf(FocusCalPoint(4f, 1f), FocusCalPoint(1.2f, 100f / 30f))
+        assertFalse(LensConfig.isCalibrationConsistent(swapped))
     }
 }

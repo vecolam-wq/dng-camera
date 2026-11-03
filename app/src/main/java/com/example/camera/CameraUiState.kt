@@ -34,6 +34,31 @@ enum class SelfTimer(val fixedSeconds: Int?) {
     }
 }
 
+/** Cieľové vzdialenosti krokov kalibrácie; null = najbližšie ostrenie, ktoré sa zmeria. */
+val DISTANCE_CALIBRATION_TARGETS_CM: List<Float?> = listOf(null, 30f, 100f, 500f)
+
+data class CalibrationStepResult(val realCm: Float, val reportedDpt: Float)
+
+/** Rozbehnutá kalibrácia vzdialeností. step = index v DISTANCE_CALIBRATION_TARGETS_CM, za koncom je súhrn. */
+data class DistanceCalibrationSession(
+    val lensKey: String,
+    val lensLabel: String,
+    val step: Int = 0,
+    val results: List<CalibrationStepResult?> = List(DISTANCE_CALIBRATION_TARGETS_CM.size) { null },
+    val error: String? = null
+) {
+    val isSummary: Boolean get() = step >= results.size
+}
+
+/**
+ * Farba kruhu zaostrenia aj lupy. Mení sa iba pri udalostiach (ťuknutie, podržanie, krúžok), nie pri každej snímke:
+ * biela = automatika hľadá, zelená = zaostrila, oranžová = zámok alebo ručné preostrenie, červená = nezaostrila.
+ */
+enum class FocusRingState { SEARCHING, FOCUSED, LOCKED, FAILED }
+
+/** Nečinnosť: po limite sa obrazovka stlmí, potom sa kamera uspí. */
+enum class IdleStage { ACTIVE, DIMMED, ASLEEP }
+
 data class QuickPreset(
     val slot: Int, // 1 až 6
     val name: String,
@@ -86,6 +111,10 @@ data class CameraUiState(
     val lastSavedResult: DngSaveResult? = null,
     /** Fotky z tohto spustenia aplikácie, najnovšia prvá. */
     val sessionPhotos: List<DngSaveResult> = emptyList(),
+    val distanceCalibration: DistanceCalibrationSession? = null,
+    val focusRingState: FocusRingState = FocusRingState.SEARCHING,
+    /** Priebeh série AEB a Focus bracketingu („2/3“), null mimo série. */
+    val seriesProgress: String? = null,
     val errorMessage: String? = null,
 
     // JSON Konfigurácia a profily limitov
@@ -162,6 +191,8 @@ data class CameraUiState(
     val isZslEnabled: Boolean = false,
     val isShadingModeOff: Boolean = true,
     val viewfinderMinBrightness: Float = 0f,
+    val idleSleepSeconds: Int = 120,
+    val idleStage: IdleStage = IdleStage.ACTIVE,
     val isViewfinderBrightnessLocked: Boolean = true,  // true = pevný jas, false = len spodná hranica v tme
     val underExposureAutoIso: Int = 400                // Prah nočnej skratky pre čistý Auto režim
 ) {
