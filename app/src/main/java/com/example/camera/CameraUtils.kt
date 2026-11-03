@@ -6,6 +6,7 @@ import android.hardware.camera2.params.MeteringRectangle
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 object CameraUtils {
 
@@ -135,6 +136,23 @@ object CameraUtils {
     /**
      * Sformátuje expozičný čas v sekundách do fotografického formátu (napr. 1/250s, 1/30s, 0.7s, 2s alebo 10s).
      */
+    /** Krok krúžku 1:1: dioptrie na 30° otočenia pri širokom objektíve a blízkom ostrení. */
+    const val MANUAL_FOCUS_STEP_DPT = 0.18f
+    private const val MANUAL_FOCUS_REF_MM = 24f
+    private const val MANUAL_FOCUS_FAR_DPT = 0.5f
+    private const val MANUAL_FOCUS_FAR_MIN_SCALE = 0.3f
+
+    /**
+     * Zjemnenie krúžku: dlhé ohnisko má užšiu hĺbku ostrosti a v diaľke (za 2 m) by krok
+     * preskočil celý rozsah po nekonečno príliš rýchlo.
+     */
+    fun manualFocusStepScale(equivalentMm: Float, currentDiopters: Float): Float {
+        val lens = sqrt(MANUAL_FOCUS_REF_MM / equivalentMm.coerceAtLeast(1f)).coerceIn(0.5f, 1f)
+        val far = (MANUAL_FOCUS_FAR_MIN_SCALE + (1f - MANUAL_FOCUS_FAR_MIN_SCALE) * currentDiopters / MANUAL_FOCUS_FAR_DPT)
+            .coerceIn(MANUAL_FOCUS_FAR_MIN_SCALE, 1f)
+        return lens * far
+    }
+
     /** Základný krok Focus bracketingu v dioptriách (teleobjektív má užšiu hĺbku ostrosti). */
     const val FOCUS_STEP_TELE_DPT = 0.10f
     const val FOCUS_STEP_DEFAULT_DPT = 0.30f

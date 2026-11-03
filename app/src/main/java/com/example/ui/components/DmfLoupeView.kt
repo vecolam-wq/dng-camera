@@ -66,6 +66,7 @@ fun DmfLoupeView(
     onTapRefocus: (() -> Unit)? = null,
     isFocusFailed: Boolean = false,
     focusCalibration: Int = 1,
+    equivalentMm: Float = 24f,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -77,6 +78,7 @@ fun DmfLoupeView(
     val currentOnLimitReached by rememberUpdatedState(onLimitReached)
     val currentOnMoveLoupe by rememberUpdatedState(onMoveLoupe)
     val currentOnTapRefocus by rememberUpdatedState(onTapRefocus)
+    val currentEquivalentMm by rememberUpdatedState(equivalentMm)
 
     val visualSize = 180.dp
     val touchAreaSize = 220.dp
@@ -140,7 +142,8 @@ fun DmfLoupeView(
                             if (deltaAngle < -PI) deltaAngle += (2 * PI).toFloat()
 
                             if (abs(deltaAngle) in 0.015f..0.8f) {
-                                val diopterStep = (deltaAngle / (PI / 6f).toFloat()) * 0.18f
+                                val diopterStep = (deltaAngle / (PI / 6f).toFloat()) * CameraUtils.MANUAL_FOCUS_STEP_DPT *
+                                    CameraUtils.manualFocusStepScale(currentEquivalentMm, currentDistanceDiopters)
                                 val newDist = currentOnAdjustFocus(diopterStep)
 
                                 val applied = newDist - currentDistanceDiopters

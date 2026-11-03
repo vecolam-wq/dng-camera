@@ -1204,6 +1204,7 @@ private fun ViewfinderSurface(
                     },
                     isFocusFailed = uiState.isFocusFailed,
                     focusCalibration = uiState.selectedLens?.focusCalibration ?: 1,
+                    equivalentMm = uiState.selectedLens?.equivalentMm ?: 24f,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }

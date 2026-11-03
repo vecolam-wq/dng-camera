@@ -65,6 +65,19 @@ class ShutterFeaturesTest {
         assertEquals(0f, far, 0.0001f)
     }
 
+    @Test
+    fun manualFocusRingIsFinerOnTeleAndFarAway() {
+        // Široký objektív nablízku: pôvodný krok
+        assertEquals(1f, CameraUtils.manualFocusStepScale(23f, 3f), 0.0001f)
+        // Tele 66 mm nablízku: jemnejší podľa ohniska
+        assertEquals(0.603f, CameraUtils.manualFocusStepScale(66f, 3f), 0.001f)
+        // Nekonečno: 30 % kroku, tele ešte menej
+        assertEquals(0.3f, CameraUtils.manualFocusStepScale(23f, 0f), 0.0001f)
+        assertEquals(0.181f, CameraUtils.manualFocusStepScale(66f, 0f), 0.001f)
+        // Ultraširoký nemá krok väčší než pôvodný
+        assertEquals(1f, CameraUtils.manualFocusStepScale(14f, 3f), 0.0001f)
+    }
+
     private fun shortcut(
         iso: Int?,
         evDiff: Double = 0.0,
