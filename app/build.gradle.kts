@@ -19,7 +19,11 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.samsung.android.ruler"
+    // com.samsung.android.ruler je zámerne: Samsung otvára skryté snímače iba povoleným balíkom.
+    // Skúšobná verzia s neutrálnym ID (samostatná aplikácia „DNG Camera N“): gradlew.bat installDebug -PneutralId
+    val neutralId = project.hasProperty("neutralId")
+    applicationId = if (neutralId) "com.vecolam.dngcamera" else "com.samsung.android.ruler"
+    manifestPlaceholders["appLabel"] = if (neutralId) "DNG Camera N" else "@string/app_name"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
