@@ -316,7 +316,8 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
             color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
         )
     }
-    Slider(
+    // Rovnaký slider ako ostatné v nastaveniach
+    ThinCameraSlider(
         value = dragIndex.toFloat(),
         onValueChange = {
             val next = it.roundToInt().coerceIn(0, CLOSE_FOCUS_STOPS_CM.lastIndex)
@@ -326,12 +327,7 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
         // Zmena otvorí kameru znova, preto sa uloží až po pustení slidera
         onValueChangeFinished = { onChange(CLOSE_FOCUS_STOPS_CM[dragIndex]) },
         valueRange = 0f..CLOSE_FOCUS_STOPS_CM.lastIndex.toFloat(),
-        colors = SliderDefaults.colors(
-            thumbColor = RawAmber,
-            activeTrackColor = RawAmber,
-            inactiveTrackColor = Color.White.copy(alpha = 0.15f)
-        ),
-        modifier = Modifier.fillMaxWidth().height(26.dp)
+        modifier = Modifier.fillMaxWidth().height(28.dp)
     )
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("5 cm", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
@@ -419,7 +415,7 @@ private fun ScanResultsDialog(
     onPick: (SensorSpec) -> Unit,
     onClose: () -> Unit
 ) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = RawSurfaceDark,

@@ -12,7 +12,7 @@ object CameraUtils {
 
     val STANDARD_ISO_VALUES = listOf(
         50, 64, 80, 100, 125, 160, 200, 250, 320, 400,
-        500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 6400
+        500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200
     )
 
     val STANDARD_EXPOSURE_TIMES_NS = listOf(
@@ -41,8 +41,11 @@ object CameraUtils {
      * Prepočíta súradnice dotyku z obrazovky (View) na aktívnu maticu snímača (Active Array),
      * berúc do úvahy rotáciu snímača v portrétnom režime telefónu.
      */
-    /** Strop ISO v automatike, platí aj bez nastaveného limitu. Ručné ISO môže ísť vyššie. */
-    const val AUTO_ISO_CEILING = 3200
+    /** Najvyššie ISO v celej aplikácii: v automatike, ručne, v sériách aj v náhľade. Vyššie ISO snímača sa nepoužije. */
+    const val MAX_ISO = 3200
+
+    /** Strop ISO v automatike, platí aj bez nastaveného limitu. */
+    const val AUTO_ISO_CEILING = MAX_ISO
 
     fun autoIsoLimit(userLimit: Int, sensorMaxIso: Int): Int {
         val limit = if (userLimit > 0) minOf(userLimit, AUTO_ISO_CEILING) else AUTO_ISO_CEILING

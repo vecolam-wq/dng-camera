@@ -1,0 +1,17 @@
+package com.example.data
+
+/** Autor a kontakt pre pätičku nastavení, rovnako ako APP_INFO v BaristaFlow a ETFINSiM. */
+object AppInfo {
+    const val NAME = "DNG Camera"
+    const val AUTHOR = "Vecolam"
+    const val YEAR = 2026
+
+    /* E-mail nie je v kóde ako čitateľný text (zberače adries hľadajú „meno@doména“ v zdrojoch): časti sú
+       otočené a spoja sa až pri zobrazení. */
+    private val emailParts = listOf("malocev", "moc.liamg")
+
+    val email: String get() = emailParts.joinToString("@") { it.reversed() }
+
+    /** 1.0.0 → 1.0 (nulová opravná verzia sa nepíše), 1.2.3 ostane. */
+    fun shortVersion(version: String): String = version.replace(Regex("""^(\d+\.\d+)\.0$"""), "$1")
+}

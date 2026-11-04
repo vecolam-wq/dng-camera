@@ -56,6 +56,9 @@ data class DistanceCalibrationSession(
  */
 enum class FocusRingState { SEARCHING, FOCUSED, LOCKED, FAILED }
 
+/** Násobky písma pre voľbu veľkosti; prvá je pôvodná veľkosť. */
+val FONT_SIZE_SCALES = listOf(1.0f, 1.15f, 1.3f)
+
 /** Nečinnosť: po limite sa obrazovka stlmí, potom sa kamera uspí. */
 enum class IdleStage { ACTIVE, DIMMED, ASLEEP }
 
@@ -192,6 +195,8 @@ data class CameraUiState(
     val isShadingModeOff: Boolean = true,
     val viewfinderMinBrightness: Float = 0f,
     val idleSleepSeconds: Int = 120,
+    /** Veľkosť písma v celej aplikácii: index do FONT_SIZE_SCALES, 0 = pôvodná. */
+    val fontSizeStep: Int = 0,
     val idleStage: IdleStage = IdleStage.ACTIVE,
     val isViewfinderBrightnessLocked: Boolean = true,  // true = pevný jas, false = len spodná hranica v tme
     val underExposureAutoIso: Int = 400                // Prah nočnej skratky pre čistý Auto režim

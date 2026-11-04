@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.material.icons.filled.LockOpen
+import com.example.data.AppInfo
 import com.example.data.SettingsBackup
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,6 +71,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -124,6 +129,22 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal val DimText = Color.White.copy(alpha = 0.55f)
+
+/** Násobok písma z voľby Text size. Dialóg má vlastné okno, ktoré nastavenie písma prepíše, preto ho AppDialog vráti. */
+val LocalAppFontScale = staticCompositionLocalOf { 1f }
+
+@Composable
+internal fun AppDialog(
+    onDismissRequest: () -> Unit,
+    properties: DialogProperties = DialogProperties(),
+    content: @Composable () -> Unit
+) {
+    val scale = LocalAppFontScale.current
+    Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * scale), content = content)
+    }
+}
 internal val DangerText = Color(0xFFFF6B6B)
 
 private enum class SettingsTab(val title: String, val icon: ImageVector, val defaultSection: String = "") {
@@ -197,6 +218,8 @@ fun CameraSettingsDialog(
     onChangeViewfinderMinBrightness: (Float) -> Unit = {},
     idleSleepSeconds: Int = 120,
     onChangeIdleSleepSeconds: (Int) -> Unit = {},
+    fontSizeStep: Int = 0,
+    onChangeFontSizeStep: (Int) -> Unit = {},
     onSwapQuickPresets: (Int, Int) -> Unit = { _, _ -> },
     onToggleVisibility: (String, Boolean) -> Unit,
     onSelectMaxIso: (Int) -> Unit,
@@ -250,7 +273,7 @@ fun CameraSettingsDialog(
 
     val presets = quickPresets.ifEmpty { (1..6).map { QuickPreset(it, "Preset $it", emptyMap()) } }
 
-    Dialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
@@ -463,6 +486,8 @@ fun CameraSettingsDialog(
                             onChangeViewfinderMinBrightness = onChangeViewfinderMinBrightness,
                             idleSleepSeconds = idleSleepSeconds,
                             onChangeIdleSleepSeconds = onChangeIdleSleepSeconds,
+                            fontSizeStep = fontSizeStep,
+                            onChangeFontSizeStep = onChangeFontSizeStep,
                             isViewfinderBrightnessLocked = isViewfinderBrightnessLocked,
                             onToggleViewfinderBrightnessLock = onToggleViewfinderBrightnessLock,
                             underExposureAutoIso = underExposureAutoIso,
@@ -835,6 +860,7 @@ internal fun ThinCameraSlider(
     modifier: Modifier = Modifier,
     steps: Int = 0,
     stepHapticThreshold: Float = 0f,
+    onValueChangeFinished: (() -> Unit)? = null,
     colors: SliderColors = SliderDefaults.colors(
         thumbColor = RawAmber,
         activeTrackColor = RawAmber,
@@ -867,6 +893,7 @@ internal fun ThinCameraSlider(
         },
         valueRange = valueRange,
         steps = steps,
+        onValueChangeFinished = onValueChangeFinished,
         colors = colors,
         track = { sliderState ->
             SliderDefaults.Track(
@@ -1279,7 +1306,7 @@ private fun ProfileEditorDialog(
     val isoSteps = CameraUtils.STANDARD_ISO_VALUES.filter { it <= 3200 }
     val shutterSteps = CameraUtils.STANDARD_EXPOSURE_TIMES_NS
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AppDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = RawSurfaceDark,
@@ -1661,6 +1688,8 @@ private fun ColumnScope.GeneralTab(
     onChangeViewfinderMinBrightness: (Float) -> Unit = {},
     idleSleepSeconds: Int = 120,
     onChangeIdleSleepSeconds: (Int) -> Unit = {},
+    fontSizeStep: Int = 0,
+    onChangeFontSizeStep: (Int) -> Unit = {},
     isViewfinderBrightnessLocked: Boolean = true,
     onToggleViewfinderBrightnessLock: (Boolean) -> Unit = {},
     underExposureAutoIso: Int = 400,
@@ -1671,7 +1700,7 @@ private fun ColumnScope.GeneralTab(
 
     SectionHeader("SCREEN", first = true)
     SettingsCard {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = if (isViewfinderBrightnessLocked) Icons.Default.Lock else Icons.Default.LockOpen,
@@ -1726,6 +1755,21 @@ private fun ColumnScope.GeneralTab(
         modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp)
     )
 
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsCard(verticalPadding = 10.dp) {
+        Text("Text size", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(8.dp))
+        ChipRow(
+            items = listOf(0, 1, 2),
+            isSelected = { it == fontSizeStep },
+            label = { listOf("Normal", "Large", "Largest")[it] },
+            onClick = onChangeFontSizeStep,
+            spread = true
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text("All texts in the app, including the viewfinder and the 1:1 loupe.", color = DimText, fontSize = 10.sp, lineHeight = 14.sp)
+    }
+
     Spacer(modifier = Modifier.height(4.dp))
     val feedbackOn = listOf(isControlHapticsEnabled, isFocusRingHapticsEnabled, isShutterSoundEnabled, isShutterFlashScreenEnabled).count { it }
     ExpandableSection(sections, "feedback", "Sound and haptics", "$feedbackOn of 4 on") {
@@ -1747,7 +1791,7 @@ private fun ColumnScope.GeneralTab(
                 divider = isUnderExposureShortcutEnabled
             )
             if (isUnderExposureShortcutEnabled) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Column(modifier = Modifier.padding(vertical = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1829,17 +1873,45 @@ private fun ColumnScope.GeneralTab(
         LogsTab()
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
-    val versionText = remember {
+    Spacer(modifier = Modifier.height(16.dp))
+    AppInfoFooter(modifier = Modifier.align(Alignment.CenterHorizontally))
+}
+
+/** Verzia, autor a kontakt, ako v pätičke menu BaristaFlow a ETFINSiM. */
+@Composable
+private fun AppInfoFooter(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val (version, installed) = remember {
         try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            val installed = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(info.lastUpdateTime))
-            "DNG Camera ${info.versionName} · installed $installed"
+            AppInfo.shortVersion(info.versionName.orEmpty()) to
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(info.lastUpdateTime))
         } catch (_: Exception) {
-            "DNG Camera"
+            "" to ""
         }
     }
-    Text(versionText, color = DimText, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("${AppInfo.NAME} · version $version", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+        Text("© ${AppInfo.YEAR} ${AppInfo.AUTHOR}", color = DimText, fontSize = 11.sp)
+        val email = AppInfo.email
+        Text(
+            text = email,
+            color = RawAmber,
+            fontSize = 11.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable {
+                    try {
+                        val mail = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$email")).apply {
+                            putExtra(Intent.EXTRA_SUBJECT, "${AppInfo.NAME} $version")
+                        }
+                        context.startActivity(mail)
+                    } catch (_: Exception) {}
+                }
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        )
+        if (installed.isNotEmpty()) Text("installed $installed", color = DimText, fontSize = 10.sp)
+    }
 }
 
 @Composable
@@ -1905,7 +1977,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.Tune,
         title = "ISO and shutter",
-        summary = "Tap ISO or S to open a slider. Setting a value fixes it and the other one stays automatic, within the limits of the lens. Long-press ISO or S to return it to automatic. Manual values stay after restarting the app until you clear them.\n\nWhen a limit stops automatic exposure, the photo comes out darker and the EV value shows by how much.\n\nIn full Auto, ISO never goes above 3200, even without a limit. Manual ISO can go higher."
+        summary = "Tap ISO or S to open a slider. Setting a value fixes it and the other one stays automatic, within the limits of the lens. Long-press ISO or S to return it to automatic. Manual values stay after restarting the app until you clear them.\n\nWhen a limit stops automatic exposure, the photo comes out darker and the EV value shows by how much.\n\nISO never goes above 3200, in Auto or set by hand."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
@@ -2082,11 +2154,11 @@ private fun ExpandableSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(RawSurfaceVariant)
                 .clickable { sections.onToggle(id) }
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -2096,7 +2168,8 @@ private fun ExpandableSection(
                 modifier = Modifier.size(20.dp).rotate(if (isOpen) 0f else -90f)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+            // Pri väčšom písme sa dlhý názov zalomí, neoreže
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 16.sp, modifier = Modifier.weight(1f))
             if (value != null) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(value, color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2209,7 +2282,7 @@ internal fun AppTextField(value: String, onValueChange: (String) -> Unit, placeh
 
 @Composable
 internal fun BottomSheetDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AppDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(modifier = Modifier.fillMaxSize().clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -2256,7 +2329,7 @@ internal fun ConfirmDialog(
     onSecondary: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(16.dp), color = RawSurfaceDark, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)

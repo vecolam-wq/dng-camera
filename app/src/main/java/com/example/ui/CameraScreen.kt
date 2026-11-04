@@ -121,6 +121,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -136,8 +138,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.camera.CameraUiState
 import com.example.camera.IdleStage
+import com.example.camera.FONT_SIZE_SCALES
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
 import com.example.camera.DistanceCalibrationSession
 import com.example.ui.components.DistanceCalibrationPanel
+import com.example.ui.components.LocalAppFontScale
 import com.example.camera.SelfTimer
 import com.example.camera.CameraUtils
 import com.example.camera.CameraViewModel
@@ -168,8 +174,25 @@ private const val BRIGHTNESS_FLOOR_RELEASE_LUX = 80f
 /** Jas stlmenej obrazovky pri nečinnosti. */
 private const val IDLE_DIM_BRIGHTNESS = 0.02f
 
+/** Voľba veľkosti písma platí pre celú aplikáciu, aj pre nastavenia a lupu (dialógy dedia LocalDensity). */
 @Composable
 fun CameraScreen(
+    viewModel: CameraViewModel,
+    modifier: Modifier = Modifier
+) {
+    val fontStep by viewModel.uiState.collectAsStateWithLifecycle()
+    val scale = FONT_SIZE_SCALES.getOrElse(fontStep.fontSizeStep) { 1f }
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, density.fontScale * scale),
+        LocalAppFontScale provides scale
+    ) {
+        CameraScreenContent(viewModel, modifier)
+    }
+}
+
+@Composable
+private fun CameraScreenContent(
     viewModel: CameraViewModel,
     modifier: Modifier = Modifier
 ) {
@@ -481,6 +504,8 @@ private fun CameraContent(
             viewfinderMinBrightness = uiState.viewfinderMinBrightness,
             idleSleepSeconds = uiState.idleSleepSeconds,
             onChangeIdleSleepSeconds = { viewModel.controller.setIdleSleepSeconds(it) },
+            fontSizeStep = uiState.fontSizeStep,
+            onChangeFontSizeStep = { viewModel.controller.setFontSizeStep(it) },
             isViewfinderBrightnessLocked = uiState.isViewfinderBrightnessLocked,
             onToggleViewfinderBrightnessLock = { viewModel.controller.setViewfinderBrightnessLocked(it) },
             underExposureAutoIso = uiState.underExposureAutoIso,
@@ -969,15 +994,29 @@ private fun LandscapeCameraLayout(
                     }
                     val evText = uiState.evOffsetFormatted
 
-                    Text(
-                        text = "$isoText • $timeText • $evText",
-                        color = if (isAnyLocked) RawAmber else Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    // Jeden riadok, ak sa zmestí aj najdlhšia hodnota (ISO 3200 • 1/8000s • -10.0 EV), inak EV pod ním.
+                    // Meria sa najdlhší text, aby riadok neskákal medzi jedným a dvomi pri zmene hodnôt.
+                    val exposureStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    val textMeasurer = rememberTextMeasurer()
+                    val exposureColor = if (isAnyLocked) RawAmber else Color.White
+                    BoxWithConstraints(contentAlignment = Alignment.Center) {
+                        val longestWidth = remember(textMeasurer, exposureStyle) {
+                            textMeasurer.measure("ISO 3200 • 1/8000s • -10.0 EV", exposureStyle, maxLines = 1, softWrap = false).size.width
+                        }
+                        val oneLine = longestWidth <= constraints.maxWidth
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (oneLine) "$isoText • $timeText • $evText" else "$isoText • $timeText",
+                                color = exposureColor,
+                                style = exposureStyle,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            if (!oneLine) {
+                                Text(text = evText, color = exposureColor, style = exposureStyle, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
                 }
 
                 Row(

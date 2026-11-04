@@ -301,6 +301,7 @@ class Camera2RawController(
                 isShadingModeOff = shadingOff,
                 viewfinderMinBrightness = minBrightness,
                 idleSleepSeconds = preferences.getIdleSleepSeconds(),
+                fontSizeStep = preferences.getFontSizeStep().coerceIn(0, FONT_SIZE_SCALES.lastIndex),
                 isViewfinderBrightnessLocked = preferences.isViewfinderBrightnessLocked(),
                 underExposureAutoIso = preferences.getUnderExposureAutoIso()
             )
@@ -1162,7 +1163,8 @@ class Camera2RawController(
 
             val isoRange = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
             val minIso = isoRange?.lower ?: 50
-            val maxIso = isoRange?.upper ?: 3200
+            // Strop ISO 3200 platí všade, aj keď snímač dovolí viac
+            val maxIso = minOf(isoRange?.upper ?: CameraUtils.MAX_ISO, CameraUtils.MAX_ISO)
 
             val expRange = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
             val minExp = expRange?.lower ?: 125_000L
@@ -1610,7 +1612,7 @@ class Camera2RawController(
 
             _uiState.update {
                 it.copy(
-                    iso = displayIso,
+                    iso = displayIso.coerceAtMost(state.maxIso),
                     exposureTimeNs = displayExpTime,
                     exposureTimeFormatted = expFormatted,
                     evOffsetFormatted = evFormatted,
@@ -3343,6 +3345,13 @@ class Camera2RawController(
     fun setUnderExposureAutoIso(iso: Int) {
         preferences.setUnderExposureAutoIso(iso)
         _uiState.update { it.copy(underExposureAutoIso = iso) }
+    }
+
+    fun setFontSizeStep(step: Int) {
+        val clamped = step.coerceIn(0, FONT_SIZE_SCALES.lastIndex)
+        preferences.setFontSizeStep(clamped)
+        _uiState.update { it.copy(fontSizeStep = clamped) }
+        CameraDiagnostics.log("SETTINGS", "Font size step: $clamped (x${FONT_SIZE_SCALES[clamped]})")
     }
 
     fun setIdleSleepSeconds(seconds: Int) {
