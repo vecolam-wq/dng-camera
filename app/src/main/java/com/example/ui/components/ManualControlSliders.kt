@@ -32,9 +32,13 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.camera.CameraUiState
@@ -46,6 +50,22 @@ import kotlin.math.roundToInt
 
 // Tmavšia jantárová farba pre pásmo prekračujúce nastavený limit
 private val DarkAmber = Color(0xFFB45309)
+
+private val SliderLabelStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+
+/** Šírka najdlhšieho popisu slidera (1/8000) pri zvolenej veľkosti písma. */
+@Composable
+private fun sliderLabelWidth(): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(measurer, density) {
+        with(density) { measurer.measure("1/8000", SliderLabelStyle, maxLines = 1, softWrap = false).size.width.toDp() }
+    }
+}
+
+/** Šírka zvislého slidera na šírku: 44 dp, pri väčšom písme toľko, aby sa zmestilo 1/8000. Rovnaká pre ISO aj S. */
+@Composable
+fun verticalSliderSlotWidth(): Dp = maxOf(44.dp, sliderLabelWidth() + 8.dp)
 
 @Composable
 fun ManualControlSliders(
@@ -67,7 +87,7 @@ fun ManualControlSliders(
             modifier = if (isVertical) {
                 Modifier
                     .fillMaxHeight(0.92f)
-                    .width(44.dp)
+                    .width(verticalSliderSlotWidth())
                     .clip(RoundedCornerShape(22.dp))
                     .background(RawDarkBackground.copy(alpha = 0.85f))
                     .padding(vertical = 4.dp, horizontal = 2.dp)
@@ -135,20 +155,21 @@ private fun IsoSliderContent(
     val isExceedingLimit = limitIndex >= 0 && currentIndex > limitIndex
     val activeThumbColor = if (isExceedingLimit) DarkAmber else RawAmber
 
+    val labelWidth = sliderLabelWidth()
     if (isVertical) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(40.dp),
+                .width(verticalSliderSlotWidth() - 4.dp),
             contentAlignment = Alignment.Center
         ) {
             // Maximum hore (3200)
             Text(
                 text = maxLabel,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = SliderLabelStyle,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 2.dp)
@@ -174,9 +195,9 @@ private fun IsoSliderContent(
             Text(
                 text = minLabel,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = SliderLabelStyle,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 2.dp)
@@ -191,9 +212,9 @@ private fun IsoSliderContent(
             Text(
                 text = minLabel,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = SliderLabelStyle,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 2.dp)
@@ -211,7 +232,8 @@ private fun IsoSliderContent(
                 activeColor = activeThumbColor,
                 testTag = "iso_slider",
                 modifier = Modifier
-                    .fillMaxWidth(0.78f)
+                    .fillMaxWidth()
+                    .padding(horizontal = labelWidth + 6.dp)
                     .height(26.dp)
             )
 
@@ -219,9 +241,9 @@ private fun IsoSliderContent(
             Text(
                 text = maxLabel,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = SliderLabelStyle,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 2.dp)
@@ -271,20 +293,21 @@ private fun ExposureTimeSliderContent(
     val isExceedingLimit = limitIndex >= 0 && currentIndex > limitIndex
     val activeThumbColor = if (isExceedingLimit) DarkAmber else RawAmber
 
+    val labelWidth = sliderLabelWidth()
     if (isVertical) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(40.dp),
+                .width(verticalSliderSlotWidth() - 4.dp),
             contentAlignment = Alignment.Center
         ) {
             // Maximum hore (30)
             Text(
                 text = maxLabel,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = SliderLabelStyle,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 2.dp)
@@ -310,9 +333,9 @@ private fun ExposureTimeSliderContent(
             Text(
                 text = minLabel,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = SliderLabelStyle,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 2.dp)
@@ -327,9 +350,9 @@ private fun ExposureTimeSliderContent(
             Text(
                 text = minLabel,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = SliderLabelStyle,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 2.dp)
@@ -347,7 +370,8 @@ private fun ExposureTimeSliderContent(
                 activeColor = activeThumbColor,
                 testTag = "exposure_time_slider",
                 modifier = Modifier
-                    .fillMaxWidth(0.78f)
+                    .fillMaxWidth()
+                    .padding(horizontal = labelWidth + 6.dp)
                     .height(26.dp)
             )
 
@@ -355,9 +379,9 @@ private fun ExposureTimeSliderContent(
             Text(
                 text = maxLabel,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                style = SliderLabelStyle,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 2.dp)

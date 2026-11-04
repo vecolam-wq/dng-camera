@@ -144,6 +144,7 @@ import androidx.compose.ui.unit.Density
 import com.example.camera.DistanceCalibrationSession
 import com.example.ui.components.DistanceCalibrationPanel
 import com.example.ui.components.LocalAppFontScale
+import com.example.ui.components.verticalSliderSlotWidth
 import com.example.camera.SelfTimer
 import com.example.camera.CameraUtils
 import com.example.camera.CameraViewModel
@@ -947,11 +948,11 @@ private fun LandscapeCameraLayout(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Pevný vyhradený slot 44 dp – tlačidlá menu vpravo už nikdy neodskočia
+            // Pevný vyhradený slot (44 dp, pri väčšom písme širší) – tlačidlá menu vpravo už nikdy neodskočia
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(44.dp)
+                    .width(verticalSliderSlotWidth())
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -994,25 +995,27 @@ private fun LandscapeCameraLayout(
                     }
                     val evText = uiState.evOffsetFormatted
 
-                    // Jeden riadok, ak sa zmestí aj najdlhšia hodnota (ISO 3200 • 1/8000s • -10.0 EV), inak EV pod ním.
-                    // Meria sa najdlhší text, aby riadok neskákal medzi jedným a dvomi pri zmene hodnôt.
+                    // Jeden riadok, kým sa aktuálne hodnoty zmestia, inak EV pod ním.
                     val exposureStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     val textMeasurer = rememberTextMeasurer()
                     val exposureColor = if (isAnyLocked) RawAmber else Color.White
                     BoxWithConstraints(contentAlignment = Alignment.Center) {
-                        val longestWidth = remember(textMeasurer, exposureStyle) {
-                            textMeasurer.measure("ISO 3200 • 1/8000s • -10.0 EV", exposureStyle, maxLines = 1, softWrap = false).size.width
+                        val oneLineText = "$isoText • $timeText • $evText"
+                        // Písmo je neproporcionálne, šírka závisí iba od počtu znakov
+                        val oneLineWidth = remember(textMeasurer, exposureStyle, oneLineText.length) {
+                            textMeasurer.measure(oneLineText, exposureStyle, maxLines = 1, softWrap = false).size.width
                         }
-                        val oneLine = longestWidth <= constraints.maxWidth
+                        val oneLine = oneLineWidth <= constraints.maxWidth
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = if (oneLine) "$isoText • $timeText • $evText" else "$isoText • $timeText",
+                                text = if (oneLine) oneLineText else "$isoText • $timeText",
                                 color = exposureColor,
                                 style = exposureStyle,
                                 maxLines = 1,
                                 softWrap = false
                             )
                             if (!oneLine) {
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(text = evText, color = exposureColor, style = exposureStyle, maxLines = 1, softWrap = false)
                             }
                         }

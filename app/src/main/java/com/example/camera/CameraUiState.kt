@@ -57,7 +57,7 @@ data class DistanceCalibrationSession(
 enum class FocusRingState { SEARCHING, FOCUSED, LOCKED, FAILED }
 
 /** Násobky písma pre voľbu veľkosti; prvá je pôvodná veľkosť. */
-val FONT_SIZE_SCALES = listOf(1.0f, 1.15f, 1.3f)
+val FONT_SIZE_SCALES = listOf(1.0f, 1.15f)
 
 /** Nečinnosť: po limite sa obrazovka stlmí, potom sa kamera uspí. */
 enum class IdleStage { ACTIVE, DIMMED, ASLEEP }

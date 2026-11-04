@@ -113,6 +113,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.example.camera.CameraDiagnostics
 import com.example.camera.CameraUtils
+import com.example.camera.FONT_SIZE_SCALES
 import com.example.camera.QuickPreset
 import com.example.data.ImportedFile
 import com.example.data.LensLimitItem
@@ -1760,9 +1761,9 @@ private fun ColumnScope.GeneralTab(
         Text("Text size", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
         ChipRow(
-            items = listOf(0, 1, 2),
+            items = FONT_SIZE_SCALES.indices.toList(),
             isSelected = { it == fontSizeStep },
-            label = { listOf("Normal", "Large", "Largest")[it] },
+            label = { listOf("Normal", "Large")[it] },
             onClick = onChangeFontSizeStep,
             spread = true
         )
