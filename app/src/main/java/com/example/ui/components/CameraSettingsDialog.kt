@@ -2217,7 +2217,7 @@ private fun ExposureDisplaySection(
             Spacer(modifier = Modifier.height(4.dp))
             SwitchRow(
                 "Viewfinder shows the photo's exposure",
-                "In auto, the viewfinder darkens as much as the photo will be darker. Off: the viewfinder stays bright for framing.",
+                "The viewfinder shows the photo as dark or as bright as it will come out, also far out of range. The 1:1 loupe stays normal for focusing. Off: the viewfinder stays bright for framing.",
                 settings.simulateInViewfinder,
                 { onChange(settings.copy(simulateInViewfinder = it)) },
                 divider = false

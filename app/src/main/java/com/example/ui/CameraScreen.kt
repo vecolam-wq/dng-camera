@@ -129,6 +129,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
 import kotlin.math.roundToInt
 import kotlin.math.abs
+import androidx.compose.runtime.SideEffect
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.Paint
 import kotlin.math.pow
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.text.AnnotatedString
@@ -1445,15 +1449,21 @@ private fun ViewfinderSurface(
             )
             }
 
-            // Simulácia expozície: v automatike je náhľad vždy „správne“ svetlý, fotka však môže byť pre limity tmavšia.
-            // Obraz sa stmaví podľa odchýlky (svetlosť displeja ~ 2^(EV/2,2)); automatika telefónu ostáva nedotknutá.
+            // Simulácia expozície: v automatike je náhľad vždy „správne“ svetlý, fotka však môže byť pre limity tmavšia
+            // (alebo pri ručnej hodnote svetlejšia). Obraz hľadáčika sa prepočíta presne o odchýlku: zakódovaný jas
+            // sa násobí 2^(EV/2,2), svetlá sa pri zosvetlení prepália ako na fotke. Lupa ostáva bez úpravy na ostrenie.
             val previewIsAuto = !uiState.isAeLocked && !(uiState.manualIso != null && uiState.manualExposureTimeNs != null)
-            val simulationDarkness = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto && uiState.evDiffValue < -0.15) {
-                (1f - 2.0.pow(uiState.evDiffValue / 2.2).toFloat()).coerceIn(0f, 0.9f)
-            } else 0f
-            val animatedDarkness by animateFloatAsState(targetValue = simulationDarkness, animationSpec = tween(300), label = "exposureSimulation")
-            if (animatedDarkness > 0.01f) {
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = animatedDarkness)))
+            val simulationGain = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto && abs(uiState.evDiffValue) >= 0.15) {
+                2.0.pow(uiState.evDiffValue / 2.2).toFloat()
+            } else 1f
+            val animatedGain by animateFloatAsState(targetValue = simulationGain, animationSpec = tween(300), label = "exposureSimulation")
+            SideEffect {
+                boundTextureView?.setLayerPaint(
+                    if (abs(animatedGain - 1f) < 0.005f) null
+                    else Paint().apply {
+                        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(animatedGain, animatedGain, animatedGain, 1f) })
+                    }
+                )
             }
 
             // Keď je lupa zatvorená: bežné zaostrovanie a zámok AE/AF
