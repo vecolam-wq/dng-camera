@@ -38,6 +38,16 @@ half4 main(float2 p) {
 }
 """
 
+    /**
+     * Pri ručných hodnotách (zámok) telefón náhľad nezosvetľuje tak ako v automatike, takže skutočná fotka pôsobí
+     * tmavšie, než hovorí samotná odchýlka. Zmerané na S23 (stredný jas v lineárnom svetle, zámok oproti automatike):
+     * −3,2 EV → −4,5 EV, −4,3 EV → −5,3 EV; najlepšie sedí násobok 1,3. Pre preexpozíciu meranie nie je, ostáva 1.
+     */
+    private const val UNDEREXPOSURE_SCALE = 1.3f
+
+    /** O koľko EV posunúť obraz, aby zodpovedal fotke s odchýlkou [evDiff] od merania. */
+    fun viewfinderEv(evDiff: Float): Float = if (evDiff < 0f) evDiff * UNDEREXPOSURE_SCALE else evDiff
+
     private fun isActive(ev: Float) = abs(ev) >= 0.05f
 
     /** Každý pohľad potrebuje vlastný shader: hodnota zisku sa zapisuje do inštancie. */

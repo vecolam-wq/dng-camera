@@ -1455,7 +1455,7 @@ private fun ViewfinderSurface(
             // (sRGB -> lineárne × 2^EV -> sRGB), svetlá sa pri zosvetlení prepália. Lupa ostáva bez úpravy na ostrenie.
             val previewIsAuto = !uiState.isAeLocked && !(uiState.manualIso != null && uiState.manualExposureTimeNs != null)
             val simulationEv = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto && abs(uiState.evDiffValue) >= 0.15) {
-                uiState.evDiffValue.toFloat()
+                ExposureSimulation.viewfinderEv(uiState.evDiffValue.toFloat())
             } else 0f
             val animatedEv by animateFloatAsState(targetValue = simulationEv, animationSpec = tween(300), label = "exposureSimulation")
             var appliedSimulationEv by remember { mutableStateOf(Float.NaN) }
