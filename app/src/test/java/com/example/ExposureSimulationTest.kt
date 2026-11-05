@@ -32,16 +32,26 @@ class ExposureSimulationTest {
     @Test
     fun calibrationRecoversScaleAndOffset() {
         // Zámok: pri 0 EV o 0,5 EV tmavší, pri -2 EV o 2 × 1,5 + 0,5 = 3,5 EV tmavší
-        val result = ExposureSimulation.calibrate(gradient(0f), gradient(-0.5f), gradient(-3.5f), 2f)
+        val result = ExposureSimulation.calibrate(gradient(0f), gradient(-0.5f), gradient(-3.5f), 0f, 2f)
         assertEquals(1.5f, result.scale, 0.1f)
         assertEquals(-0.5f, result.offsetEv, 0.1f)
     }
 
     @Test
+    fun calibrationAtUnderexposedPhotoValues() {
+        // Fotka -1 EV: náhľad pri jej hodnotách 1 × 1,5 + 0,5 = 2 EV tmavší, o 2 EV menej ďalších 3 EV
+        // (stred obrazu je stredne šedý, pri väčšej podexpozícii by 8-bitové hodnoty stratili presnosť)
+        val result = ExposureSimulation.calibrate(gradient(0f), gradient(-2f), gradient(-5f), -1f, 2f)
+        assertEquals(1.5f, result.scale, 0.1f)
+        assertEquals(-0.5f, result.offsetEv, 0.15f)
+    }
+
+    @Test
     fun physicalViewIsExactShift() {
-        val result = ExposureSimulation.calibrate(gradient(0f), gradient(0f), gradient(-2f), 2f)
+        val result = ExposureSimulation.calibrate(gradient(0f), gradient(0f), gradient(-2f), 0f, 2f)
         assertEquals(1f, result.scale, 0.1f)
         assertEquals(0f, result.offsetEv, 0.1f)
+        assertEquals(0f, result.vignetteEv, 0.15f)
         assertEquals(-3f, ExposureSimulation.viewfinderEv(-3f, 1f, 0f), 0.001f)
         assertEquals(-5f, ExposureSimulation.viewfinderEv(-3f, 1.5f, -0.5f), 0.001f)
     }

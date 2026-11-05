@@ -234,6 +234,8 @@ data class CameraUiState(
     val exposureDisplay: ExposureDisplaySettings = ExposureDisplaySettings(),
     /** Odchýlka expozície fotky od merania telefónu (EV), číselne. */
     val evDiffValue: Double = 0.0,
+    /** Automatika telefónu práve hľadá expozíciu (jas náhľadu sa mení). */
+    val isAeSearching: Boolean = false,
     /** Prebieha kalibrácia simulácie expozície pre tento objektív (kľúč), inak null. */
     val exposureSimCalibrationKey: String? = null,
     /** Telefón nedáva RAW zo žiadneho snímača (ani zo skrytých): aplikácia tu nemôže fotiť. */

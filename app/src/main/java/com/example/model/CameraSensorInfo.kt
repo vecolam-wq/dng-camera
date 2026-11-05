@@ -28,5 +28,6 @@ data class CameraSensorInfo(
     val distanceCalibration: List<FocusCalPoint> = emptyList(),  // Vlastná kalibrácia vzdialeností
     val hasOis: Boolean = false,               // Optická stabilizácia (hlási telefón)
     val exposureSimScale: Float = 1f,          // Sila simulácie expozície (1 = fyzikálne presne)
-    val exposureSimOffsetEv: Float = 0f        // Posun náhľadu pri zámku oproti automatike
+    val exposureSimOffsetEv: Float = 0f,       // Posun náhľadu pri zámku oproti automatike
+    val exposureSimVignetteEv: Float = 0f      // Stmavenie rohov pri zámku navyše
 )

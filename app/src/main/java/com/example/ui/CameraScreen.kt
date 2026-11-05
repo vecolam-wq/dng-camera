@@ -129,6 +129,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
 import kotlin.math.roundToInt
 import kotlin.math.abs
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.SideEffect
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.ColorMatrix
@@ -1477,54 +1479,72 @@ private fun ViewfinderSurface(
             LaunchedEffect(calibrationKey) {
                 val key = calibrationKey ?: return@LaunchedEffect
                 val controller = viewModel.controller
+                // Obraz z hľadáčika; rohy pri zámku sa v ňom neprejavia (displej ich ukazuje tmavšie), vinetácia sa
+                // preto nastavuje sliderom pri objektíve
                 fun grab(): Bitmap? = boundTextureView?.takeIf { it.isAvailable }?.getBitmap(240, 180)
+                Toast.makeText(context, "Calibrating the exposure preview. Hold still.", Toast.LENGTH_SHORT).show()
                 delay(1500)
+                val before = viewModel.uiState.value
                 val auto = grab()
-                val message = if (auto == null || !controller.beginExposurePreviewTest(0.0)) {
+                val photoEv = before.evDiffValue.toFloat()
+                val message = if (auto == null || before.isAeLocked || before.manualIso != null || before.manualExposureTimeNs != null) {
                     "Calibration needs AUTO without locks or manual values. Try again."
                 } else {
+                    // Rovnaký zámok ako dlhé podržanie v strede (telefón pred ním premeria expozíciu a bielu
+                    // a náhľad potom zobrazí inak než pri samotných ručných hodnotách)
+                    controller.onLongPressLock(viewWidthInt / 2f, viewHeightInt / 2f, viewWidthInt, viewHeightInt)
+                    var waited = 0
+                    while (!viewModel.uiState.value.isAeLocked && waited < 4000) {
+                        delay(100)
+                        waited += 100
+                    }
                     delay(1300)
-                    val atMeter = grab()
-                    controller.beginExposurePreviewTest(-2.0)
-                    delay(1300)
-                    val shifted = grab()
-                    controller.endExposurePreviewTest()
-                    if (atMeter == null || shifted == null) {
+                    val locked = viewModel.uiState.value
+                    val lockIso = locked.lockedIso
+                    val lockTime = locked.lockedExposureTimeNs
+                    val atPhoto = grab()
+                    if (!locked.isAeLocked || lockIso == null || lockTime == null || atPhoto == null) {
                         "Calibration failed. Try again."
                     } else {
-                        val result = withContext(Dispatchers.Default) { ExposureSimulation.calibrate(auto, atMeter, shifted, 2f) }
-                        CameraDiagnostics.log("SIM_CAL", result.details)
-                        controller.setExposureSimulationCalibration(key, result.scale, result.offsetEv)
-                        String.format(Locale.US, "Exposure preview calibrated: %.1f×, %+.1f EV", result.scale, result.offsetEv)
+                        // o 2 EV tmavšie: radšej nižšie ISO, inak kratší čas
+                        if (lockIso / 4 >= locked.minIso) controller.setCalibrationLockedExposure(lockIso / 4, lockTime)
+                        else controller.setCalibrationLockedExposure(lockIso, lockTime / 4)
+                        delay(1300)
+                        val darker = grab()
+                        if (darker == null) {
+                            "Calibration failed. Try again."
+                        } else {
+                            val result = withContext(Dispatchers.Default) { ExposureSimulation.calibrate(auto, atPhoto, darker, photoEv, 2f) }
+                            CameraDiagnostics.log("SIM_CAL", result.details)
+                            // Vinetácia ostáva, ako ju nastavil slider (z obrazu hľadáčika sa zmerať nedá)
+                            val corners = viewModel.uiState.value.availableLenses.find { it.uniqueKey == key }?.exposureSimVignetteEv
+                            controller.setExposureSimulationCalibration(key, result.scale, result.offsetEv, corners)
+                            String.format(Locale.US, "Calibrated: %.1f×, %+.1f EV", result.scale, result.offsetEv)
+                        }
                     }
                 }
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 controller.finishExposureSimCalibration()
             }
-            if (calibrationKey != null) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "Calibrating the exposure preview…\nHold still",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(RawDarkBackground.copy(alpha = 0.8f))
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    )
-                }
-            }
-            val animatedEv by animateFloatAsState(targetValue = simulationEv, animationSpec = tween(300), label = "exposureSimulation")
-            var appliedSimulationEv by remember { mutableStateOf(Float.NaN) }
-            SideEffect {
-                val tv = boundTextureView
-                if (tv != null && (appliedSimulationEv.isNaN() || abs(animatedEv - appliedSimulationEv) >= 0.02f ||
-                        (animatedEv == 0f && appliedSimulationEv != 0f))
-                ) {
-                    ExposureSimulation.applyToView(tv, animatedEv)
-                    appliedSimulationEv = animatedEv
-                }
+            // Kým automatika telefónu hľadá expozíciu, mení sa jas náhľadu aj odchýlka; simulácia drží poslednú
+            // ustálenú hodnotu, inak by obraz preblikával
+            var steadySimulationEv by remember { mutableStateOf(simulationEv) }
+            if (!uiState.isAeSearching || simulationEv == 0f) steadySimulationEv = simulationEv
+            val animatedEv by animateFloatAsState(targetValue = steadySimulationEv, animationSpec = tween(400), label = "exposureSimulation")
+            // Vinetácia iba spolu so simuláciou (pri zámku telefón ukazuje skutočné okraje sám)
+            val simulationVignette = if (simulationEv != 0f) uiState.selectedLens?.exposureSimVignetteEv ?: 0f else 0f
+            val animatedVignette by animateFloatAsState(targetValue = simulationVignette, animationSpec = tween(400), label = "vignetteSimulation")
+            // Hodnoty animácie sa sledujú cez snapshotFlow: čítanie iba vnútri SideEffect Compose nesleduje a efekt by
+            // ostal visieť (napr. pri zámku, keď sa nič iné neprekresľuje)
+            val currentTextureView = boundTextureView
+            LaunchedEffect(currentTextureView) {
+                val tv = currentTextureView ?: return@LaunchedEffect
+                snapshotFlow { animatedEv to animatedVignette }
+                    .distinctUntilChanged { old, new ->
+                        abs(old.first - new.first) < 0.02f && abs(old.second - new.second) < 0.02f &&
+                            (new.first != 0f || old.first == 0f) && (new.second != 0f || old.second == 0f)
+                    }
+                    .collect { (ev, vignette) -> ExposureSimulation.applyToView(tv, ev, vignette) }
             }
 
             // Keď je lupa zatvorená: bežné zaostrovanie a zámok AE/AF
@@ -1568,7 +1588,10 @@ private fun ViewfinderSurface(
             if (isDmfOpen) {
                 DmfLoupeView(
                     loupeSize = with(density) { loupeDiameterPx.toDp() },
-                    exposureSimulationEv = animatedEv,
+                    // Lupa: posun stredu plus vinetácia v mieste lupy
+                    exposureSimulationEv = animatedEv + animatedVignette * ExposureSimulation.radius2(
+                        effectiveLoupePoint.x, effectiveLoupePoint.y, viewWidthInt.toFloat(), viewHeightInt.toFloat()
+                    ),
                     focusPoint = effectiveLoupePoint,
                     cropBitmap = dmfCropBitmap,
                     initialFocusDistance = viewModel.controller.getLastFocusDistance(),

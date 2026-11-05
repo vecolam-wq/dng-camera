@@ -100,8 +100,9 @@ internal fun LensesTab(
                 onCalibrate = { io.calibrate(entry.key) },
                 onResetCalibration = { io.update(entry.copy(distanceCalibration = emptyList())) },
                 onExposureSimScale = { scale -> io.update(entry.copy(exposureSimScale = scale)) },
+                onExposureSimCorners = { ev -> io.update(entry.copy(exposureSimVignetteEv = ev)) },
                 onCalibrateExposure = { io.calibrateExposure(entry.key) },
-                onResetExposureSim = { io.update(entry.copy(exposureSimScale = null, exposureSimOffsetEv = null)) }
+                onResetExposureSim = { io.update(entry.copy(exposureSimScale = null, exposureSimOffsetEv = null, exposureSimVignetteEv = null)) }
             )
         }
     }
@@ -216,6 +217,7 @@ private fun LensCard(
     onCalibrate: () -> Unit,
     onResetCalibration: () -> Unit,
     onExposureSimScale: (Float) -> Unit = {},
+    onExposureSimCorners: (Float) -> Unit = {},
     onCalibrateExposure: () -> Unit = {},
     onResetExposureSim: () -> Unit = {}
 ) {
@@ -273,7 +275,9 @@ private fun LensCard(
         ExposurePreviewRow(
             scale = lens.exposureSimScale,
             offsetEv = lens.exposureSimOffsetEv,
+            vignetteEv = lens.exposureSimVignetteEv,
             onScale = onExposureSimScale,
+            onCorners = onExposureSimCorners,
             onCalibrate = onCalibrateExposure,
             onReset = onResetExposureSim
         )
@@ -288,12 +292,14 @@ private fun LensCard(
 private fun ExposurePreviewRow(
     scale: Float,
     offsetEv: Float,
+    vignetteEv: Float,
     onScale: (Float) -> Unit,
+    onCorners: (Float) -> Unit,
     onCalibrate: () -> Unit,
     onReset: () -> Unit
 ) {
     var dragScale by remember(scale) { mutableStateOf(scale) }
-    val isDefault = abs(scale - 1f) < 0.01f && abs(offsetEv) < 0.01f
+    val isDefault = abs(scale - 1f) < 0.01f && abs(offsetEv) < 0.01f && abs(vignetteEv) < 0.01f
     Spacer(modifier = Modifier.height(8.dp))
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Exposure preview", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
@@ -312,9 +318,20 @@ private fun ExposurePreviewRow(
         steps = ((ExposureSimulation.MAX_SCALE - ExposureSimulation.MIN_SCALE) * 10f).roundToInt() - 1,
         modifier = Modifier.fillMaxWidth().height(28.dp)
     )
-    Text(
-        "How dark the viewfinder gets for an underexposed photo. 1.0× with no shift is physically exact. Calibrate in AUTO without locks, pointed at a still scene: AUTO then looks like the same values set by hand, which the phone shows darker.",
-        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+    // Rohy: telefón pri zámku nevyrovnáva vinetáciu; nastavuje sa okom (z obrazu hľadáčika sa zmerať nedá)
+    var dragCorners by remember(vignetteEv) { mutableStateOf(vignetteEv) }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Corners", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(String.format(Locale.US, "%+.1f EV", dragCorners), color = if (abs(dragCorners) < 0.05f) DimText else RawAmber,
+            fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+    ThinCameraSlider(
+        value = dragCorners,
+        onValueChange = { dragCorners = (it * 10f).roundToInt() / 10f },
+        onValueChangeFinished = { onCorners(dragCorners) },
+        valueRange = -3f..0f,
+        steps = 29,
+        modifier = Modifier.fillMaxWidth().height(28.dp)
     )
     Spacer(modifier = Modifier.height(6.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
