@@ -160,7 +160,7 @@ data class CameraUiState(
     val isShutterModeSelectorOpen: Boolean = false,
 
     // Samospúšť (Self-Timer)
-    val timerDurationSeconds: Int = 5,                 // 1 až 60 sekúnd (hodnota pre SelfTimer.CUSTOM)
+    val timerDurationSeconds: Int = 1,                 // 1 až 60 sekúnd (hodnota pre SelfTimer.CUSTOM)
     val selfTimer: SelfTimer = SelfTimer.OFF,          // nepamätá sa: po štarte vždy OFF
     val focusBracketStepMultiplier: Float = 1f,        // Fine 0.5 / Normal 1 / Wide 2
     val timerRemainingSeconds: Int? = null,            // Zostávajúce sekundy odpočítavania priamo v spúšti

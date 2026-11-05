@@ -197,7 +197,7 @@ fun CameraSettingsDialog(
     isFocusRingHapticsEnabled: Boolean = true,
     onToggleControlHaptics: (Boolean) -> Unit = {},
     onToggleFocusRingHaptics: (Boolean) -> Unit = {},
-    timerDurationSeconds: Int = 5,
+    timerDurationSeconds: Int = 1,
     isTimerBeepEnabled: Boolean = true,
     isTimerFlashBlinkEnabled: Boolean = true,
     bracketingEvStep: Float = 1.0f,
@@ -1442,14 +1442,14 @@ private fun ModesTab(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Countdown", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(
-                    text = "RESET (5s)",
-                    color = if (timerDurationSeconds != 5) RawAmber else DimText,
+                    text = "RESET (1s)",
+                    color = if (timerDurationSeconds != 1) RawAmber else DimText,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable {
-                            onChangeTimerDuration(5)
-                            timerInput = "5"
+                            onChangeTimerDuration(1)
+                            timerInput = "1"
                         }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
