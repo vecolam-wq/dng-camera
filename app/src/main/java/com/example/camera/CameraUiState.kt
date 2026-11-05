@@ -56,6 +56,19 @@ data class DistanceCalibrationSession(
  */
 enum class FocusRingState { SEARCHING, FOCUSED, LOCKED, FAILED }
 
+/**
+ * Objektív zo zálohy (iná verzia aplikácie alebo iný telefón) má snímač, ktorý tu nie je dostupný.
+ * Navrhuje sa snímač, ktorému by aplikácia na tomto telefóne sama dala rovnaké označenie.
+ */
+data class LensRemap(
+    val entryKey: String,
+    val label: String,
+    val fromId: String,
+    val toId: String,
+    val toParentId: String?,
+    val toDescription: String
+)
+
 /** Upozornenie na roztrasenie: červená ikona v hľadáčiku, keď je čas dlhší než bezpečný z ruky. */
 data class ShakeWarningSettings(
     val enabled: Boolean = true,
@@ -212,6 +225,8 @@ data class CameraUiState(
     val shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
     /** Telefón nedáva RAW zo žiadneho snímača (ani zo skrytých): aplikácia tu nemôže fotiť. */
     val isRawUnsupported: Boolean = false,
+    /** Otázka, či preniesť kalibráciu na náhradný snímač (null = nič sa nepýta). */
+    val pendingLensRemap: LensRemap? = null,
     val idleStage: IdleStage = IdleStage.ACTIVE,
     val isViewfinderBrightnessLocked: Boolean = true,  // true = pevný jas, false = len spodná hranica v tme
     val underExposureAutoIso: Int = 400                // Prah nočnej skratky pre čistý Auto režim

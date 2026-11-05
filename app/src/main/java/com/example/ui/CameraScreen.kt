@@ -150,6 +150,9 @@ import androidx.compose.ui.unit.Density
 import com.example.camera.DistanceCalibrationSession
 import com.example.ui.components.DistanceCalibrationPanel
 import com.example.ui.components.LocalAppFontScale
+import com.example.ui.components.SettingsButton
+import com.example.ui.components.AppDialog
+import com.example.camera.LensRemap
 import com.example.ui.components.verticalSliderSlotWidth
 import com.example.camera.SelfTimer
 import com.example.camera.CameraUtils
@@ -196,6 +199,55 @@ fun CameraScreen(
         LocalAppFontScale provides scale
     ) {
         if (fontStep.isRawUnsupported) NoRawScreen(modifier) else CameraScreenContent(viewModel, modifier)
+    }
+}
+
+/** Objektív zo zálohy dostane náhradný snímač; kalibráciu prenesie iba na pokyn (platí len pre ten istý telefón). */
+@Composable
+private fun LensRemapDialog(
+    remap: LensRemap,
+    onKeepCalibration: () -> Unit,
+    onWithoutCalibration: () -> Unit,
+    onLater: () -> Unit
+) {
+    AppDialog(onDismissRequest = onLater) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(RawSurfaceDark)
+                .padding(18.dp)
+        ) {
+            Text("Lens ${remap.label}: new sensor", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                "Sensor ${remap.fromId} from the restored settings isn't available here. ${remap.label} will use sensor ${remap.toId}" +
+                    (if (remap.toDescription.isNotEmpty()) " (${remap.toDescription})" else "") + " instead. Its limits and presets stay.",
+                color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 17.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Keep the closest focus and the distance calibration only if the settings come from this same phone. On another model they would show wrong distances.",
+                color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, lineHeight = 16.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                SettingsButton(
+                    onClick = onWithoutCalibration,
+                    colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Other phone", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                SettingsButton(
+                    onClick = onKeepCalibration,
+                    colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Same phone", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Same phone keeps the calibration, other phone starts without it.",
+                color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp, lineHeight = 14.sp
+            )
+        }
     }
 }
 
@@ -464,6 +516,15 @@ private fun CameraContent(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val sensorAspectRatio = if (isLandscape) 4f / 3f else 3f / 4f
+
+    uiState.pendingLensRemap?.let { remap ->
+        LensRemapDialog(
+            remap = remap,
+            onKeepCalibration = { viewModel.controller.applyLensRemap(keepCalibration = true) },
+            onWithoutCalibration = { viewModel.controller.applyLensRemap(keepCalibration = false) },
+            onLater = { viewModel.controller.postponeLensRemap() }
+        )
+    }
 
     if (showSettingsDialog) {
         CameraSettingsDialog(

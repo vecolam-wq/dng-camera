@@ -769,6 +769,7 @@ class Camera2RawController(
     }
 
     fun discoverCameras() {
+        resolveUnavailableLenses()
         try {
             rearTorchCameraId = cameraManager.cameraIdList.firstOrNull { id ->
                 try {
@@ -954,6 +955,89 @@ class Camera2RawController(
     }
 
     /** Zmena zostavy: uloží ju, načíta objektívy znova a otvorí kameru. */
+    private fun isSensorAvailable(entry: LensEntry): Boolean =
+        try {
+            cameraManager.getCameraCharacteristics(entry.cameraId)
+            true
+        } catch (_: Exception) {
+            false
+        }
+
+    /**
+     * Objektív so snímačom, ktorý tu nie je (záloha z verzie so Samsung ID alebo z iného telefónu): presunie sa na snímač,
+     * ktorému by aplikácia na tomto telefóne sama dala rovnaké označenie. Kalibrácia a najbližšie ostrenie platia iba
+     * pre ten istý telefón, preto sa pri nich aplikácia opýta. Bez náhrady sa objektív odstráni. Limity a presety
+     * ostávajú, viažu sa na kľúč objektívu.
+     */
+    private fun resolveUnavailableLenses() {
+        val entries = preferences.getLensEntries() ?: return
+        val unavailable = entries.filterNot { isSensorAvailable(it) }
+        if (unavailable.isEmpty()) {
+            _uiState.update { it.copy(pendingLensRemap = null) }
+            return
+        }
+        val sensors = scanSensors()
+        val proposed = LensConfig.autoAssign(sensors, emptySet())
+        var updated = entries
+        var question: LensRemap? = null
+        for (lens in unavailable) {
+            val target = proposed.find { it.label == lens.label && it.cameraId != lens.cameraId }
+            if (target == null) {
+                updated = updated.filterNot { it.key == lens.key }
+                CameraDiagnostics.log("LENS_REMAP", "Lens ${lens.label}: sensor ${lens.cameraId} is not available and has no replacement, removed")
+                continue
+            }
+            val hasCalibration = lens.closeFocusCm != null || lens.distanceCalibration.isNotEmpty()
+            if (!hasCalibration) {
+                updated = remapLens(updated, lens, target.cameraId, target.parentId, keepCalibration = false)
+                CameraDiagnostics.log("LENS_REMAP", "Lens ${lens.label}: sensor ${lens.cameraId} -> ${target.cameraId} (nothing to calibrate)")
+            } else if (question == null) {
+                val spec = sensors.find { it.id == target.cameraId }
+                question = LensRemap(
+                    entryKey = lens.key,
+                    label = lens.label,
+                    fromId = lens.cameraId,
+                    toId = target.cameraId,
+                    toParentId = target.parentId,
+                    toDescription = spec?.let { LensConfig.describe(it) } ?: ""
+                )
+            }
+        }
+        if (updated != entries) preferences.setLensEntries(updated)
+        _uiState.update { it.copy(pendingLensRemap = question) }
+    }
+
+    /** Objektív dostane nový snímač; iný objektív s tým istým snímačom a označením (pridaný ručne) sa zlúči do neho. */
+    private fun remapLens(entries: List<LensEntry>, lens: LensEntry, toId: String, toParentId: String?, keepCalibration: Boolean): List<LensEntry> {
+        val moved = lens.copy(
+            cameraId = toId,
+            parentId = toParentId,
+            closeFocusCm = if (keepCalibration) lens.closeFocusCm else null,
+            distanceCalibration = if (keepCalibration) lens.distanceCalibration else emptyList()
+        )
+        return entries
+            .filterNot { it.key != lens.key && it.cameraId == toId && it.label == lens.label }
+            .map { if (it.key == lens.key) moved else it }
+    }
+
+    /** Odpoveď na otázku o náhradnom snímači. */
+    fun applyLensRemap(keepCalibration: Boolean) {
+        val remap = _uiState.value.pendingLensRemap ?: return
+        val entries = preferences.getLensEntries() ?: return
+        val lens = entries.find { it.key == remap.entryKey } ?: return
+        CameraDiagnostics.log(
+            "LENS_REMAP",
+            "Lens ${remap.label}: sensor ${remap.fromId} -> ${remap.toId}, calibration ${if (keepCalibration) "kept" else "cleared"}"
+        )
+        _uiState.update { it.copy(pendingLensRemap = null) }
+        applyLensEntries(remapLens(entries, lens, remap.toId, remap.toParentId, keepCalibration))
+    }
+
+    /** Otázka sa odloží; pri ďalšom štarte sa zopakuje. */
+    fun postponeLensRemap() {
+        _uiState.update { it.copy(pendingLensRemap = null) }
+    }
+
     private fun applyLensEntries(entries: List<LensEntry>) {
         preferences.setLensEntries(entries)
         discoverCameras()
