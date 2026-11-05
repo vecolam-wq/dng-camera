@@ -5,6 +5,7 @@ object AppInfo {
     const val NAME = "DNG Camera"
     const val AUTHOR = "Vecolam"
     const val YEAR = 2026
+    const val LICENSE = "GPL-3.0"
 
     /* E-mail nie je v kóde ako čitateľný text (zberače adries hľadajú „meno@doména“ v zdrojoch): časti sú
        otočené a spoja sa až pri zobrazení. */

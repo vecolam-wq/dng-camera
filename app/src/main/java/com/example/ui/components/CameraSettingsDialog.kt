@@ -1920,6 +1920,7 @@ private fun AppInfoFooter(modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("${AppInfo.NAME} · version $version", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
         Text("© ${AppInfo.YEAR} ${AppInfo.AUTHOR}", color = DimText, fontSize = 11.sp)
+        Text("Open source · ${AppInfo.LICENSE} license", color = DimText, fontSize = 10.sp)
         val email = AppInfo.email
         Text(
             text = email,
