@@ -67,6 +67,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -129,6 +131,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
@@ -1026,11 +1029,17 @@ private fun LandscapeCameraLayout(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
+                // Názov presetu úplne hore v paneli (v páse stavovej lišty), expozícia pod ním ostáva na svojom mieste
+                val landscapePresetName = activePresetName(uiState)
+                val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                Box(modifier = Modifier.fillMaxWidth()) {
+                if (landscapePresetName != null) {
+                    ActivePresetLabel(uiState, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter))
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(top = 6.dp),
+                        .padding(top = if (landscapePresetName != null) maxOf(statusTop + 6.dp, 30.dp) else statusTop + 6.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1053,14 +1062,12 @@ private fun LandscapeCameraLayout(
                     val exposureColor = if (isAnyLocked) RawAmber else Color.White
                     BoxWithConstraints(contentAlignment = Alignment.Center) {
                         val oneLineText = "$isoText • $timeText • $evText"
-                        val presetName = activePresetName(uiState)
                         // Písmo je neproporcionálne, šírka závisí iba od počtu znakov
                         val oneLineWidth = remember(textMeasurer, exposureStyle, oneLineText.length) {
                             textMeasurer.measure(oneLineText, exposureStyle, maxLines = 1, softWrap = false).size.width
                         }
                         val oneLine = oneLineWidth <= constraints.maxWidth
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (presetName != null) ActivePresetLabel(uiState, textAlign = TextAlign.Center)
                             Text(
                                 text = if (oneLine) oneLineText else "$isoText • $timeText",
                                 color = exposureColor,
@@ -1074,6 +1081,7 @@ private fun LandscapeCameraLayout(
                             }
                         }
                     }
+                }
                 }
 
                 Row(
@@ -1579,13 +1587,13 @@ private fun activePresetName(uiState: CameraUiState): String? =
 
 /** Jantárový názov presetu; sivý, keď ručné ISO alebo čas S preset nahrádzajú. */
 @Composable
-private fun ActivePresetLabel(uiState: CameraUiState, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
+private fun ActivePresetLabel(uiState: CameraUiState, modifier: Modifier = Modifier, textAlign: TextAlign? = null, fontSize: TextUnit = 12.sp) {
     val name = activePresetName(uiState) ?: return
     val overridden = uiState.manualIso != null || uiState.manualExposureTimeNs != null
     Text(
         text = name,
         color = if (overridden) Color.White.copy(alpha = 0.45f) else RawAmber,
-        fontSize = 10.sp,
+        fontSize = fontSize,
         fontWeight = FontWeight.Bold,
         fontFamily = FontFamily.Monospace,
         maxLines = 1,
@@ -1612,7 +1620,7 @@ private fun rememberPresetStripPlacement(name: String?): PresetStripPlacement {
     val screenWidthPx = view.width.takeIf { it > 0 } ?: view.resources.displayMetrics.widthPixels
     val measurer = rememberTextMeasurer()
     val textWidthPx = remember(name, density, measurer) {
-        measurer.measure(name, TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace), maxLines = 1).size.width
+        measurer.measure(name, TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace), maxLines = 1).size.width
     }
     val needHeightPx = with(density) { 14.dp.toPx() }
     if (topInsetPx < needHeightPx) return PresetStripPlacement.IN_ROW
