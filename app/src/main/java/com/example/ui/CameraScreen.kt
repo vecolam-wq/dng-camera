@@ -1461,8 +1461,9 @@ private fun ViewfinderSurface(
             // (alebo pri ručnej hodnote svetlejšia). Obraz hľadáčika sa prepočíta o odchýlku fotky v lineárnom svetle
             // (sRGB -> lineárne × 2^EV -> sRGB), svetlá sa pri zosvetlení prepália. Lupa ostáva bez úpravy na ostrenie.
             val previewIsAuto = !uiState.isAeLocked && !(uiState.manualIso != null && uiState.manualExposureTimeNs != null)
+            // Stály posun z kalibrácie platí aj pri ±0 EV, preto sa neuplatňuje prah odchýlky
             val simulationEv = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto &&
-                uiState.exposureSimCalibrationKey == null && abs(uiState.evDiffValue) >= 0.15
+                uiState.exposureSimCalibrationKey == null
             ) {
                 ExposureSimulation.viewfinderEv(
                     uiState.evDiffValue.toFloat(),

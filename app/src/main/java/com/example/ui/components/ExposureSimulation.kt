@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.abs
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -45,12 +44,13 @@ half4 main(float2 p) {
     const val MAX_SCALE = 3f
 
     /**
-     * O koľko EV posunúť obraz, aby zodpovedal fotke s odchýlkou [evDiff] od merania. Telefóny pri zámku (ručné
-     * hodnoty) zobrazujú tmavý signál každý inak, preto má každý objektív vlastnú silu [scale] a posun [offsetEv]
-     * z kalibrácie; posun sa pridáva postupne v prvom EV, aby obraz neskočil. Preexpozícia sa posúva presne o EV.
+     * O koľko EV posunúť obraz v automatike, aby zodpovedal fotke s odchýlkou [evDiff] od merania tak, ako ju telefón
+     * ukazuje pri ručných hodnotách (zámok). Automatika telefónu náhľad navyše zosvetľuje aj pri rovnakom ISO a čase;
+     * tento stály posun [offsetEv] z kalibrácie platí vždy, aj pri ±0 EV. Sila [scale] udáva, ako rýchlo náhľad tmavne
+     * s podexpozíciou. Preexpozícia sa posúva presne o EV.
      */
     fun viewfinderEv(evDiff: Float, scale: Float, offsetEv: Float): Float =
-        if (evDiff < 0f) evDiff * scale + offsetEv * min(1f, -evDiff) else evDiff
+        (if (evDiff < 0f) evDiff * scale else evDiff) + offsetEv
 
     data class Calibration(val scale: Float, val offsetEv: Float, val details: String = "")
 

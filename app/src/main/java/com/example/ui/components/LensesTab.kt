@@ -313,7 +313,7 @@ private fun ExposurePreviewRow(
         modifier = Modifier.fillMaxWidth().height(28.dp)
     )
     Text(
-        "How dark the viewfinder gets for an underexposed photo. 1.0× is physically exact. Calibrate in AUTO, pointed at a still scene, so it matches the locked view of this lens.",
+        "How dark the viewfinder gets for an underexposed photo. 1.0× with no shift is physically exact. Calibrate in AUTO without locks, pointed at a still scene: AUTO then looks like the same values set by hand, which the phone shows darker.",
         color = DimText, fontSize = 10.sp, lineHeight = 14.sp
     )
     Spacer(modifier = Modifier.height(6.dp))
