@@ -127,6 +127,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import kotlin.math.pow
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -617,6 +625,8 @@ private fun CameraContent(
             fontSizeStep = uiState.fontSizeStep,
             shakeWarning = uiState.shakeWarning,
             onChangeShakeWarning = { viewModel.controller.setShakeWarning(it) },
+            exposureDisplay = uiState.exposureDisplay,
+            onChangeExposureDisplay = { viewModel.controller.setExposureDisplay(it) },
             onChangeFontSizeStep = { viewModel.controller.setFontSizeStep(it) },
             isViewfinderBrightnessLocked = uiState.isViewfinderBrightnessLocked,
             onToggleViewfinderBrightnessLock = { viewModel.controller.setViewfinderBrightnessLocked(it) },
@@ -1129,8 +1139,14 @@ private fun LandscapeCameraLayout(
                         }
                         val oneLine = oneLineWidth <= constraints.maxWidth
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val evColor = if (isEvOutOfRange(uiState)) EvWarningRed else exposureColor
                             Text(
-                                text = if (oneLine) oneLineText else "$isoText • $timeText",
+                                text = if (oneLine) {
+                                    buildAnnotatedString {
+                                        append("$isoText • $timeText • ")
+                                        withStyle(SpanStyle(color = evColor)) { append(evText) }
+                                    }
+                                } else AnnotatedString("$isoText • $timeText"),
                                 color = exposureColor,
                                 style = exposureStyle,
                                 maxLines = 1,
@@ -1138,7 +1154,7 @@ private fun LandscapeCameraLayout(
                             )
                             if (!oneLine) {
                                 Spacer(modifier = Modifier.height(3.dp))
-                                Text(text = evText, color = exposureColor, style = exposureStyle, maxLines = 1, softWrap = false)
+                                Text(text = evText, color = evColor, style = exposureStyle, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -1330,7 +1346,11 @@ private fun ViewfinderSurface(
         val showShakeWarning = rememberShakeWarning(uiState, isDmfOpen)
 
         val activeFocusPoint = uiState.focusPoint ?: Offset(viewWidthInt / 2f, viewHeightInt / 2f)
-        val loupeRadiusPx = with(density) { 90.dp.toPx() }
+        // Lupa zaberá rovnaký diel hľadáčika na každom telefóne (na S23 180 dp), na jemnejšom displeji je preto väčšia;
+        // výrez rastie spolu s ňou, takže zväčšenie ostáva rovnaké
+        val loupeDiameterPx = maxOf(with(density) { 180.dp.toPx() }, LOUPE_VIEWFINDER_FRACTION * minOf(viewWidthInt, viewHeightInt))
+        val loupeRadiusPx = loupeDiameterPx / 2f
+        val loupeCropPx = (loupeDiameterPx / density.density).roundToInt()
 
         val clampedFocusPoint = remember(activeFocusPoint, viewWidthInt, viewHeightInt, loupeRadiusPx) {
             Offset(
@@ -1343,7 +1363,7 @@ private fun ViewfinderSurface(
         val effectiveLoupePoint = customLoupeOffset ?: clampedFocusPoint
 
         // Živý odber pre lupu naviazaný na skutočné natočenie a presúvaný stred
-        LaunchedEffect(isDmfOpen, effectiveLoupePoint) {
+        LaunchedEffect(isDmfOpen, effectiveLoupePoint, loupeCropPx) {
             while (isDmfOpen) {
                 val tv = boundTextureView
                 if (tv != null && tv.isAvailable) {
@@ -1364,7 +1384,7 @@ private fun ViewfinderSurface(
                             val bmpCenterX = (effectiveLoupePoint.x * scaleX).toInt()
                             val bmpCenterY = (effectiveLoupePoint.y * scaleY).toInt()
 
-                            val cropSize = 180
+                            val cropSize = loupeCropPx
                             val left = (bmpCenterX - cropSize / 2).coerceIn(0, maxOf(0, displayBmp.width - cropSize))
                             val top = (bmpCenterY - cropSize / 2).coerceIn(0, maxOf(0, displayBmp.height - cropSize))
 
@@ -1425,6 +1445,17 @@ private fun ViewfinderSurface(
             )
             }
 
+            // Simulácia expozície: v automatike je náhľad vždy „správne“ svetlý, fotka však môže byť pre limity tmavšia.
+            // Obraz sa stmaví podľa odchýlky (svetlosť displeja ~ 2^(EV/2,2)); automatika telefónu ostáva nedotknutá.
+            val previewIsAuto = !uiState.isAeLocked && !(uiState.manualIso != null && uiState.manualExposureTimeNs != null)
+            val simulationDarkness = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto && uiState.evDiffValue < -0.15) {
+                (1f - 2.0.pow(uiState.evDiffValue / 2.2).toFloat()).coerceIn(0f, 0.9f)
+            } else 0f
+            val animatedDarkness by animateFloatAsState(targetValue = simulationDarkness, animationSpec = tween(300), label = "exposureSimulation")
+            if (animatedDarkness > 0.01f) {
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = animatedDarkness)))
+            }
+
             // Keď je lupa zatvorená: bežné zaostrovanie a zámok AE/AF
             if (!isDmfOpen) {
                 Box(
@@ -1465,6 +1496,7 @@ private fun ViewfinderSurface(
             // 180 dp kruhová lupa s podporou plynulého presúvania dlhým podržaním
             if (isDmfOpen) {
                 DmfLoupeView(
+                    loupeSize = with(density) { loupeDiameterPx.toDp() },
                     focusPoint = effectiveLoupePoint,
                     cropBitmap = dmfCropBitmap,
                     initialFocusDistance = viewModel.controller.getLastFocusDistance(),
@@ -1627,7 +1659,8 @@ private fun TopCameraHud(
         ) {
             CameraEvBadge(
                 evText = uiState.evOffsetFormatted,
-                isAnyLocked = uiState.isAnyLocked
+                isAnyLocked = uiState.isAnyLocked,
+                isOutOfRange = isEvOutOfRange(uiState)
             )
 
             IconButton(
@@ -1644,6 +1677,15 @@ private fun TopCameraHud(
         }
     }
 }
+
+/** Fotka bude od merania tmavšia alebo svetlejšia viac, ako dovoľuje hranica z nastavení. */
+private fun isEvOutOfRange(uiState: CameraUiState): Boolean =
+    abs(uiState.evDiffValue) > uiState.exposureDisplay.warningThresholdEv + 0.05
+
+private val EvWarningRed = Color(0xFFFF3B30)
+
+/** Priemer lupy ako diel kratšej strany hľadáčika: na S23 presne pôvodných 180 dp z 384 dp. */
+private const val LOUPE_VIEWFINDER_FRACTION = 0.469f
 
 /** Názov aktívneho presetu, alebo null, keď žiadny nie je aktívny. */
 private fun activePresetName(uiState: CameraUiState): String? =
@@ -1753,11 +1795,16 @@ fun CameraExposureInfoBadge(
 fun CameraEvBadge(
     evText: String,
     isAnyLocked: Boolean,
+    isOutOfRange: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Text(
         text = evText,
-        color = if (isAnyLocked) RawAmber else Color.White,
+        color = when {
+            isOutOfRange -> EvWarningRed
+            isAnyLocked -> RawAmber
+            else -> Color.White
+        },
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = FontFamily.Monospace,

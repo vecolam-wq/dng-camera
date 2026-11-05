@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -68,6 +69,7 @@ fun DmfLoupeView(
     onLimitReached: () -> Unit = {},
     onMoveLoupe: ((Offset) -> Unit)? = null,
     onTapRefocus: (() -> Unit)? = null,
+    loupeSize: Dp = 180.dp,
     onLongPressLock: (() -> Unit)? = null,
     ringState: FocusRingState = FocusRingState.LOCKED,
     focusCalibration: Int = 1,
@@ -87,8 +89,9 @@ fun DmfLoupeView(
     val currentOnLongPressLock by rememberUpdatedState(onLongPressLock)
     val currentEquivalentMm by rememberUpdatedState(equivalentMm)
 
-    val visualSize = 180.dp
-    val touchAreaSize = 220.dp
+    // Okno lupy a plocha na dotyk rastú spolu (pôvodne 180 a 220 dp)
+    val visualSize = loupeSize
+    val touchAreaSize = loupeSize * (220f / 180f)
     val touchRadiusPx = with(density) { (touchAreaSize / 2).toPx() }
 
     var lastAngle by remember { mutableFloatStateOf(0f) }

@@ -69,6 +69,14 @@ data class LensRemap(
     val toDescription: String
 )
 
+/** Zobrazenie expozície: červené EV za hranicou a voliteľná simulácia expozície fotky v hľadáčiku. */
+data class ExposureDisplaySettings(
+    /** EV sčervená, keď je odchýlka väčšia (0,5 až 3 EV). */
+    val warningThresholdEv: Float = 1.0f,
+    /** V Auto hľadáčik stmavne alebo zosvetlí ako fotka (v rozsahu korekcie telefónu). */
+    val simulateInViewfinder: Boolean = false
+)
+
 /** Upozornenie na roztrasenie: červená ikona v hľadáčiku, keď je čas dlhší než bezpečný z ruky. */
 data class ShakeWarningSettings(
     val enabled: Boolean = true,
@@ -223,6 +231,9 @@ data class CameraUiState(
     /** Veľkosť písma v celej aplikácii: index do FONT_SIZE_SCALES, 0 = pôvodná. */
     val fontSizeStep: Int = 0,
     val shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
+    val exposureDisplay: ExposureDisplaySettings = ExposureDisplaySettings(),
+    /** Odchýlka expozície fotky od merania telefónu (EV), číselne. */
+    val evDiffValue: Double = 0.0,
     /** Telefón nedáva RAW zo žiadneho snímača (ani zo skrytých): aplikácia tu nemôže fotiť. */
     val isRawUnsupported: Boolean = false,
     /** Otázka, či preniesť kalibráciu na náhradný snímač (null = nič sa nepýta). */

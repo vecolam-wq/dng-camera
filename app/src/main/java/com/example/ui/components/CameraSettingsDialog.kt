@@ -122,6 +122,7 @@ import com.example.camera.CameraDiagnostics
 import com.example.camera.CameraUtils
 import com.example.camera.FONT_SIZE_SCALES
 import com.example.camera.ShakeWarningSettings
+import com.example.camera.ExposureDisplaySettings
 import com.example.camera.PRESET_NAME_MAX_LENGTH
 import com.example.camera.QuickPreset
 import com.example.data.ImportedFile
@@ -237,6 +238,8 @@ fun CameraSettingsDialog(
     onChangeFontSizeStep: (Int) -> Unit = {},
     shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
     onChangeShakeWarning: (ShakeWarningSettings) -> Unit = {},
+    exposureDisplay: ExposureDisplaySettings = ExposureDisplaySettings(),
+    onChangeExposureDisplay: (ExposureDisplaySettings) -> Unit = {},
     onSwapQuickPresets: (Int, Int) -> Unit = { _, _ -> },
     onToggleVisibility: (String, Boolean) -> Unit,
     onSelectMaxIso: (Int) -> Unit,
@@ -508,6 +511,8 @@ fun CameraSettingsDialog(
                             lenses = lenses,
                             shakeWarning = shakeWarning,
                             onChangeShakeWarning = onChangeShakeWarning,
+                            exposureDisplay = exposureDisplay,
+                            onChangeExposureDisplay = onChangeExposureDisplay,
                             isViewfinderBrightnessLocked = isViewfinderBrightnessLocked,
                             onToggleViewfinderBrightnessLock = onToggleViewfinderBrightnessLock,
                             underExposureAutoIso = underExposureAutoIso,
@@ -1707,6 +1712,8 @@ private fun ColumnScope.GeneralTab(
     lenses: List<CameraSensorInfo> = emptyList(),
     shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
     onChangeShakeWarning: (ShakeWarningSettings) -> Unit = {},
+    exposureDisplay: ExposureDisplaySettings = ExposureDisplaySettings(),
+    onChangeExposureDisplay: (ExposureDisplaySettings) -> Unit = {},
     isViewfinderBrightnessLocked: Boolean = true,
     onToggleViewfinderBrightnessLock: (Boolean) -> Unit = {},
     underExposureAutoIso: Int = 400,
@@ -1867,6 +1874,8 @@ private fun ColumnScope.GeneralTab(
     }
 
     ShakeWarningSection(sections, lenses, shakeWarning, onChangeShakeWarning)
+
+    ExposureDisplaySection(sections, exposureDisplay, onChangeExposureDisplay)
 
     ExpandableSection(sections, "backup", "Backup") {
         backupContent()
@@ -2171,6 +2180,50 @@ internal fun SectionHeader(text: String, first: Boolean = false) {
         letterSpacing = 1.sp
     )
     Spacer(modifier = Modifier.height(6.dp))
+}
+
+/** Červené EV za hranicou a voliteľná simulácia expozície fotky v hľadáčiku. */
+@Composable
+private fun ExposureDisplaySection(
+    sections: OpenSection,
+    settings: ExposureDisplaySettings,
+    onChange: (ExposureDisplaySettings) -> Unit
+) {
+    val steps = listOf(0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f)
+    val index = steps.indexOfFirst { abs(it - settings.warningThresholdEv) < 0.01f }.let { if (it < 0) 1 else it }
+    ExpandableSection(sections, "exposure_display", "Exposure warning", String.format(Locale.US, "±%.1f EV", settings.warningThresholdEv)) {
+        SettingsCard(verticalPadding = 10.dp) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Red EV beyond", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(String.format(Locale.US, "±%.1f EV", steps[index]), color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
+            ThinCameraSlider(
+                value = index.toFloat(),
+                onValueChange = { onChange(settings.copy(warningThresholdEv = steps[it.roundToInt().coerceIn(0, steps.lastIndex)])) },
+                valueRange = 0f..steps.lastIndex.toFloat(),
+                steps = steps.size - 2,
+                modifier = Modifier.fillMaxWidth().height(28.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("±0.5 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Spacer(modifier = Modifier.weight(1f))
+                Text("±3.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                "The EV value turns red when the photo will come out darker or brighter than the camera meters by more than this, for example because of the limits of a preset.",
+                color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            SwitchRow(
+                "Viewfinder shows the photo's exposure",
+                "In auto, the viewfinder darkens as much as the photo will be darker. Off: the viewfinder stays bright for framing.",
+                settings.simulateInViewfinder,
+                { onChange(settings.copy(simulateInViewfinder = it)) },
+                divider = false
+            )
+        }
+    }
 }
 
 private val SHAKE_TOLERANCE_LABELS = mapOf(-2 to "Strict −1 EV", -1 to "−½ EV", 0 to "Normal", 1 to "+½ EV", 2 to "Lenient +1 EV")

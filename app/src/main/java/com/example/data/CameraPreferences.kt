@@ -251,6 +251,14 @@ class CameraPreferences(context: Context) {
     fun getIdleSleepSeconds(): Int = prefs.getInt("idle_sleep_seconds", 120)
     fun getFontSizeStep(): Int = prefs.getInt("font_size_step", 0)
     fun setFontSizeStep(value: Int) = prefs.edit().putInt("font_size_step", value).apply()
+    fun getExposureDisplay(): com.example.camera.ExposureDisplaySettings = com.example.camera.ExposureDisplaySettings(
+        warningThresholdEv = prefs.getFloat("ev_warning_threshold", 1.0f).coerceIn(0.5f, 3.0f),
+        simulateInViewfinder = prefs.getBoolean("exposure_simulation", false)
+    )
+    fun setExposureDisplay(value: com.example.camera.ExposureDisplaySettings) = prefs.edit()
+        .putFloat("ev_warning_threshold", value.warningThresholdEv)
+        .putBoolean("exposure_simulation", value.simulateInViewfinder)
+        .apply()
     fun getShakeWarning(): com.example.camera.ShakeWarningSettings = com.example.camera.ShakeWarningSettings(
         enabled = prefs.getBoolean("shake_warning_enabled", true),
         toleranceHalfStops = prefs.getInt("shake_warning_tolerance", 0).coerceIn(-2, 2),

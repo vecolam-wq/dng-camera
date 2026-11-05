@@ -13,11 +13,13 @@ First public release.
 - Manual ISO (up to 3200) and shutter speed, or auto exposure with per-lens limits for the highest ISO and the slowest shutter.
 - Six quick presets and named limit profiles. The active preset is shown above the exposure line.
 - Auto exposure offset for phones that meter too dark or too bright.
+- The EV value turns red when the photo will be darker or brighter than the meter by more than a set amount (0.5 to 3 EV). Optionally the viewfinder darkens as much as the photo will.
 - Self-timer, burst, exposure bracketing (AEB), focus bracketing and timelapse.
 
 ### Focus
 - Tap to focus, long-press to lock focus, exposure and white balance.
 - 1:1 loupe with a manual focus ring and a distance readout.
+- The loupe takes the same share of the viewfinder on every phone, so it is larger on finer screens.
 - In the loupe, a tap also meters exposure there, and holding still locks focus, exposure and white balance like outside it. Hold and drag moves the loupe.
 - Closest focus limit and distance calibration for each lens.
 

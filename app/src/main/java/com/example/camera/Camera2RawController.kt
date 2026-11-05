@@ -303,6 +303,7 @@ class Camera2RawController(
                 idleSleepSeconds = preferences.getIdleSleepSeconds(),
                 fontSizeStep = preferences.getFontSizeStep().coerceIn(0, FONT_SIZE_SCALES.lastIndex),
                 shakeWarning = preferences.getShakeWarning(),
+                exposureDisplay = preferences.getExposureDisplay(),
                 isViewfinderBrightnessLocked = preferences.isViewfinderBrightnessLocked(),
                 underExposureAutoIso = preferences.getUnderExposureAutoIso()
             )
@@ -1704,6 +1705,7 @@ class Camera2RawController(
             // Night shortcut is evaluated against real physical darkness (subtract bias)
             val uncalibratedPhysicalEv = evDiff - state.exposureCalibrationEv
 
+
             _uiState.update {
                 it.copy(
                     iso = displayIso.coerceAtMost(state.maxIso),
@@ -1711,6 +1713,7 @@ class Camera2RawController(
                     exposureTimeFormatted = expFormatted,
                     evOffsetFormatted = evFormatted,
                     rawEvDiff = uncalibratedPhysicalEv,
+                    evDiffValue = evDiff,
                     isFocused = isAfFocused,
                     isFocusFailed = if (isAfFailed) true else if (isAfFocused) false else it.isFocusFailed
                 )
@@ -3445,6 +3448,13 @@ class Camera2RawController(
     fun setUnderExposureAutoIso(iso: Int) {
         preferences.setUnderExposureAutoIso(iso)
         _uiState.update { it.copy(underExposureAutoIso = iso) }
+    }
+
+    fun setExposureDisplay(settings: ExposureDisplaySettings) {
+        val clamped = settings.copy(warningThresholdEv = settings.warningThresholdEv.coerceIn(0.5f, 3.0f))
+        preferences.setExposureDisplay(clamped)
+        _uiState.update { it.copy(exposureDisplay = clamped) }
+        CameraDiagnostics.log("SETTINGS", "Exposure display: $clamped")
     }
 
     fun setShakeWarning(settings: ShakeWarningSettings) {
