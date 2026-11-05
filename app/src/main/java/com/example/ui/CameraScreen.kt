@@ -75,6 +75,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashAuto
@@ -2132,16 +2133,10 @@ private fun FullscreenPhotoViewer(
             }
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(RawDarkBackground.copy(alpha = 0.75f))
-                ) {
+                ViewerRoundButton(onClick = onClose) {
                     Icon(
                         imageVector = Icons.Default.CameraAlt,
                         contentDescription = "Back to camera",
@@ -2150,7 +2145,7 @@ private fun FullscreenPhotoViewer(
                     )
                 }
 
-                IconButton(
+                ViewerRoundButton(
                     onClick = {
                         val uri = current.uri
                         val mimeType = "image/x-adobe-dng"
@@ -2178,22 +2173,31 @@ private fun FullscreenPhotoViewer(
                         } catch (e: Exception) {
                             Log.e("CameraScreen", "Failed to open the RAW editor", e)
                         }
-                    },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(RawDarkBackground.copy(alpha = 0.75f))
+                    }
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Share,
+                        imageVector = Icons.Default.Tune,
                         contentDescription = "Open in editor",
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
     }
+}
+
+/** Okrúhle tlačidlo prehliadača: kruh má presne svoju veľkosť, susedné kruhy sa neprekrývajú. */
+@Composable
+private fun ViewerRoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(RawDarkBackground.copy(alpha = 0.75f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { content() }
 }
 
 /** Jedna fotka prehliadača. Pri pôvodnej veľkosti necháva pohyb jedným prstom na prechod medzi fotkami. */
@@ -2275,71 +2279,47 @@ private fun FullscreenPhotoPage(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(targetScale) {
-                        detectTapGestures(
-                            onTap = { tapPos ->
-                                if (scale > 1.05f) {
-                                    scale = 1f
-                                    offset = Offset.Zero
-                                } else {
-                                    scale = targetScale
-                                    val centerX = size.width / 2f
-                                    val centerY = size.height / 2f
-                                    val diffX = (centerX - tapPos.x) * (targetScale - 1f)
-                                    val diffY = (centerY - tapPos.y) * (targetScale - 1f)
-                                    val maxOffsetX = (containerWidth * (targetScale - 1f)) / 2f
-                                    val maxOffsetY = (containerHeight * (targetScale - 1f)) / 2f
-                                    offset = Offset(
-                                        diffX.coerceIn(-maxOffsetX, maxOffsetX),
-                                        diffY.coerceIn(-maxOffsetY, maxOffsetY)
-                                    )
-                                }
-                            },
-                            onDoubleTap = { tapPos ->
-                                if (scale > 1.05f) {
-                                    scale = 1f
-                                    offset = Offset.Zero
-                                } else {
-                                    scale = targetScale
-                                    val centerX = size.width / 2f
-                                    val centerY = size.height / 2f
-                                    val diffX = (centerX - tapPos.x) * (targetScale - 1f)
-                                    val diffY = (centerY - tapPos.y) * (targetScale - 1f)
-                                    val maxOffsetX = (containerWidth * (targetScale - 1f)) / 2f
-                                    val maxOffsetY = (containerHeight * (targetScale - 1f)) / 2f
-                                    offset = Offset(
-                                        diffX.coerceIn(-maxOffsetX, maxOffsetX),
-                                        diffY.coerceIn(-maxOffsetY, maxOffsetY)
-                                    )
-                                }
-                            }
-                        )
-                    }
-                    .pointerInput(maxScale) {
+                    // Jedno spracovanie dotyku: ťuknutie hneď prepne zväčšenie (bez čakania na dvojklik),
+                    // posun jedným prstom pri zväčšení posúva fotku, inak patrí prechodu na ďalšiu fotku
+                    .pointerInput(targetScale, maxScale, containerWidth, containerHeight) {
+                        fun clampOffset(value: Offset, forScale: Float): Offset {
+                            val maxOffsetX = (containerWidth * (forScale - 1f)) / 2f
+                            val maxOffsetY = (containerHeight * (forScale - 1f)) / 2f
+                            return Offset(value.x.coerceIn(-maxOffsetX, maxOffsetX), value.y.coerceIn(-maxOffsetY, maxOffsetY))
+                        }
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val slop = viewConfiguration.touchSlop
+                            var travel = Offset.Zero
+                            var moved = false
+                            var multiTouch = false
                             do {
                                 val event = awaitPointerEvent()
-                                val isPinch = event.changes.count { it.pressed } > 1
-                                // Jeden prst bez priblíženia patrí prechodu na ďalšiu fotku
-                                if (isPinch || scale > 1f) {
-                                    val zoom = event.calculateZoom()
-                                    val pan = event.calculatePan()
-                                    val newScale = (scale * zoom).coerceIn(1f, maxScale)
+                                if (event.changes.count { it.pressed } > 1) multiTouch = true
+                                val pan = event.calculatePan()
+                                travel += pan
+                                if (!moved && (multiTouch || travel.getDistance() > slop)) moved = true
+                                if (moved && (multiTouch || scale > 1f)) {
+                                    val newScale = (scale * event.calculateZoom()).coerceIn(1f, maxScale)
                                     scale = newScale
-                                    if (newScale > 1f) {
-                                        val maxOffsetX = (containerWidth * (newScale - 1f)) / 2f
-                                        val maxOffsetY = (containerHeight * (newScale - 1f)) / 2f
-                                        offset = Offset(
-                                            (offset.x + pan.x).coerceIn(-maxOffsetX, maxOffsetX),
-                                            (offset.y + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
-                                        )
-                                    } else {
-                                        offset = Offset.Zero
-                                    }
+                                    offset = if (newScale > 1f) clampOffset(offset + pan, newScale) else Offset.Zero
                                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                                 }
                             } while (event.changes.any { it.pressed })
+
+                            if (!moved && !multiTouch) {
+                                if (scale > 1.05f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = targetScale
+                                    val diff = Offset(
+                                        (size.width / 2f - down.position.x) * (targetScale - 1f),
+                                        (size.height / 2f - down.position.y) * (targetScale - 1f)
+                                    )
+                                    offset = clampOffset(diff, targetScale)
+                                }
+                            }
                         }
                     }
                     .graphicsLayer {
