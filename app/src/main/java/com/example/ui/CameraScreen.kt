@@ -164,6 +164,7 @@ import com.example.ui.components.DistanceCalibrationPanel
 import com.example.ui.components.LocalAppFontScale
 import com.example.ui.components.SettingsButton
 import com.example.ui.components.AppDialog
+import com.example.ui.components.ExposureSimulation
 import com.example.camera.LensRemap
 import com.example.ui.components.verticalSliderSlotWidth
 import com.example.camera.SelfTimer
@@ -1450,20 +1451,22 @@ private fun ViewfinderSurface(
             }
 
             // Simulácia expozície: v automatike je náhľad vždy „správne“ svetlý, fotka však môže byť pre limity tmavšia
-            // (alebo pri ručnej hodnote svetlejšia). Obraz hľadáčika sa prepočíta presne o odchýlku: zakódovaný jas
-            // sa násobí 2^(EV/2,2), svetlá sa pri zosvetlení prepália ako na fotke. Lupa ostáva bez úpravy na ostrenie.
+            // (alebo pri ručnej hodnote svetlejšia). Obraz hľadáčika sa prepočíta o odchýlku fotky v lineárnom svetle
+            // (sRGB -> lineárne × 2^EV -> sRGB), svetlá sa pri zosvetlení prepália. Lupa ostáva bez úpravy na ostrenie.
             val previewIsAuto = !uiState.isAeLocked && !(uiState.manualIso != null && uiState.manualExposureTimeNs != null)
-            val simulationGain = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto && abs(uiState.evDiffValue) >= 0.15) {
-                2.0.pow(uiState.evDiffValue / 2.2).toFloat()
-            } else 1f
-            val animatedGain by animateFloatAsState(targetValue = simulationGain, animationSpec = tween(300), label = "exposureSimulation")
+            val simulationEv = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto && abs(uiState.evDiffValue) >= 0.15) {
+                uiState.evDiffValue.toFloat()
+            } else 0f
+            val animatedEv by animateFloatAsState(targetValue = simulationEv, animationSpec = tween(300), label = "exposureSimulation")
+            var appliedSimulationEv by remember { mutableStateOf(Float.NaN) }
             SideEffect {
-                boundTextureView?.setLayerPaint(
-                    if (abs(animatedGain - 1f) < 0.005f) null
-                    else Paint().apply {
-                        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(animatedGain, animatedGain, animatedGain, 1f) })
-                    }
-                )
+                val tv = boundTextureView
+                if (tv != null && (appliedSimulationEv.isNaN() || abs(animatedEv - appliedSimulationEv) >= 0.02f ||
+                        (animatedEv == 0f && appliedSimulationEv != 0f))
+                ) {
+                    ExposureSimulation.applyToView(tv, animatedEv)
+                    appliedSimulationEv = animatedEv
+                }
             }
 
             // Keď je lupa zatvorená: bežné zaostrovanie a zámok AE/AF
@@ -1507,6 +1510,7 @@ private fun ViewfinderSurface(
             if (isDmfOpen) {
                 DmfLoupeView(
                     loupeSize = with(density) { loupeDiameterPx.toDp() },
+                    exposureSimulationEv = animatedEv,
                     focusPoint = effectiveLoupePoint,
                     cropBitmap = dmfCropBitmap,
                     initialFocusDistance = viewModel.controller.getLastFocusDistance(),

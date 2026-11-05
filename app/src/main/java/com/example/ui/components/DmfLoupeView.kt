@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import com.example.ui.components.ExposureSimulation.exposureSimulation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -70,6 +71,7 @@ fun DmfLoupeView(
     onMoveLoupe: ((Offset) -> Unit)? = null,
     onTapRefocus: (() -> Unit)? = null,
     loupeSize: Dp = 180.dp,
+    exposureSimulationEv: Float = 0f,
     onLongPressLock: (() -> Unit)? = null,
     ringState: FocusRingState = FocusRingState.LOCKED,
     focusCalibration: Int = 1,
@@ -253,6 +255,8 @@ fun DmfLoupeView(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
+                            // Lupa ukazuje rovnakú expozíciu ako hľadáčik (simulácia sa dá vypnúť v nastaveniach)
+                            .exposureSimulation(exposureSimulationEv)
                     )
                 }
 
