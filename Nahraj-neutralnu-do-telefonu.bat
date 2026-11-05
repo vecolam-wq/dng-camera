@@ -1,5 +1,5 @@
 @echo off
-rem Zostavi skusobnu verziu s neutralnym ID (com.vecolam.dngcamera, "DNG Camera N"),
+rem Zostavi verejnu verziu s neutralnym ID (com.vecolam.dngcamera, "DNG Camera"),
 rem nainstaluje ju do pripojeneho telefonu ako samostatnu aplikaciu a spusti ju.
 rem Povodna aplikacia (com.samsung.android.ruler) ostava nedotknuta.
 cd /d "%~dp0"
