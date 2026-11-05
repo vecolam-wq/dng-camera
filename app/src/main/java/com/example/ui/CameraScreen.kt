@@ -2435,7 +2435,8 @@ private fun GalleryThumbnailButton(
                             if ((targetDegrees == 90 || targetDegrees == 270) && bmp.width > bmp.height) {
                                 val matrix = Matrix().apply { postRotate(targetDegrees.toFloat()) }
                                 Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
-                            } else if (targetDegrees == 180 && bmp.height > bmp.width) {
+                            } else if (targetDegrees == 180) {
+                                // Systém miniatúru DNG podľa EXIF neotáča; pri 180° sa podľa tvaru rozlíšiť nedá, otáča sa vždy
                                 val matrix = Matrix().apply { postRotate(180f) }
                                 Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
                             } else {
