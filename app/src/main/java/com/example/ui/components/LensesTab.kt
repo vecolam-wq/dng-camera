@@ -88,7 +88,10 @@ internal fun LensesTab(
     var action by remember { mutableStateOf<LensAction?>(null) }
     val entries = remember(lenses) { io.entries() }
 
-    SectionHeader("MY LENSES", first = true)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SectionHeader("MY LENSES", first = true)
+        HelpHint("Lenses", HelpTexts.LENSES)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         lenses.forEach { lens ->
             val entry = entries.find { it.key == lens.uniqueKey } ?: return@forEach
@@ -122,12 +125,7 @@ internal fun LensesTab(
             modifier = Modifier.weight(1f)
         ) { Text("+ Add by ID", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
     }
-    Spacer(modifier = Modifier.height(8.dp))
-    Text(
-        "Tap a lens to rename it, change its sensor or remove it. The setup is part of the full backup, so it can be shared for the same phone model.",
-        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-    )
-    Spacer(modifier = Modifier.height(4.dp))
+    Spacer(modifier = Modifier.height(10.dp))
     Text(
         text = "Reset to automatic setup",
         color = DangerText,
@@ -304,7 +302,9 @@ private fun ExposurePreviewRow(
     val isDefault = !calibrated && abs(scale - 1f) < 0.01f && abs(offsetEv) < 0.01f && abs(vignetteEv) < 0.01f
     Spacer(modifier = Modifier.height(8.dp))
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Exposure preview", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text("Exposure preview", color = Color.White, fontSize = 11.sp)
+        HelpHint("Exposure preview", HelpTexts.EXPOSURE_PREVIEW)
+        Spacer(modifier = Modifier.weight(1f))
         Text(
             text = if (isDefault && abs(dragScale - 1f) < 0.01f) "1.0× (physical)"
             else if (calibrated) String.format(Locale.US, "%.1f× · calibrated", dragScale)

@@ -435,7 +435,8 @@ fun CameraSettingsDialog(
                         SettingsTab.EXPOSURE -> {
                             ExpandableSection(
                                 sections, "limits", "Limits",
-                                "${selectedLens?.label ?: "1x"} · ${formatIsoLimit(currentMaxIso)} · ${formatShutterLimit(currentAntiBlurShutterNs)}"
+                                "${selectedLens?.label ?: "1x"} · ${formatIsoLimit(currentMaxIso)} · ${formatShutterLimit(currentAntiBlurShutterNs)}",
+                                help = HelpTexts.LIMITS
                             ) {
                                 LimitsTab(
                                     lenses = lenses,
@@ -449,7 +450,7 @@ fun CameraSettingsDialog(
                                     minExposureTimeNs = minExposureTimeNs
                                 )
                             }
-                            ExpandableSection(sections, "profiles", "Limit profiles", activeProfileName ?: "${savedProfiles.size} saved") {
+                            ExpandableSection(sections, "profiles", "Limit profiles", activeProfileName ?: "${savedProfiles.size} saved", help = HelpTexts.PROFILES) {
                                 ProfilesTab(
                                     savedProfiles, activeProfileName, lenses,
                                     onSaveProfile, onLoadProfile, onDeleteProfile,
@@ -457,7 +458,7 @@ fun CameraSettingsDialog(
                                     profileIo, ProfilesPart.LIST
                                 )
                             }
-                            ExpandableSection(sections, "offset", "Exposure offset", String.format(Locale.US, "%+.1f EV", exposureCalibrationEv)) {
+                            ExpandableSection(sections, "offset", "Exposure offset", String.format(Locale.US, "%+.1f EV", exposureCalibrationEv), help = HelpTexts.EXPOSURE_OFFSET) {
                                 ExposureOffsetCard(exposureCalibrationEv, onChangeExposureCalibrationEv)
                             }
                         }
@@ -862,13 +863,6 @@ private fun LimitsTab(
         maxLabel = "30s",
         onValueChange = { idx -> onSelectAntiBlurShutter(shutterSteps[idx]) }
     )
-
-    Spacer(modifier = Modifier.height(8.dp))
-    Text(
-        "In auto mode the camera keeps the shutter at or faster than this limit and raises ISO only up to Max auto ISO. " +
-            "Limits are stored per lens. Reset to clean Auto is in the preset menu (⋮).",
-        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-    )
 }
 
 /** Prepínač Control haptics pre všetky slidery v nastaveniach. */
@@ -1104,10 +1098,6 @@ private fun ProfilesTab(
     }
 
     if (part == ProfilesPart.LIST) {
-        Text(
-            "Max auto ISO and the anti-blur limit of every lens.",
-            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-        )
         Spacer(modifier = Modifier.height(6.dp))
         SaveNameRow(value = profileNameInput, onValueChange = { profileNameInput = it }, placeholder = "New limit profile name", onSave = { trySaveLimits() })
         Spacer(modifier = Modifier.height(6.dp))
@@ -1140,10 +1130,6 @@ private fun ProfilesTab(
         }
     } else {
         SettingsCard(verticalPadding = 10.dp) {
-            Text(
-                "A full backup contains all settings (haptics, modes, lenses, limits, presets 1–6) and all limit profiles. Import recognises limit profiles and backups.",
-                color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-            )
             Spacer(modifier = Modifier.height(8.dp))
             // Tri rovnako veľké tlačidlá, uloženie zálohy je jantárové
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1438,11 +1424,7 @@ private fun ModesTab(
 ) {
     var timerInput by remember(timerDurationSeconds) { mutableStateOf(timerDurationSeconds.toString()) }
 
-    ExpandableSection(sections, "timer", "Self-timer", "${timerDurationSeconds}s") {
-        Text(
-            "The timer button next to the flash cycles OFF → custom → 2s → 5s → 10s. This sets the custom time. The timer works with Single, AEB, Burst and Focus bracketing.",
-            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-        )
+    ExpandableSection(sections, "timer", "Self-timer", "${timerDurationSeconds}s", help = HelpTexts.TIMER) {
         Spacer(modifier = Modifier.height(6.dp))
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1582,12 +1564,12 @@ private fun ModesTab(
 
     ExpandableSection(
         sections, "timelapse", "Timelapse",
-        "${formatIntervalLabel(timelapseIntervalSeconds)} · ${if (timelapseDurationMinutes == 0) "∞" else "$timelapseDurationMinutes min"}"
+        "${formatIntervalLabel(timelapseIntervalSeconds)} · ${if (timelapseDurationMinutes == 0) "∞" else "$timelapseDurationMinutes min"}",
+        help = HelpTexts.TIMELAPSE
     ) {
         SettingsCard(verticalPadding = 10.dp) {
             Text("Free storage", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text(storageAvailableFormatted.ifEmpty { "Calculating…" }, color = RawAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-            Text("Each frame is a RAW DNG with locked exposure and focus. Recording stops at 95 % storage use.", color = DimText, fontSize = 10.sp, lineHeight = 14.sp)
         }
         Spacer(modifier = Modifier.height(8.dp))
         val intervalSteps = listOf(
@@ -1758,8 +1740,7 @@ private fun ColumnScope.GeneralTab(
                 Text("100%", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             }
             Text(
-                text = if (isViewfinderBrightnessLocked) "Locked: the screen stays at this brightness."
-                else "Unlocked: minimum in the dark only. In bright light the automatic brightness takes over.",
+                text = if (isViewfinderBrightnessLocked) "Locked" else "Minimum in the dark only",
                 color = DimText, fontSize = 10.sp, lineHeight = 14.sp
             )
         }
@@ -1776,11 +1757,6 @@ private fun ColumnScope.GeneralTab(
         maxLabel = "5 min",
         onIndexChange = { onChangeIdleSleepSeconds(idleSteps[it]) }
     )
-    Text(
-        "Without a touch for this long the screen dims, 30 s later the camera sleeps. Tap or press a volume button to wake it. Timelapse, the self-timer and running captures are never interrupted.",
-        color = DimText, fontSize = 10.sp, lineHeight = 14.sp,
-        modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp)
-    )
 
     Spacer(modifier = Modifier.height(8.dp))
     SettingsCard(verticalPadding = 10.dp) {
@@ -1794,7 +1770,6 @@ private fun ColumnScope.GeneralTab(
             spread = true
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Text("All texts in the app, including the viewfinder and the 1:1 loupe.", color = DimText, fontSize = 10.sp, lineHeight = 14.sp)
     }
 
     Spacer(modifier = Modifier.height(4.dp))
@@ -1808,11 +1783,11 @@ private fun ColumnScope.GeneralTab(
         }
     }
 
-    ExpandableSection(sections, "lowlight", "Low-light shortcut", if (isUnderExposureShortcutEnabled) "On" else "Off") {
+    ExpandableSection(sections, "lowlight", "Low-light shortcut", if (isUnderExposureShortcutEnabled) "On" else "Off", help = HelpTexts.LOW_LIGHT) {
         SettingsCard {
             SwitchRow(
                 title = "Low-light camera shortcut",
-                subtitle = "When the scene is too dark, a button in the viewfinder opens another camera app (e.g. Night mode)",
+                subtitle = "Button to another camera app in the dark",
                 checked = isUnderExposureShortcutEnabled,
                 onCheckedChange = onToggleUnderExposureShortcut,
                 divider = isUnderExposureShortcutEnabled
@@ -1880,12 +1855,12 @@ private fun ColumnScope.GeneralTab(
 
     ExposureDisplaySection(sections, exposureDisplay, onChangeExposureDisplay)
 
-    ExpandableSection(sections, "backup", "Backup") {
+    ExpandableSection(sections, "backup", "Backup", help = HelpTexts.BACKUP) {
         backupContent()
     }
 
     // Prepínač je kladný (zapnutý = telefón opravuje), aby nebol dvojitý zápor „vypnúť vypnutie“
-    ExpandableSection(sections, "experimental", "Experimental", if (isShadingModeOff) "Vignetting fix off" else "Vignetting fix on") {
+    ExpandableSection(sections, "experimental", "Experimental", if (isShadingModeOff) "Vignetting fix off" else "Vignetting fix on", help = HelpTexts.VIGNETTING) {
         SettingsCard {
             SwitchRow(
                 title = "Vignetting correction",
@@ -1893,13 +1868,6 @@ private fun ColumnScope.GeneralTab(
                 checked = !isShadingModeOff,
                 onCheckedChange = { onToggleShadingModeOff(!it) },
                 divider = false
-            )
-            Text(
-                "On: the phone brightens the dark corners and evens out color shading in the viewfinder.\n" +
-                    "Off: the viewfinder shows the corners as the sensor sees them, like the DNG.\n" +
-                    "On most phones the DNG is saved without this correction either way. Editors fix vignetting with a lens profile.",
-                color = DimText, fontSize = 10.sp, lineHeight = 14.sp,
-                modifier = Modifier.padding(bottom = 10.dp)
             )
         }
     }
@@ -1991,16 +1959,17 @@ private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCal
             Spacer(modifier = Modifier.weight(1f))
             Text("+2.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            "Makes auto exposure brighter (+) or darker (−) on every lens, for a phone that meters too dark or too bright. The EV value in the viewfinder counts from this new zero. Manual ISO and S are not changed.",
-            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-        )
     }
 }
 
 @Composable
 private fun HelpTab() {
+    GuideCard(
+        icon = Icons.Default.Settings,
+        title = "Settings in detail",
+        summary = HelpTexts.ALL.joinToString("\n\n") { (title, text) -> "$title: $text" }
+    )
+    Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
         icon = Icons.Default.CameraAlt,
         title = "What DNG Camera does",
@@ -2194,7 +2163,7 @@ private fun ExposureDisplaySection(
 ) {
     val steps = listOf(0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f)
     val index = steps.indexOfFirst { abs(it - settings.warningThresholdEv) < 0.01f }.let { if (it < 0) 1 else it }
-    ExpandableSection(sections, "exposure_display", "Exposure warning", String.format(Locale.US, "±%.1f EV", settings.warningThresholdEv)) {
+    ExpandableSection(sections, "exposure_display", "Exposure warning", String.format(Locale.US, "±%.1f EV", settings.warningThresholdEv), help = HelpTexts.EXPOSURE_WARNING) {
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Red EV beyond", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -2213,14 +2182,9 @@ private fun ExposureDisplaySection(
                 Text("±3.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             }
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                "The EV value turns red when the photo will come out darker or brighter than the camera meters by more than this, for example because of the limits of a preset.",
-                color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-            )
-            Spacer(modifier = Modifier.height(4.dp))
             SwitchRow(
                 "Viewfinder shows the photo's exposure",
-                "The viewfinder and the 1:1 loupe show the photo as dark or as bright as it will come out. Off: they stay bright for framing.",
+                "Viewfinder and loupe show the photo's brightness",
                 settings.simulateInViewfinder,
                 { onChange(settings.copy(simulateInViewfinder = it)) },
                 divider = false
@@ -2240,11 +2204,7 @@ private fun ShakeWarningSection(
     onChange: (ShakeWarningSettings) -> Unit
 ) {
     val summary = if (settings.enabled) SHAKE_TOLERANCE_LABELS[settings.toleranceHalfStops] ?: "On" else "Off"
-    ExpandableSection(sections, "shake", "Shake warning", summary) {
-        Text(
-            "A red icon in the viewfinder shows when the shutter time is longer than is safe to hold by hand. Tap it to switch to the nearest preset that keeps the time safe, or to full auto if there is none. The safe time comes from the focal length, and lenses with optical stabilization get a longer one.",
-            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
-        )
+    ExpandableSection(sections, "shake", "Shake warning", summary, help = HelpTexts.SHAKE) {
         Spacer(modifier = Modifier.height(6.dp))
         SettingsCard(verticalPadding = 6.dp) {
             SwitchRow("Show the warning", null, settings.enabled, { onChange(settings.copy(enabled = it)) }, divider = settings.enabled)
@@ -2292,7 +2252,7 @@ private fun ShakeWarningSection(
                 Spacer(modifier = Modifier.height(6.dp))
                 SwitchRow(
                     "Also for a time set by hand",
-                    "Manual S or locked exposure. Tapping the icon then returns the time to auto.",
+                    "Manual S or locked exposure",
                     settings.includeManual,
                     { onChange(settings.copy(includeManual = it)) },
                     divider = false
@@ -2326,6 +2286,38 @@ internal fun SettingsButton(
     )
 }
 
+/** „?“ s nápovedou: ťuknutie ukáže vysvetlenie v okne (to isté je v návode). */
+@Composable
+internal fun HelpHint(title: String, text: String) {
+    var open by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .size(22.dp)
+            .clip(CircleShape)
+            .border(1.dp, DimText, CircleShape)
+            .clickable { open = true },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("?", color = DimText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+    if (open) {
+        AppDialog(onDismissRequest = { open = false }) {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(RawSurfaceDark)
+                    .clickable { open = false }
+                    .padding(18.dp)
+            ) {
+                Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 17.sp)
+            }
+        }
+    }
+}
+
 /** Riadok s názvom a aktuálnou hodnotou, po ťuknutí ukáže obsah sekcie. */
 @Composable
 private fun ExpandableSection(
@@ -2333,6 +2325,7 @@ private fun ExpandableSection(
     id: String,
     title: String,
     value: String? = null,
+    help: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isOpen = sections.id == id
@@ -2355,7 +2348,9 @@ private fun ExpandableSection(
             )
             Spacer(modifier = Modifier.width(6.dp))
             // Pri väčšom písme sa dlhý názov zalomí, neoreže
-            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 16.sp, modifier = Modifier.weight(1f, fill = false))
+            if (help != null) HelpHint(title, help)
+            Spacer(modifier = Modifier.weight(1f))
             if (value != null) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(value, color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)

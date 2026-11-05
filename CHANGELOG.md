@@ -39,3 +39,4 @@ First public release.
 - Normal and large text size.
 - Full backup and restore of all settings, lenses, presets and profiles.
 - Diagnostic log that can be shared from the settings.
+- Short settings: explanations sit behind "?" icons and in the guide.
