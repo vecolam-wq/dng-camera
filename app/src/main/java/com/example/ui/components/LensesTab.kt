@@ -104,13 +104,13 @@ internal fun LensesTab(
 
     Spacer(modifier = Modifier.height(10.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        SettingsButton(
             onClick = { action = LensAction.ScanResults(io.scan()) },
             colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.weight(1f)
         ) { Text("Scan sensors", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-        Button(
+        SettingsButton(
             onClick = { action = LensAction.AddById },
             colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
             shape = RoundedCornerShape(8.dp),
@@ -240,7 +240,7 @@ private fun LensCard(
                 val via = lens.logicalParentId?.let { " · via camera $it" } ?: ""
                 val calibration = when (lens.focusCalibration) {
                     2 -> " · calibrated"
-                    1 -> " · approximate"
+                    1 -> " · approx."
                     else -> " · uncalibrated"
                 }.takeIf { lens.sensorMinFocusDpt > 0f } ?: ""
                 Text(String.format(Locale.US, "≈ %.0f mm equiv.%s%s", lens.equivalentMm, via, calibration), color = DimText, fontSize = 10.sp)
@@ -281,14 +281,14 @@ private fun DistanceCalibrationRow(pointCount: Int, onCalibrate: () -> Unit, onR
     }
     Spacer(modifier = Modifier.height(6.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        SettingsButton(
             onClick = onCalibrate,
             colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.weight(1f)
         ) { Text(if (isCalibrated) "Calibrate again" else "Calibrate distances", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         if (isCalibrated) {
-            Button(
+            SettingsButton(
                 onClick = onReset,
                 colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
                 shape = RoundedCornerShape(8.dp),
@@ -392,13 +392,13 @@ private fun LensEditDialog(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            Button(
+            SettingsButton(
                 onClick = onClose,
                 colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
                 shape = RoundedCornerShape(8.dp)
             ) { Text("Cancel", color = Color.White, fontSize = 12.sp) }
             Spacer(modifier = Modifier.width(8.dp))
-            Button(
+            SettingsButton(
                 onClick = { onSave(entry.copy(label = label.trim().ifEmpty { entry.label })) },
                 colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
                 shape = RoundedCornerShape(8.dp)
@@ -448,7 +448,7 @@ private fun ScanResultsDialog(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button(
+                    SettingsButton(
                         onClick = onClose,
                         colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
                         shape = RoundedCornerShape(8.dp)

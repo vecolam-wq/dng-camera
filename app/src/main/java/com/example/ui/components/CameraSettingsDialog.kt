@@ -71,6 +71,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
@@ -144,7 +151,12 @@ internal fun AppDialog(
     val scale = LocalAppFontScale.current
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * scale), content = content)
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, density.fontScale * scale),
+            // Zalomený text bez veľkých medzier medzi riadkami (predvolený štýl má výšku riadku 24 sp)
+            LocalTextStyle provides LocalTextStyle.current.merge(TextStyle(lineHeight = 1.3.em)),
+            content = content
+        )
     }
 }
 internal val DangerText = Color(0xFFFF6B6B)
@@ -1106,7 +1118,7 @@ private fun ProfilesTab(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Button(
+        SettingsButton(
             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
             colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
             shape = RoundedCornerShape(8.dp),
@@ -1127,38 +1139,35 @@ private fun ProfilesTab(
                 color = DimText, fontSize = 10.sp, lineHeight = 14.sp
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
+            // Tri rovnako veľké tlačidlá, uloženie zálohy je jantárové
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                SettingsButton(
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                     colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
-                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.FileOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Import file", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Import", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                Button(
+                SettingsButton(
                     onClick = { export("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
                     colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
-                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Save, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Full backup", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Back up", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = { share("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
-                colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Share full backup", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                SettingsButton(
+                    onClick = { share("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
+                    colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Share", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
             }
             statusText?.let {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1252,7 +1261,7 @@ private fun SaveNameRow(value: String, onValueChange: (String) -> Unit, placehol
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         AppTextField(value = value, onValueChange = onValueChange, placeholder = placeholder, modifier = Modifier.weight(1f))
         Spacer(modifier = Modifier.width(8.dp))
-        Button(
+        SettingsButton(
             onClick = onSave,
             colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
             shape = RoundedCornerShape(8.dp)
@@ -1278,13 +1287,12 @@ private fun ProfileRow(name: String, timestamp: Long, isActive: Boolean, onLoad:
         Column(modifier = Modifier.weight(1f)) {
             Text(name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val dateStr = SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(timestamp))
-            Text("Saved $dateStr", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Text(dateStr, color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
         }
-        Button(
+        SettingsButton(
             onClick = onLoad,
             colors = ButtonDefaults.buttonColors(containerColor = if (isActive) RawDarkBackground else RawAmber),
-            shape = RoundedCornerShape(6.dp),
-            modifier = Modifier.height(30.dp)
+            shape = RoundedCornerShape(6.dp)
         ) {
             Text(if (isActive) "Loaded" else "Load", color = if (isActive) RawAmber else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
@@ -1372,13 +1380,13 @@ private fun ProfileEditorDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button(
+                    SettingsButton(
                         onClick = onClose,
                         colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
                         shape = RoundedCornerShape(8.dp)
                     ) { Text("Cancel", color = Color.White, fontSize = 12.sp) }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    SettingsButton(
                         onClick = {
                             if (name.isBlank()) {
                                 nameError = "The name can't be empty."
@@ -1432,7 +1440,7 @@ private fun ModesTab(
         Spacer(modifier = Modifier.height(6.dp))
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Countdown (seconds)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Countdown", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(
                     text = "RESET (5s)",
                     color = if (timerDurationSeconds != 5) RawAmber else DimText,
@@ -1481,7 +1489,7 @@ private fun ModesTab(
     ExpandableSection(sections, "burst", "Burst", "$burstCount shots") {
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Number of shots in series", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Shots", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(
                     text = "RESET (3)",
                     color = if (burstCount != 3) RawAmber else DimText,
@@ -1508,7 +1516,7 @@ private fun ModesTab(
     ExpandableSection(sections, "aeb", "Exposure bracketing (AEB)", "±$bracketingEvStep EV") {
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Step between the 3 shots (−EV, 0, +EV)", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text("Step between 3 shots", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Text(
                     text = "RESET (±1.0)",
                     color = if (abs(bracketingEvStep - 1.0f) > 0.05f) RawAmber else DimText,
@@ -1573,10 +1581,8 @@ private fun ModesTab(
         "${formatIntervalLabel(timelapseIntervalSeconds)} · ${if (timelapseDurationMinutes == 0) "∞" else "$timelapseDurationMinutes min"}"
     ) {
         SettingsCard(verticalPadding = 10.dp) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Free storage", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text(storageAvailableFormatted.ifEmpty { "Calculating…" }, color = RawAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-            }
+            Text("Free storage", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(storageAvailableFormatted.ifEmpty { "Calculating…" }, color = RawAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
             Text("Each frame is a RAW DNG with locked exposure and focus. Recording stops at 95 % storage use.", color = DimText, fontSize = 10.sp, lineHeight = 14.sp)
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -2087,7 +2093,7 @@ private fun LogsTab() {
 
     Spacer(modifier = Modifier.height(10.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
+        SettingsButton(
             onClick = {
                 val currentLog = CameraDiagnostics.getLogContent(context)
                 clipboardManager.setText(AnnotatedString(currentLog))
@@ -2102,7 +2108,7 @@ private fun LogsTab() {
             Spacer(modifier = Modifier.width(4.dp))
             Text(if (copiedNotice) "Copied!" else "Copy", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
-        Button(
+        SettingsButton(
             onClick = {
                 val sendIntent = Intent().apply {
                     action = Intent.ACTION_SEND
@@ -2119,7 +2125,7 @@ private fun LogsTab() {
             Spacer(modifier = Modifier.width(4.dp))
             Text("Share", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
-        Button(
+        SettingsButton(
             onClick = {
                 CameraDiagnostics.clearLogs(context)
                 logText = CameraDiagnostics.getLogContent(context)
@@ -2225,6 +2231,30 @@ private fun ShakeWarningSection(
     }
 }
 
+/**
+ * Tlačidlo v nastaveniach: menší vnútorný okraj ako predvolené tlačidlo Materialu (24 dp po stranách, výška 40 dp),
+ * aby sa popis zmestil do jedného riadku aj pri väčšom písme a tlačidlá neboli zbytočne veľké.
+ */
+@Composable
+internal fun SettingsButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(8.dp),
+    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    content: @Composable RowScope.() -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 36.dp),
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+        content = content
+    )
+}
+
 /** Riadok s názvom a aktuálnou hodnotou, po ťuknutí ukáže obsah sekcie. */
 @Composable
 private fun ExpandableSection(
@@ -2297,7 +2327,7 @@ private fun SwitchRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 if (!subtitle.isNullOrEmpty()) {
-                    Text(subtitle, color = DimText, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = DimText, fontSize = 10.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -2424,21 +2454,21 @@ internal fun ConfirmDialog(
                 content()
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button(
+                    SettingsButton(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
                         shape = RoundedCornerShape(8.dp)
                     ) { Text("Cancel", color = Color.White, fontSize = 12.sp) }
                     if (secondaryLabel != null) {
                         Spacer(modifier = Modifier.width(8.dp))
-                        Button(
+                        SettingsButton(
                             onClick = onSecondary,
                             colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
                             shape = RoundedCornerShape(8.dp)
                         ) { Text(secondaryLabel, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    SettingsButton(
                         onClick = onConfirm,
                         colors = ButtonDefaults.buttonColors(containerColor = if (danger) Color(0xFFD84343) else RawAmber),
                         shape = RoundedCornerShape(8.dp)
