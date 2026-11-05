@@ -18,6 +18,7 @@ First public release.
 ### Focus
 - Tap to focus, long-press to lock focus, exposure and white balance.
 - 1:1 loupe with a manual focus ring and a distance readout.
+- In the loupe, a tap also meters exposure there, and holding still locks focus, exposure and white balance like outside it. Hold and drag moves the loupe.
 - Closest focus limit and distance calibration for each lens.
 
 ### Lenses

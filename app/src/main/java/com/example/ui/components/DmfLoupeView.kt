@@ -68,6 +68,7 @@ fun DmfLoupeView(
     onLimitReached: () -> Unit = {},
     onMoveLoupe: ((Offset) -> Unit)? = null,
     onTapRefocus: (() -> Unit)? = null,
+    onLongPressLock: (() -> Unit)? = null,
     ringState: FocusRingState = FocusRingState.LOCKED,
     focusCalibration: Int = 1,
     equivalentMm: Float = 24f,
@@ -83,6 +84,7 @@ fun DmfLoupeView(
     val currentOnLimitReached by rememberUpdatedState(onLimitReached)
     val currentOnMoveLoupe by rememberUpdatedState(onMoveLoupe)
     val currentOnTapRefocus by rememberUpdatedState(onTapRefocus)
+    val currentOnLongPressLock by rememberUpdatedState(onLongPressLock)
     val currentEquivalentMm by rememberUpdatedState(equivalentMm)
 
     val visualSize = 180.dp
@@ -186,6 +188,7 @@ fun DmfLoupeView(
                         val startTime = System.currentTimeMillis()
                         val longPressTimeout = viewConfiguration.longPressTimeoutMillis
                         var isLongPressMode = false
+                        var movedLoupe = false
 
                         while (true) {
                             val event = awaitPointerEvent()
@@ -208,6 +211,7 @@ fun DmfLoupeView(
                                 val dragDelta = change.positionChange()
                                 if (dragDelta != Offset.Zero) {
                                     change.consume()
+                                    if ((change.position - startPos).getDistance() > viewConfiguration.touchSlop) movedLoupe = true
                                     currentOnMoveLoupe?.invoke(dragDelta)
                                 }
                             }
@@ -217,6 +221,10 @@ fun DmfLoupeView(
                                     // Bol to čistý krátky ťuk do lupy -> spustíme preostrenie na stred lupy
                                     change.consume()
                                     currentOnTapRefocus?.invoke()
+                                } else if (isLongPressMode && !movedLoupe) {
+                                    // Podržanie bez posunu: zámok ostrenia, expozície a bielej ako mimo lupy
+                                    change.consume()
+                                    currentOnLongPressLock?.invoke()
                                 }
                                 break
                             }

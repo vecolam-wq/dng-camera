@@ -1481,6 +1481,9 @@ private fun ViewfinderSurface(
                     onTapRefocus = {
                         viewModel.onRefocusAtLoupe(effectiveLoupePoint.x, effectiveLoupePoint.y, viewWidthInt, viewHeightInt)
                     },
+                    onLongPressLock = {
+                        viewModel.onLongPressLock(effectiveLoupePoint.x, effectiveLoupePoint.y, viewWidthInt, viewHeightInt)
+                    },
                     ringState = uiState.focusRingState,
                     focusCalibration = uiState.selectedLens?.focusCalibration ?: 1,
                     equivalentMm = uiState.selectedLens?.equivalentMm ?: 24f,

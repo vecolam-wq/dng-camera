@@ -2051,7 +2051,13 @@ class Camera2RawController(
         val afMode = CaptureRequest.CONTROL_AF_MODE_AUTO
         CameraDiagnostics.log("AF_MODE", "refocusAtLoupe: CONTROL_AF_MODE_AUTO [camera ${cameraDevice?.id}, lens ${activeLens?.label}]")
 
-        // Keep AE lock intact, unlock AF temporarily to focus on loupe center
+        // Ťuknutie do lupy meria aj expozíciu na tom mieste ako mimo lupy; zamknutá alebo ručná expozícia ostáva
+        if (!_uiState.value.isAeLocked) {
+            builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray)))
+            if (_uiState.value.manualIso == null && _uiState.value.manualExposureTimeNs == null) {
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
+            }
+        }
         _uiState.update { it.copy(isAfLocked = false, isFocused = false, isFocusFailed = false, focusRingState = FocusRingState.SEARCHING) }
 
         try {
