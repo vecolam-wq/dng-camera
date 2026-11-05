@@ -362,7 +362,7 @@ class Camera2RawController(
         if (otherPhone) {
             preferences.getLensEntries()?.let { entries ->
                 preferences.setLensEntries(entries.map {
-                    it.copy(closeFocusCm = null, distanceCalibration = emptyList(), exposureSimScale = null, exposureSimOffsetEv = null)
+                    it.copy(closeFocusCm = null, distanceCalibration = emptyList(), exposureSimScale = null, exposureSimOffsetEv = null, exposureSimCurve = null, exposureSimCalEv = null)
                 })
             }
         }
@@ -965,6 +965,8 @@ class Camera2RawController(
                 exposureSimScale = entry.exposureSimScale ?: 1f,
                 exposureSimOffsetEv = entry.exposureSimOffsetEv ?: 0f,
                 exposureSimVignetteEv = entry.exposureSimVignetteEv ?: 0f,
+                exposureSimCurve = entry.exposureSimCurve?.takeIf { it.size == com.example.ui.components.ExposureSimulation.CURVE_POINTS }?.toFloatArray(),
+                exposureSimCalEv = entry.exposureSimCalEv,
                 distanceCalibration = entry.distanceCalibration,
                 sensorMinFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
                 hasOis = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
@@ -3503,10 +3505,11 @@ class Camera2RawController(
     }
 
     /** Uloží silu a posun simulácie k objektívu (null = fyzikálne presne). */
-    fun setExposureSimulationCalibration(lensKey: String, scale: Float?, offsetEv: Float?, vignetteEv: Float?) {
+    /** Uloží kalibráciu simulácie (sila a tónová krivka pri odchýlke [calEv]); rohy ostávajú zo slidera. */
+    fun setExposureSimulationCalibration(lensKey: String, scale: Float, curve: FloatArray, calEv: Float) {
         val entry = preferences.getLensEntries()?.find { it.key == lensKey } ?: return
-        CameraDiagnostics.log("SIM_CAL", "Lens ${entry.label}: scale ${scale ?: 1f}, offset ${offsetEv ?: 0f} EV, vignette ${vignetteEv ?: 0f} EV")
-        updateLensEntry(entry.copy(exposureSimScale = scale, exposureSimOffsetEv = offsetEv, exposureSimVignetteEv = vignetteEv))
+        CameraDiagnostics.log("SIM_CAL", "Lens ${entry.label}: scale $scale, curve at ${String.format(Locale.US, "%+.1f", calEv)} EV")
+        updateLensEntry(entry.copy(exposureSimScale = scale, exposureSimOffsetEv = null, exposureSimCurve = curve.toList(), exposureSimCalEv = calEv))
     }
 
     fun setExposureDisplay(settings: ExposureDisplaySettings) {

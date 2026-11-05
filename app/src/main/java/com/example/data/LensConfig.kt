@@ -20,7 +20,9 @@ data class LensEntry(
     val distanceCalibration: List<FocusCalPoint> = emptyList(),  // prázdne = údaje telefónu
     val exposureSimScale: Float? = null,      // Sila simulácie expozície v hľadáčiku; null = 1 (fyzikálne presne)
     val exposureSimOffsetEv: Float? = null,   // Posun náhľadu pri zámku oproti automatike; null = 0
-    val exposureSimVignetteEv: Float? = null  // Stmavenie rohov pri zámku navyše (EV v rohu); null = 0
+    val exposureSimVignetteEv: Float? = null, // Stmavenie rohov pri zámku navyše (EV v rohu); null = 0
+    val exposureSimCurve: List<Float>? = null, // Tónová krivka náhľadu (automatika -> zámok) z kalibrácie
+    val exposureSimCalEv: Float? = null       // Odchýlka fotky od merania pri kalibrácii krivky
 )
 
 /** Údaje o snímači zistené skenovaním. */
@@ -183,6 +185,8 @@ object LensConfig {
             e.exposureSimScale?.let { obj.put("exposureSimScale", it.toDouble()) }
             e.exposureSimOffsetEv?.let { obj.put("exposureSimOffsetEv", it.toDouble()) }
             e.exposureSimVignetteEv?.let { obj.put("exposureSimVignetteEv", it.toDouble()) }
+            e.exposureSimCurve?.let { curve -> obj.put("exposureSimCurve", JSONArray().apply { curve.forEach { put(it.toDouble()) } }) }
+            e.exposureSimCalEv?.let { obj.put("exposureSimCalEv", it.toDouble()) }
             arr.put(obj)
         }
         return arr.toString()
@@ -207,7 +211,9 @@ object LensConfig {
                 } ?: emptyList(),
                 exposureSimScale = if (o.has("exposureSimScale")) o.getDouble("exposureSimScale").toFloat() else null,
                 exposureSimOffsetEv = if (o.has("exposureSimOffsetEv")) o.getDouble("exposureSimOffsetEv").toFloat() else null,
-                exposureSimVignetteEv = if (o.has("exposureSimVignetteEv")) o.getDouble("exposureSimVignetteEv").toFloat() else null
+                exposureSimVignetteEv = if (o.has("exposureSimVignetteEv")) o.getDouble("exposureSimVignetteEv").toFloat() else null,
+                exposureSimCurve = o.optJSONArray("exposureSimCurve")?.let { arr -> (0 until arr.length()).map { arr.getDouble(it).toFloat() } },
+                exposureSimCalEv = if (o.has("exposureSimCalEv")) o.getDouble("exposureSimCalEv").toFloat() else null
             )
         }
     }
