@@ -48,6 +48,10 @@ You need Android Studio or the Android SDK with JDK 17 or newer.
 
 Builds are signed with `debug.keystore`, unless a `keystore.env` file with your own key passwords is present (see `app/build.gradle.kts`).
 
+## How it was made
+
+DNG Camera was designed and tested by Vecolam and written with the help of AI coding tools (Google AI Studio, Claude Code).
+
 ## License
 
 © 2026 Vecolam. DNG Camera is free software under the [GNU General Public License v3.0](LICENSE). You can use, change and share it. Anyone who distributes a changed version must keep the author notice and publish their source code under the same license.
