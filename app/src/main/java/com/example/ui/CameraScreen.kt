@@ -168,6 +168,7 @@ import com.example.ui.components.ShutterButton
 import com.example.ui.theme.RawAmber
 import com.example.ui.theme.RawDarkBackground
 import com.example.ui.theme.RawSurfaceDark
+import com.example.ui.theme.RawSurfaceVariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -191,7 +192,48 @@ fun CameraScreen(
         LocalDensity provides Density(density.density, density.fontScale * scale),
         LocalAppFontScale provides scale
     ) {
-        CameraScreenContent(viewModel, modifier)
+        if (fontStep.isRawUnsupported) NoRawScreen(modifier) else CameraScreenContent(viewModel, modifier)
+    }
+}
+
+/** Telefón nedáva aplikáciám RAW: vysvetlenie namiesto prázdneho hľadáčika. */
+@Composable
+private fun NoRawScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = RawAmber, modifier = Modifier.size(40.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("RAW is not available", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            "This phone does not give apps RAW (DNG) images from any of its cameras, so DNG Camera cannot take photos here. " +
+                "Some phones allow RAW only in their own camera app, or only after a system update.",
+            color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(RawSurfaceVariant)
+                .clickable {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        putExtra(Intent.EXTRA_TEXT, CameraDiagnostics.getLogContent(context))
+                        type = "text/plain"
+                    }
+                    try { context.startActivity(Intent.createChooser(send, "Share diagnostics log")) } catch (_: Exception) {}
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Text("Share diagnostics log", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

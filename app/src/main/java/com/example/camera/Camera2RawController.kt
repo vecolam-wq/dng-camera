@@ -794,6 +794,13 @@ class Camera2RawController(
                 compareBy<CameraSensorInfo> { it.isFrontFacing }.thenBy { it.equivalentMm }
             )
 
+            // Bez RAW nemá aplikácia čo fotiť; sken všetkých snímačov iba vtedy, keď zostava žiadny RAW nemá
+            val rawAvailable = sortedList.any { it.supportsRaw } || scanSensors().any { it.hasRaw }
+            if (!rawAvailable) {
+                CameraDiagnostics.log("RAW_SUPPORT", "No camera on this phone provides RAW to apps, DNG capture is not possible")
+            }
+            _uiState.update { it.copy(isRawUnsupported = !rawAvailable) }
+
             for (lens in sortedList) {
                 try {
                     val cId = lens.physicalCameraId ?: lens.id

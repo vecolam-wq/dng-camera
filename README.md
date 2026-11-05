@@ -1,22 +1,56 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# DNG Camera
 
-# Run and deploy your AI Studio app
+An Android camera app that saves every photo as a single-frame RAW image (DNG) straight from the sensor. There's no HDR stacking, no AI processing and no JPEG, just the data you can develop yourself in Lightroom, Snapseed, RawTherapee or darktable.
 
-This contains everything you need to run your app locally.
+Photos are saved to `DCIM/DNG Camera`.
 
-View your app in AI Studio: https://ai.studio/apps/faf796bb-1627-4e77-8678-40fc6937b18a
+## Features
 
-## Run Locally
+- **RAW only.** Each shot is one DNG frame with the phone's color calibration and lens metadata.
+- **Exposure control.** Manual ISO and shutter speed, or auto with per-lens limits (highest auto ISO, slowest shutter). Six quick presets and named limit profiles switch the limits in one tap.
+- **Focus.** Tap to focus, long-press to lock focus, exposure and white balance. A 1:1 loupe with a manual focus ring and a distance readout helps you check focus.
+- **Lenses.** Every camera the phone lets apps open, including some hidden ones. You can set the closest focus distance and calibrate distances for each lens.
+- **Capture modes.** Self-timer, burst, exposure bracketing (AEB), focus bracketing and timelapse.
+- **Helpers.**
+  - A shake warning when the shutter is too slow to hold by hand.
+  - A shortcut to another camera app in very low light.
+  - Screen dimming and camera sleep when idle.
+- **Viewer.** Zoom to 100 % with a tap, swipe through recent shots and open a photo in your editor.
+- **Settings.** Full backup and restore of all settings, and a larger text option.
+- **Privacy.** The app has no internet permission, no ads and no tracking.
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## Requirements
 
+- Android 7.0 or newer.
+- A phone that gives apps RAW images through the Camera2 API.
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+Not every phone does. Some allow RAW only in their own camera app. To check your phone, install a Camera2 info app such as *Camera2 API Probe* and look for `RAW` in the capabilities of a back camera. If no camera on the phone provides RAW, DNG Camera shows a notice instead of the viewfinder.
+
+## Install
+
+Download the APK from [Releases](../../releases) and open it on your phone. Android asks you to allow installing apps from that source.
+
+## Samsung phones
+
+Samsung opens some cameras only to apps with specific package names. One example is the separate telephoto sensor (ID 52) on the Galaxy S23. The project can build two versions:
+
+| Build | Package name | Notes |
+| --- | --- | --- |
+| Neutral (`-PneutralId`) | `com.vecolam.dngcamera` | Works on any phone. On the Galaxy S23 the telephoto is still available as physical camera 6 of the main camera. |
+| Samsung | `com.samsung.android.ruler` | Gets the hidden sensors. It can't be installed next to Samsung's own Quick Measure app, which uses the same package name. |
+
+## Build from source
+
+You need Android Studio or the Android SDK with JDK 17 or newer.
+
+```bash
+./gradlew assembleDebug                 # Samsung build
+./gradlew assembleDebug -PneutralId     # neutral build
+./gradlew testDebugUnitTest             # unit tests (Robolectric)
+```
+
+Builds are signed with `debug.keystore`, unless a `keystore.env` file with your own key passwords is present (see `app/build.gradle.kts`).
+
+## Feedback
+
+Please report bugs and ideas in [Issues](../../issues). A diagnostic log from *Settings > General > Logs* helps a lot.

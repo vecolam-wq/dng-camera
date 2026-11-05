@@ -478,10 +478,7 @@ fun CameraSettingsDialog(
                             currentFocusStepProvider = currentFocusStepProvider,
                             lensLabel = selectedLens?.label ?: "1x",
                             burstCount = burstCount,
-                            onChangeBurstCount = onChangeBurstCount,
-                            lenses = lenses,
-                            shakeWarning = shakeWarning,
-                            onChangeShakeWarning = onChangeShakeWarning
+                            onChangeBurstCount = onChangeBurstCount
                         )
                         SettingsTab.LENSES -> LensesTab(lenses, onToggleVisibility, lensIo)
                         SettingsTab.GENERAL -> GeneralTab(
@@ -508,6 +505,9 @@ fun CameraSettingsDialog(
                             onChangeIdleSleepSeconds = onChangeIdleSleepSeconds,
                             fontSizeStep = fontSizeStep,
                             onChangeFontSizeStep = onChangeFontSizeStep,
+                            lenses = lenses,
+                            shakeWarning = shakeWarning,
+                            onChangeShakeWarning = onChangeShakeWarning,
                             isViewfinderBrightnessLocked = isViewfinderBrightnessLocked,
                             onToggleViewfinderBrightnessLock = onToggleViewfinderBrightnessLock,
                             underExposureAutoIso = underExposureAutoIso,
@@ -1426,10 +1426,7 @@ private fun ModesTab(
     currentFocusStepProvider: () -> Float,
     lensLabel: String,
     burstCount: Int,
-    onChangeBurstCount: (Int) -> Unit,
-    lenses: List<CameraSensorInfo> = emptyList(),
-    shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
-    onChangeShakeWarning: (ShakeWarningSettings) -> Unit = {}
+    onChangeBurstCount: (Int) -> Unit
 ) {
     var timerInput by remember(timerDurationSeconds) { mutableStateOf(timerDurationSeconds.toString()) }
 
@@ -1484,8 +1481,6 @@ private fun ModesTab(
             SwitchRow("Torch blinks with beeps", "LED flashes along with the countdown", isTimerFlashBlinkEnabled, onToggleTimerFlashBlink, divider = false)
         }
     }
-
-    ShakeWarningSection(sections, lenses, shakeWarning, onChangeShakeWarning)
 
     ExpandableSection(sections, "burst", "Burst", "$burstCount shots") {
         SettingsCard(verticalPadding = 10.dp) {
@@ -1709,6 +1704,9 @@ private fun ColumnScope.GeneralTab(
     onChangeIdleSleepSeconds: (Int) -> Unit = {},
     fontSizeStep: Int = 0,
     onChangeFontSizeStep: (Int) -> Unit = {},
+    lenses: List<CameraSensorInfo> = emptyList(),
+    shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
+    onChangeShakeWarning: (ShakeWarningSettings) -> Unit = {},
     isViewfinderBrightnessLocked: Boolean = true,
     onToggleViewfinderBrightnessLock: (Boolean) -> Unit = {},
     underExposureAutoIso: Int = 400,
@@ -1867,6 +1865,8 @@ private fun ColumnScope.GeneralTab(
             }
         }
     }
+
+    ShakeWarningSection(sections, lenses, shakeWarning, onChangeShakeWarning)
 
     ExpandableSection(sections, "backup", "Backup") {
         backupContent()

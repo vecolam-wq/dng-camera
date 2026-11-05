@@ -9,7 +9,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
     <uses-feature android:name="android.hardware.camera" android:required="true" />
-    <uses-feature android:name="android.hardware.camera.raw" android:required="false" />
+    <!-- Obchod (napr. Google Play) podľa toho skryje telefóny bez RAW; APK z GitHubu sa nainštaluje vždy, preto kontrola aj pri štarte -->
+    <uses-feature android:name="android.hardware.camera.capability.raw" android:required="true" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <application

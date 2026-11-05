@@ -210,6 +210,8 @@ data class CameraUiState(
     /** Veľkosť písma v celej aplikácii: index do FONT_SIZE_SCALES, 0 = pôvodná. */
     val fontSizeStep: Int = 0,
     val shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
+    /** Telefón nedáva RAW zo žiadneho snímača (ani zo skrytých): aplikácia tu nemôže fotiť. */
+    val isRawUnsupported: Boolean = false,
     val idleStage: IdleStage = IdleStage.ACTIVE,
     val isViewfinderBrightnessLocked: Boolean = true,  // true = pevný jas, false = len spodná hranica v tme
     val underExposureAutoIso: Int = 400                // Prah nočnej skratky pre čistý Auto režim
