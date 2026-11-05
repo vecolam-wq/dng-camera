@@ -1791,10 +1791,10 @@ private fun ColumnScope.GeneralTab(
     val feedbackOn = listOf(isControlHapticsEnabled, isFocusRingHapticsEnabled, isShutterSoundEnabled, isShutterFlashScreenEnabled).count { it }
     ExpandableSection(sections, "feedback", "Sound and haptics", "$feedbackOn of 4 on") {
         SettingsCard {
-            SwitchRow("Control haptics", "Sliders and buttons", isControlHapticsEnabled, onToggleControlHaptics)
+            SwitchRow("Control haptics", "Vibration when you move a slider or press a button", isControlHapticsEnabled, onToggleControlHaptics)
             SwitchRow("Focus ring haptics", "Soft tick at the 1:1 focus ring limits", isFocusRingHapticsEnabled, onToggleFocusRingHaptics)
             SwitchRow("Shutter sound", "Click sound when the photo is taken", isShutterSoundEnabled, onToggleShutterSound)
-            SwitchRow("Screen flash", "Black flash (darken) when the photo is taken", isShutterFlashScreenEnabled, onToggleShutterFlashScreen, divider = false)
+            SwitchRow("Screen flash", "The screen blinks dark when a photo is taken", isShutterFlashScreenEnabled, onToggleShutterFlashScreen, divider = false)
         }
     }
 
@@ -1872,14 +1872,22 @@ private fun ColumnScope.GeneralTab(
         backupContent()
     }
 
-    ExpandableSection(sections, "experimental", "Experimental", if (isShadingModeOff) "Lens shading off" else "Lens shading on") {
+    // Prepínač je kladný (zapnutý = telefón opravuje), aby nebol dvojitý zápor „vypnúť vypnutie“
+    ExpandableSection(sections, "experimental", "Experimental", if (isShadingModeOff) "Vignetting fix off" else "Vignetting fix on") {
         SettingsCard {
             SwitchRow(
-                title = "Disable lens shading",
-                subtitle = "SHADING_MODE_OFF: raw sensor vignetting without hardware correction",
-                checked = isShadingModeOff,
-                onCheckedChange = onToggleShadingModeOff,
+                title = "Vignetting correction",
+                subtitle = null,
+                checked = !isShadingModeOff,
+                onCheckedChange = { onToggleShadingModeOff(!it) },
                 divider = false
+            )
+            Text(
+                "On: the phone brightens the dark corners and evens out color shading in the viewfinder.\n" +
+                    "Off: the viewfinder shows the corners as the sensor sees them, like the DNG.\n" +
+                    "On most phones the DNG is saved without this correction either way. Editors fix vignetting with a lens profile.",
+                color = DimText, fontSize = 10.sp, lineHeight = 14.sp,
+                modifier = Modifier.padding(bottom = 10.dp)
             )
         }
     }
@@ -1938,9 +1946,9 @@ private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCal
     SettingsCard(verticalPadding = 10.dp) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Hardware exposure offset", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Auto exposure offset", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    text = String.format(Locale.US, "%+.1f EV (new baseline)", exposureCalibrationEv),
+                    text = String.format(Locale.US, "%+.1f EV", exposureCalibrationEv),
                     color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
                 )
             }
@@ -1970,6 +1978,11 @@ private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCal
             Spacer(modifier = Modifier.weight(1f))
             Text("+2.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            "Makes auto exposure brighter (+) or darker (−) on every lens, for a phone that meters too dark or too bright. The EV value in the viewfinder counts from this new zero. Manual ISO and S are not changed.",
+            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+        )
     }
 }
 
