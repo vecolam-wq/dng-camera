@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashAuto
@@ -507,6 +508,8 @@ private fun CameraContent(
             idleSleepSeconds = uiState.idleSleepSeconds,
             onChangeIdleSleepSeconds = { viewModel.controller.setIdleSleepSeconds(it) },
             fontSizeStep = uiState.fontSizeStep,
+            shakeWarning = uiState.shakeWarning,
+            onChangeShakeWarning = { viewModel.controller.setShakeWarning(it) },
             onChangeFontSizeStep = { viewModel.controller.setFontSizeStep(it) },
             isViewfinderBrightnessLocked = uiState.isViewfinderBrightnessLocked,
             onToggleViewfinderBrightnessLock = { viewModel.controller.setViewfinderBrightnessLocked(it) },
@@ -1205,6 +1208,7 @@ private fun ViewfinderSurface(
         val viewHeightInt = targetHeightPx.toInt()
 
         val showLowLightShortcut = rememberLowLightShortcut(uiState, isDmfOpen)
+        val showShakeWarning = rememberShakeWarning(uiState, isDmfOpen)
 
         val activeFocusPoint = uiState.focusPoint ?: Offset(viewWidthInt / 2f, viewHeightInt / 2f)
         val loupeRadiusPx = with(density) { 90.dp.toPx() }
@@ -1371,6 +1375,15 @@ private fun ViewfinderSurface(
                 visible = showLowLightShortcut,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
+                    .zIndex(58f)
+            )
+            // Pod ikonou slabého svetla: čas je dlhší, než sa dá bezpečne udržať v ruke
+            ShakeWarningButton(
+                visible = showShakeWarning,
+                onClick = { viewModel.controller.applyShakeFix() },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 48.dp)
                     .zIndex(58f)
             )
 
@@ -1699,6 +1712,71 @@ private fun rememberLowLightShortcut(uiState: CameraUiState, isDmfOpen: Boolean)
     }
     return isVisible
 }
+
+/**
+ * Ikona roztrasenia: čas fotky je dlhší než bezpečný čas z ruky pre tento objektív. Ručný alebo zamknutý čas
+ * sa berie do úvahy iba so zapnutou voľbou v nastaveniach. Ukáže sa po krátkej chvíli, aby neblikala.
+ */
+@Composable
+private fun rememberShakeWarning(uiState: CameraUiState, isDmfOpen: Boolean): Boolean {
+    val settings = uiState.shakeWarning
+    val lens = uiState.selectedLens
+    val isFixedTime = uiState.manualExposureTimeNs != null || uiState.isAeLocked
+    val shotNs = uiState.manualExposureTimeNs ?: uiState.exposureTimeNs
+    val safeNs = lens?.let { CameraUtils.safeHandheldNs(it.equivalentMm, it.hasOis, settings.toleranceHalfStops) } ?: 0L
+    val tooLong = settings.enabled && safeNs > 0L && shotNs != null && shotNs > safeNs * 105 / 100 &&
+        (!isFixedTime || settings.includeManual) && !isDmfOpen && uiState.distanceCalibration == null
+    var isVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(tooLong) {
+        if (tooLong) {
+            delay(600)
+            isVisible = true
+        } else {
+            isVisible = false
+        }
+    }
+    return isVisible
+}
+
+@Composable
+private fun ShakeWarningButton(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val currentOnClick by rememberUpdatedState(onClick)
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(300)) + scaleIn(animationSpec = tween(300), initialScale = 0.8f),
+        exit = fadeOut(animationSpec = tween(200)),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { currentOnClick() }
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(RawDarkBackground.copy(alpha = 0.75f))
+                    .border(1.5.dp, ShakeRed, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Vibration,
+                    contentDescription = "Shutter time too long to hold by hand, switch to a safer preset",
+                    tint = ShakeRed,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+    }
+}
+
+private val ShakeRed = Color(0xFFFF3B30)
 
 /** Diskrétne tlačidlo inej kamery pri silnej podexpozícii. */
 @Composable

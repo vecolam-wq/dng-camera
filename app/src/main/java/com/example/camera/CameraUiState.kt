@@ -56,6 +56,15 @@ data class DistanceCalibrationSession(
  */
 enum class FocusRingState { SEARCHING, FOCUSED, LOCKED, FAILED }
 
+/** Upozornenie na roztrasenie: červená ikona v hľadáčiku, keď je čas dlhší než bezpečný z ruky. */
+data class ShakeWarningSettings(
+    val enabled: Boolean = true,
+    /** Posun bezpečného času po pol EV, -2..2 (záporné = prísnejšie). */
+    val toleranceHalfStops: Int = 0,
+    /** Upozorniť aj na čas nastavený ručne alebo zamknutý. */
+    val includeManual: Boolean = false
+)
+
 /** Násobky písma pre voľbu veľkosti; prvá je pôvodná veľkosť. */
 val FONT_SIZE_SCALES = listOf(1.0f, 1.15f)
 
@@ -197,6 +206,7 @@ data class CameraUiState(
     val idleSleepSeconds: Int = 120,
     /** Veľkosť písma v celej aplikácii: index do FONT_SIZE_SCALES, 0 = pôvodná. */
     val fontSizeStep: Int = 0,
+    val shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
     val idleStage: IdleStage = IdleStage.ACTIVE,
     val isViewfinderBrightnessLocked: Boolean = true,  // true = pevný jas, false = len spodná hranica v tme
     val underExposureAutoIso: Int = 400                // Prah nočnej skratky pre čistý Auto režim

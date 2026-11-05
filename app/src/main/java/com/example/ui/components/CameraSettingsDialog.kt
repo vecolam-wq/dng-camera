@@ -114,6 +114,7 @@ import androidx.compose.ui.zIndex
 import com.example.camera.CameraDiagnostics
 import com.example.camera.CameraUtils
 import com.example.camera.FONT_SIZE_SCALES
+import com.example.camera.ShakeWarningSettings
 import com.example.camera.QuickPreset
 import com.example.data.ImportedFile
 import com.example.data.LensLimitItem
@@ -221,6 +222,8 @@ fun CameraSettingsDialog(
     onChangeIdleSleepSeconds: (Int) -> Unit = {},
     fontSizeStep: Int = 0,
     onChangeFontSizeStep: (Int) -> Unit = {},
+    shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
+    onChangeShakeWarning: (ShakeWarningSettings) -> Unit = {},
     onSwapQuickPresets: (Int, Int) -> Unit = { _, _ -> },
     onToggleVisibility: (String, Boolean) -> Unit,
     onSelectMaxIso: (Int) -> Unit,
@@ -462,7 +465,10 @@ fun CameraSettingsDialog(
                             currentFocusStepProvider = currentFocusStepProvider,
                             lensLabel = selectedLens?.label ?: "1x",
                             burstCount = burstCount,
-                            onChangeBurstCount = onChangeBurstCount
+                            onChangeBurstCount = onChangeBurstCount,
+                            lenses = lenses,
+                            shakeWarning = shakeWarning,
+                            onChangeShakeWarning = onChangeShakeWarning
                         )
                         SettingsTab.LENSES -> LensesTab(lenses, onToggleVisibility, lensIo)
                         SettingsTab.GENERAL -> GeneralTab(
@@ -1411,7 +1417,10 @@ private fun ModesTab(
     currentFocusStepProvider: () -> Float,
     lensLabel: String,
     burstCount: Int,
-    onChangeBurstCount: (Int) -> Unit
+    onChangeBurstCount: (Int) -> Unit,
+    lenses: List<CameraSensorInfo> = emptyList(),
+    shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
+    onChangeShakeWarning: (ShakeWarningSettings) -> Unit = {}
 ) {
     var timerInput by remember(timerDurationSeconds) { mutableStateOf(timerDurationSeconds.toString()) }
 
@@ -1466,6 +1475,8 @@ private fun ModesTab(
             SwitchRow("Torch blinks with beeps", "LED flashes along with the countdown", isTimerFlashBlinkEnabled, onToggleTimerFlashBlink, divider = false)
         }
     }
+
+    ShakeWarningSection(sections, lenses, shakeWarning, onChangeShakeWarning)
 
     ExpandableSection(sections, "burst", "Burst", "$burstCount shots") {
         SettingsCard(verticalPadding = 10.dp) {
@@ -2139,6 +2150,79 @@ internal fun SectionHeader(text: String, first: Boolean = false) {
         letterSpacing = 1.sp
     )
     Spacer(modifier = Modifier.height(6.dp))
+}
+
+private val SHAKE_TOLERANCE_LABELS = mapOf(-2 to "Strict −1 EV", -1 to "−½ EV", 0 to "Normal", 1 to "+½ EV", 2 to "Lenient +1 EV")
+
+/** Upozornenie na roztrasenie: zapnutie, tolerancia s výslednými časmi pre objektívy a ručný čas. */
+@Composable
+private fun ShakeWarningSection(
+    sections: OpenSection,
+    lenses: List<CameraSensorInfo>,
+    settings: ShakeWarningSettings,
+    onChange: (ShakeWarningSettings) -> Unit
+) {
+    val summary = if (settings.enabled) SHAKE_TOLERANCE_LABELS[settings.toleranceHalfStops] ?: "On" else "Off"
+    ExpandableSection(sections, "shake", "Shake warning", summary) {
+        Text(
+            "A red icon in the viewfinder shows when the shutter time is longer than is safe to hold by hand. Tap it to switch to the nearest preset that keeps the time safe, or to full auto if there is none. The safe time comes from the focal length, and lenses with optical stabilization get a longer one.",
+            color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        SettingsCard(verticalPadding = 6.dp) {
+            SwitchRow("Show the warning", null, settings.enabled, { onChange(settings.copy(enabled = it)) }, divider = settings.enabled)
+            if (settings.enabled) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tolerance", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(SHAKE_TOLERANCE_LABELS[settings.toleranceHalfStops] ?: "", color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                }
+                ThinCameraSlider(
+                    value = settings.toleranceHalfStops.toFloat(),
+                    onValueChange = { onChange(settings.copy(toleranceHalfStops = it.roundToInt().coerceIn(-2, 2))) },
+                    valueRange = -2f..2f,
+                    steps = 3,
+                    modifier = Modifier.fillMaxWidth().height(28.dp)
+                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text("Strict", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text("Lenient", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                }
+                val backLenses = lenses.filter { it.isVisible }
+                if (backLenses.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        backLenses.forEach { lens ->
+                            val safeNs = CameraUtils.safeHandheldNs(lens.equivalentMm, lens.hasOis, settings.toleranceHalfStops)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(RawDarkBackground)
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(lens.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(
+                                    if (safeNs > 0L) CameraUtils.formatExposureSeconds(safeNs) else "-",
+                                    color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                SwitchRow(
+                    "Also for a time set by hand",
+                    "Manual S or locked exposure. Tapping the icon then returns the time to auto.",
+                    settings.includeManual,
+                    { onChange(settings.copy(includeManual = it)) },
+                    divider = false
+                )
+            }
+        }
+    }
 }
 
 /** Riadok s názvom a aktuálnou hodnotou, po ťuknutí ukáže obsah sekcie. */

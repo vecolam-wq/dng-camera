@@ -251,6 +251,16 @@ class CameraPreferences(context: Context) {
     fun getIdleSleepSeconds(): Int = prefs.getInt("idle_sleep_seconds", 120)
     fun getFontSizeStep(): Int = prefs.getInt("font_size_step", 0)
     fun setFontSizeStep(value: Int) = prefs.edit().putInt("font_size_step", value).apply()
+    fun getShakeWarning(): com.example.camera.ShakeWarningSettings = com.example.camera.ShakeWarningSettings(
+        enabled = prefs.getBoolean("shake_warning_enabled", true),
+        toleranceHalfStops = prefs.getInt("shake_warning_tolerance", 0).coerceIn(-2, 2),
+        includeManual = prefs.getBoolean("shake_warning_manual", false)
+    )
+    fun setShakeWarning(value: com.example.camera.ShakeWarningSettings) = prefs.edit()
+        .putBoolean("shake_warning_enabled", value.enabled)
+        .putInt("shake_warning_tolerance", value.toleranceHalfStops)
+        .putBoolean("shake_warning_manual", value.includeManual)
+        .apply()
     fun setIdleSleepSeconds(value: Int) = prefs.edit().putInt("idle_sleep_seconds", value).apply()
 }
 

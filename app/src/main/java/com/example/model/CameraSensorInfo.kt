@@ -25,5 +25,6 @@ data class CameraSensorInfo(
     val closeFocusCm: Int? = null,             // Vlastné najbližšie ostrenie z karty Lenses
     val sensorMinFocusDpt: Float = 0f,         // Najbližšie ostrenie nahlásené snímačom
     val focusCalibration: Int = 0,             // LENS_INFO_FOCUS_DISTANCE_CALIBRATION
-    val distanceCalibration: List<FocusCalPoint> = emptyList()   // Vlastná kalibrácia vzdialeností
+    val distanceCalibration: List<FocusCalPoint> = emptyList(),  // Vlastná kalibrácia vzdialeností
+    val hasOis: Boolean = false                // Optická stabilizácia (hlási telefón)
 )

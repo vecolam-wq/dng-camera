@@ -302,6 +302,7 @@ class Camera2RawController(
                 viewfinderMinBrightness = minBrightness,
                 idleSleepSeconds = preferences.getIdleSleepSeconds(),
                 fontSizeStep = preferences.getFontSizeStep().coerceIn(0, FONT_SIZE_SCALES.lastIndex),
+                shakeWarning = preferences.getShakeWarning(),
                 isViewfinderBrightnessLocked = preferences.isViewfinderBrightnessLocked(),
                 underExposureAutoIso = preferences.getUnderExposureAutoIso()
             )
@@ -934,6 +935,8 @@ class Camera2RawController(
                 closeFocusCm = entry.closeFocusCm,
                 distanceCalibration = entry.distanceCalibration,
                 sensorMinFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
+                hasOis = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
+                    ?.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON) == true,
                 focusCalibration = chars.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)
                     ?: CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED
             )
@@ -3345,6 +3348,52 @@ class Camera2RawController(
     fun setUnderExposureAutoIso(iso: Int) {
         preferences.setUnderExposureAutoIso(iso)
         _uiState.update { it.copy(underExposureAutoIso = iso) }
+    }
+
+    fun setShakeWarning(settings: ShakeWarningSettings) {
+        val clamped = settings.copy(toleranceHalfStops = settings.toleranceHalfStops.coerceIn(-2, 2))
+        preferences.setShakeWarning(clamped)
+        _uiState.update { it.copy(shakeWarning = clamped) }
+        CameraDiagnostics.log("SETTINGS", "Shake warning: $clamped")
+    }
+
+    /**
+     * Ťuknutie na ikonu roztrasenia: najbližší preset (podľa poradia), ktorý pre tento objektív drží čas
+     * v bezpečnej hranici; ak taký nie je, najbližší preset bez limitov (Full Auto), inak sa limity zrušia.
+     * Ručný alebo zamknutý čas sa uvoľní iba vtedy, keď na neho upozornenie platí (voľba v nastaveniach).
+     */
+    fun applyShakeFix() {
+        val state = _uiState.value
+        val lens = state.selectedLens ?: return
+        val safeNs = CameraUtils.safeHandheldNs(lens.equivalentMm, lens.hasOis, state.shakeWarning.toleranceHalfStops)
+        if (safeNs <= 0L) return
+        if (state.shakeWarning.includeManual) {
+            if (state.manualExposureTimeNs != null) unlockExposureTime()
+            if (state.isAeLocked) unlockAeAf()
+        }
+        val active = state.activeQuickPresetSlot ?: 0
+        val nearest = compareBy<QuickPreset>({ abs(it.slot - active) }, { it.slot })
+        val others = state.quickPresets.filter { it.slot != state.activeQuickPresetSlot }
+        val safePreset = others.filter { p ->
+            val antiBlur = p.limits[lens.uniqueKey]?.antiBlurMinShutterNs ?: 0L
+            antiBlur in 1L..(safeNs * 105 / 100)
+        }.minWithOrNull(nearest)
+        val autoPreset = others.filter { p ->
+            val item = p.limits[lens.uniqueKey]
+            (item?.antiBlurMinShutterNs ?: 0L) == 0L && (item?.maxAutoIso ?: 0) == 0
+        }.minWithOrNull(nearest)
+        val target = safePreset ?: autoPreset
+        if (target != null) {
+            loadQuickPreset(target.slot)
+        } else {
+            setAntiBlurMinShutterSpeed(0L)
+            setMaxAutoIsoLimit(0)
+        }
+        CameraDiagnostics.log(
+            "SHAKE",
+            "Lens ${lens.label}: safe ${CameraUtils.formatExposureSeconds(safeNs)}, time ${state.exposureTimeNs?.let { CameraUtils.formatExposureSeconds(it) } ?: "-"} -> " +
+                (target?.let { "preset ${it.slot} '${it.name}'" + if (it == safePreset) "" else " (no safe preset)" } ?: "limits cleared")
+        )
     }
 
     fun setFontSizeStep(step: Int) {

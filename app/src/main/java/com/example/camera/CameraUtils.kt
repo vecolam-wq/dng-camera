@@ -3,6 +3,8 @@ package com.example.camera
 import android.graphics.Rect
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.params.MeteringRectangle
+import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -41,6 +43,23 @@ object CameraUtils {
      * Prepočíta súradnice dotyku z obrazovky (View) na aktívnu maticu snímača (Active Array),
      * berúc do úvahy rotáciu snímača v portrétnom režime telefónu.
      */
+    /** Časy po tretinách clony od 1/1000 s po 1 s, na zaokrúhlenie bezpečného času z ruky. */
+    private val THIRD_STOP_TIMES_NS: List<Long> =
+        listOf(1000, 800, 640, 500, 400, 320, 250, 200, 160, 125, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4, 3)
+            .map { 1_000_000_000L / it } + listOf(400_000_000L, 500_000_000L, 600_000_000L, 800_000_000L, 1_000_000_000L)
+
+    /**
+     * Najdlhší čas, ktorý sa dá bezpečne udržať v ruke: pravidlo 1/ohnisko (prepočítané na kinofilm),
+     * s optickou stabilizáciou o 1,5 EV dlhší, bez nej o 0,5 EV (telefón sa drží ľahšie než ťažký fotoaparát).
+     * Tolerancia posúva čas po pol EV (záporná = prísnejšie). Výsledok je zaokrúhlený na bežný čas.
+     */
+    fun safeHandheldNs(equivalentMm: Float, hasOis: Boolean, toleranceHalfStops: Int = 0): Long {
+        if (equivalentMm <= 0f) return 0L
+        val stops = (if (hasOis) 1.5 else 0.5) + toleranceHalfStops / 2.0
+        val ns = Math.pow(2.0, stops) / equivalentMm * 1e9
+        return THIRD_STOP_TIMES_NS.minBy { abs(ln(it.toDouble()) - ln(ns)) }
+    }
+
     /** Najvyššie ISO v celej aplikácii: v automatike, ručne, v sériách aj v náhľade. Vyššie ISO snímača sa nepoužije. */
     const val MAX_ISO = 3200
 
