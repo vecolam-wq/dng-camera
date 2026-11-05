@@ -17,7 +17,9 @@ data class LensEntry(
     val label: String,
     val enabled: Boolean = true,
     val closeFocusCm: Int? = null,  // null = hodnota nahlásená snímačom
-    val distanceCalibration: List<FocusCalPoint> = emptyList()   // prázdne = údaje telefónu
+    val distanceCalibration: List<FocusCalPoint> = emptyList(),  // prázdne = údaje telefónu
+    val exposureSimScale: Float? = null,      // Sila simulácie expozície v hľadáčiku; null = 1 (fyzikálne presne)
+    val exposureSimOffsetEv: Float? = null    // Posun náhľadu pri zámku oproti automatike; null = 0
 )
 
 /** Údaje o snímači zistené skenovaním. */
@@ -177,6 +179,8 @@ object LensConfig {
                 }
                 obj.put("distanceCalibration", points)
             }
+            e.exposureSimScale?.let { obj.put("exposureSimScale", it.toDouble()) }
+            e.exposureSimOffsetEv?.let { obj.put("exposureSimOffsetEv", it.toDouble()) }
             arr.put(obj)
         }
         return arr.toString()
@@ -198,7 +202,9 @@ object LensConfig {
                         val p = points.getJSONObject(j)
                         FocusCalPoint(p.getDouble("reportedDpt").toFloat(), p.getDouble("realDpt").toFloat())
                     }
-                } ?: emptyList()
+                } ?: emptyList(),
+                exposureSimScale = if (o.has("exposureSimScale")) o.getDouble("exposureSimScale").toFloat() else null,
+                exposureSimOffsetEv = if (o.has("exposureSimOffsetEv")) o.getDouble("exposureSimOffsetEv").toFloat() else null
             )
         }
     }

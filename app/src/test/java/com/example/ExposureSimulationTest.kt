@@ -1,0 +1,48 @@
+package com.example
+
+import android.graphics.Bitmap
+import com.example.ui.components.ExposureSimulation
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.math.pow
+
+/** Kalibrácia simulácie expozície musí z umelých náhľadov vrátiť známu silu a posun. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ExposureSimulationTest {
+
+    private fun toLinear(c: Float) = if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)
+    private fun toSrgb(l: Float) = if (l <= 0.0031308f) l * 12.92f else 1.055f * l.pow(1f / 2.4f) - 0.055f
+
+    /** Šedý prechod od tmavej po svetlú, posunutý o [ev] v lineárnom svetle. */
+    private fun gradient(ev: Float): Bitmap {
+        val w = 100
+        val h = 10
+        val pixels = IntArray(w * h) { i ->
+            val base = 0.05f + 0.9f * (i % w) / (w - 1f)
+            val v = (toSrgb((toLinear(base) * 2f.pow(ev)).coerceIn(0f, 1f)) * 255f).toInt().coerceIn(0, 255)
+            (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    @Test
+    fun calibrationRecoversScaleAndOffset() {
+        // Zámok: pri 0 EV o 0,5 EV tmavší, pri -2 EV o 2 × 1,5 + 0,5 = 3,5 EV tmavší
+        val result = ExposureSimulation.calibrate(gradient(0f), gradient(-0.5f), gradient(-3.5f), 2f)
+        assertEquals(1.5f, result.scale, 0.1f)
+        assertEquals(-0.5f, result.offsetEv, 0.1f)
+    }
+
+    @Test
+    fun physicalViewIsExactShift() {
+        val result = ExposureSimulation.calibrate(gradient(0f), gradient(0f), gradient(-2f), 2f)
+        assertEquals(1f, result.scale, 0.1f)
+        assertEquals(0f, result.offsetEv, 0.1f)
+        assertEquals(-3f, ExposureSimulation.viewfinderEv(-3f, 1f, 0f), 0.001f)
+        assertEquals(-5f, ExposureSimulation.viewfinderEv(-3f, 1.5f, -0.5f), 0.001f)
+    }
+}

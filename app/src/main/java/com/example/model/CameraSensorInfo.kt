@@ -26,5 +26,7 @@ data class CameraSensorInfo(
     val sensorMinFocusDpt: Float = 0f,         // Najbližšie ostrenie nahlásené snímačom
     val focusCalibration: Int = 0,             // LENS_INFO_FOCUS_DISTANCE_CALIBRATION
     val distanceCalibration: List<FocusCalPoint> = emptyList(),  // Vlastná kalibrácia vzdialeností
-    val hasOis: Boolean = false                // Optická stabilizácia (hlási telefón)
+    val hasOis: Boolean = false,               // Optická stabilizácia (hlási telefón)
+    val exposureSimScale: Float = 1f,          // Sila simulácie expozície (1 = fyzikálne presne)
+    val exposureSimOffsetEv: Float = 0f        // Posun náhľadu pri zámku oproti automatike
 )

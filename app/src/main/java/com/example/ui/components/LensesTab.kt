@@ -62,7 +62,8 @@ class LensIo(
     val add: (SensorSpec, String) -> Unit = { _, _ -> },
     val remove: (String) -> Unit = {},
     val resetToAuto: () -> Unit = {},
-    val calibrate: (String) -> Unit = {}
+    val calibrate: (String) -> Unit = {},
+    val calibrateExposure: (String) -> Unit = {}
 )
 
 private sealed interface LensAction {
@@ -97,7 +98,10 @@ internal fun LensesTab(
                 onEdit = { action = LensAction.Edit(entry) },
                 onCloseFocusChange = { cm -> io.update(entry.copy(closeFocusCm = cm)) },
                 onCalibrate = { io.calibrate(entry.key) },
-                onResetCalibration = { io.update(entry.copy(distanceCalibration = emptyList())) }
+                onResetCalibration = { io.update(entry.copy(distanceCalibration = emptyList())) },
+                onExposureSimScale = { scale -> io.update(entry.copy(exposureSimScale = scale)) },
+                onCalibrateExposure = { io.calibrateExposure(entry.key) },
+                onResetExposureSim = { io.update(entry.copy(exposureSimScale = null, exposureSimOffsetEv = null)) }
             )
         }
     }
@@ -210,7 +214,10 @@ private fun LensCard(
     onEdit: () -> Unit,
     onCloseFocusChange: (Int?) -> Unit,
     onCalibrate: () -> Unit,
-    onResetCalibration: () -> Unit
+    onResetCalibration: () -> Unit,
+    onExposureSimScale: (Float) -> Unit = {},
+    onCalibrateExposure: () -> Unit = {},
+    onResetExposureSim: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -262,6 +269,66 @@ private fun LensCard(
                 onCalibrate = onCalibrate,
                 onReset = onResetCalibration
             )
+        }
+        ExposurePreviewRow(
+            scale = lens.exposureSimScale,
+            offsetEv = lens.exposureSimOffsetEv,
+            onScale = onExposureSimScale,
+            onCalibrate = onCalibrateExposure,
+            onReset = onResetExposureSim
+        )
+    }
+}
+
+/**
+ * Sila simulácie expozície v hľadáčiku pre tento objektív: telefóny pri zámku zobrazujú tmavý signál každý inak.
+ * Kalibrácia nastaví silu aj posun, slider silu dolaďuje (ukladá sa po pustení, zmena objektívu znova otvorí kameru).
+ */
+@Composable
+private fun ExposurePreviewRow(
+    scale: Float,
+    offsetEv: Float,
+    onScale: (Float) -> Unit,
+    onCalibrate: () -> Unit,
+    onReset: () -> Unit
+) {
+    var dragScale by remember(scale) { mutableStateOf(scale) }
+    val isDefault = abs(scale - 1f) < 0.01f && abs(offsetEv) < 0.01f
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Exposure preview", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(
+            text = if (isDefault && abs(dragScale - 1f) < 0.01f) "1.0× (physical)"
+            else String.format(Locale.US, "%.1f× · %+.1f EV", dragScale, offsetEv),
+            color = if (isDefault && abs(dragScale - 1f) < 0.01f) DimText else RawAmber,
+            fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
+        )
+    }
+    ThinCameraSlider(
+        value = dragScale,
+        onValueChange = { dragScale = (it * 10f).roundToInt() / 10f },
+        onValueChangeFinished = { onScale(dragScale) },
+        valueRange = ExposureSimulation.MIN_SCALE..ExposureSimulation.MAX_SCALE,
+        steps = ((ExposureSimulation.MAX_SCALE - ExposureSimulation.MIN_SCALE) * 10f).roundToInt() - 1,
+        modifier = Modifier.fillMaxWidth().height(28.dp)
+    )
+    Text(
+        "How dark the viewfinder gets for an underexposed photo. 1.0× is physically exact. Calibrate in AUTO, pointed at a still scene, so it matches the locked view of this lens.",
+        color = DimText, fontSize = 10.sp, lineHeight = 14.sp
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsButton(
+            onClick = onCalibrate,
+            colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+            modifier = Modifier.weight(1f)
+        ) { Text("Calibrate", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        if (!isDefault) {
+            SettingsButton(
+                onClick = onReset,
+                colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
+                modifier = Modifier.weight(1f)
+            ) { Text("Reset to 1.0×", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         }
     }
 }

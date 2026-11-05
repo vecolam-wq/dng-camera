@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
@@ -39,19 +40,72 @@ half4 main(float2 p) {
 }
 """
 
-    /**
-     * Pri ručných hodnotách (zámok) telefón náhľad nezosvetľuje ako v automatike a stiahne stredné tóny a tiene viac,
-     * takže skutočná fotka pôsobí tmavšie, než hovorí samotná odchýlka. Zmerané na S23 zhodou stredných tónov
-     * (kvantily 25/50/75 % jasu) náhľadu so simuláciou a pri zámku: 0 EV -> −0,5, −3,2 EV -> −5,4, −4,3 EV -> −6,9.
-     * Sedí posun 1,5 × odchýlka − 0,5 EV; −0,5 sa pridáva postupne v prvom EV, aby obraz neskočil.
-     * Pre preexpozíciu meranie nie je, posun ostáva rovný odchýlke.
-     */
-    private const val UNDEREXPOSURE_SCALE = 1.5f
-    private const val MANUAL_PREVIEW_OFFSET_EV = 0.5f
+    /** Rozsah sily simulácie pre slider a kalibráciu (1 = fyzikálne presne). */
+    const val MIN_SCALE = 1f
+    const val MAX_SCALE = 3f
 
-    /** O koľko EV posunúť obraz, aby zodpovedal fotke s odchýlkou [evDiff] od merania. */
-    fun viewfinderEv(evDiff: Float): Float =
-        if (evDiff < 0f) evDiff * UNDEREXPOSURE_SCALE - MANUAL_PREVIEW_OFFSET_EV * min(1f, -evDiff) else evDiff
+    /**
+     * O koľko EV posunúť obraz, aby zodpovedal fotke s odchýlkou [evDiff] od merania. Telefóny pri zámku (ručné
+     * hodnoty) zobrazujú tmavý signál každý inak, preto má každý objektív vlastnú silu [scale] a posun [offsetEv]
+     * z kalibrácie; posun sa pridáva postupne v prvom EV, aby obraz neskočil. Preexpozícia sa posúva presne o EV.
+     */
+    fun viewfinderEv(evDiff: Float, scale: Float, offsetEv: Float): Float =
+        if (evDiff < 0f) evDiff * scale + offsetEv * min(1f, -evDiff) else evDiff
+
+    data class Calibration(val scale: Float, val offsetEv: Float, val details: String = "")
+
+    /**
+     * Kalibrácia z troch náhľadov tej istej scény: [auto] v automatike, [atMeter] s ručnou expozíciou podľa merania
+     * a [shifted] o [shiftEv] EV tmavšie (kladné číslo). Hľadá sa posun simulácie, pri ktorom sa stredné tóny (25., 50. a 75. percentil
+     * jasu) zhodujú s ručným náhľadom. Prepočet je monotónny, percentily sa preto prepočítajú priamo.
+     */
+    fun calibrate(auto: Bitmap, atMeter: Bitmap, shifted: Bitmap, shiftEv: Float): Calibration {
+        val base = percentiles(auto)
+        val meterPct = percentiles(atMeter)
+        val shiftedPct = percentiles(shifted)
+        val offset = bestShift(base, meterPct)
+        val atShift = bestShift(base, shiftedPct)
+        val scale = ((offset - atShift) / shiftEv).coerceIn(MIN_SCALE, MAX_SCALE)
+        fun f(a: FloatArray) = a.joinToString("/") { String.format(java.util.Locale.US, "%.3f", it) }
+        val details = String.format(
+            java.util.Locale.US, "luma 25/50/75%%: auto %s, at meter %s, -%.0f EV %s; fitted shifts %.2f and %.2f EV",
+            f(base), f(meterPct), shiftEv, f(shiftedPct), offset, atShift
+        )
+        return Calibration(scale, offset.coerceIn(-1.5f, 1f), details)
+    }
+
+    private val QUANTILES = floatArrayOf(0.25f, 0.5f, 0.75f)
+
+    private fun percentiles(bitmap: Bitmap): FloatArray {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val luma = FloatArray(pixels.size) { i ->
+            val c = pixels[i]
+            (0.2126f * ((c shr 16) and 0xFF) + 0.7152f * ((c shr 8) and 0xFF) + 0.0722f * (c and 0xFF)) / 255f
+        }
+        luma.sort()
+        return FloatArray(QUANTILES.size) { luma[((luma.size - 1) * QUANTILES[it]).toInt()] }
+    }
+
+    private fun toLinear(c: Float) = if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)
+    private fun toSrgb(l: Float) = if (l <= 0.0031308f) l * 12.92f else 1.055f * l.pow(1f / 2.4f) - 0.055f
+
+    private fun bestShift(base: FloatArray, target: FloatArray): Float {
+        var best = 0f
+        var bestError = Float.MAX_VALUE
+        var shift = -12f
+        while (shift <= 2f) {
+            val gain = 2f.pow(shift)
+            var error = 0f
+            for (k in base.indices) error += abs(toSrgb((toLinear(base[k]) * gain).coerceIn(0f, 1f)) - target[k])
+            if (error < bestError) {
+                bestError = error
+                best = shift
+            }
+            shift += 0.05f
+        }
+        return best
+    }
 
     private fun isActive(ev: Float) = abs(ev) >= 0.05f
 

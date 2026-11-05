@@ -585,6 +585,10 @@ private fun CameraContent(
                 calibrate = { key ->
                     showSettingsDialog = false
                     viewModel.controller.startDistanceCalibration(key)
+                },
+                calibrateExposure = { key ->
+                    showSettingsDialog = false
+                    viewModel.controller.requestExposureSimCalibration(key)
                 }
             ),
             profileIo = ProfileIo(
@@ -1454,9 +1458,59 @@ private fun ViewfinderSurface(
             // (alebo pri ručnej hodnote svetlejšia). Obraz hľadáčika sa prepočíta o odchýlku fotky v lineárnom svetle
             // (sRGB -> lineárne × 2^EV -> sRGB), svetlá sa pri zosvetlení prepália. Lupa ostáva bez úpravy na ostrenie.
             val previewIsAuto = !uiState.isAeLocked && !(uiState.manualIso != null && uiState.manualExposureTimeNs != null)
-            val simulationEv = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto && abs(uiState.evDiffValue) >= 0.15) {
-                ExposureSimulation.viewfinderEv(uiState.evDiffValue.toFloat())
+            val simulationEv = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto &&
+                uiState.exposureSimCalibrationKey == null && abs(uiState.evDiffValue) >= 0.15
+            ) {
+                ExposureSimulation.viewfinderEv(
+                    uiState.evDiffValue.toFloat(),
+                    uiState.selectedLens?.exposureSimScale ?: 1f,
+                    uiState.selectedLens?.exposureSimOffsetEv ?: 0f
+                )
             } else 0f
+
+            // Kalibrácia simulácie: náhľad v automatike, s ručnou expozíciou podľa merania a o 2 EV tmavšou
+            val calibrationKey = uiState.exposureSimCalibrationKey
+            LaunchedEffect(calibrationKey) {
+                val key = calibrationKey ?: return@LaunchedEffect
+                val controller = viewModel.controller
+                fun grab(): Bitmap? = boundTextureView?.takeIf { it.isAvailable }?.getBitmap(240, 180)
+                delay(1500)
+                val auto = grab()
+                val message = if (auto == null || !controller.beginExposurePreviewTest(0.0)) {
+                    "Calibration needs AUTO without locks or manual values. Try again."
+                } else {
+                    delay(1300)
+                    val atMeter = grab()
+                    controller.beginExposurePreviewTest(-2.0)
+                    delay(1300)
+                    val shifted = grab()
+                    controller.endExposurePreviewTest()
+                    if (atMeter == null || shifted == null) {
+                        "Calibration failed. Try again."
+                    } else {
+                        val result = withContext(Dispatchers.Default) { ExposureSimulation.calibrate(auto, atMeter, shifted, 2f) }
+                        CameraDiagnostics.log("SIM_CAL", result.details)
+                        controller.setExposureSimulationCalibration(key, result.scale, result.offsetEv)
+                        String.format(Locale.US, "Exposure preview calibrated: %.1f×, %+.1f EV", result.scale, result.offsetEv)
+                    }
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                controller.finishExposureSimCalibration()
+            }
+            if (calibrationKey != null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Calibrating the exposure preview…\nHold still",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(RawDarkBackground.copy(alpha = 0.8f))
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+            }
             val animatedEv by animateFloatAsState(targetValue = simulationEv, animationSpec = tween(300), label = "exposureSimulation")
             var appliedSimulationEv by remember { mutableStateOf(Float.NaN) }
             SideEffect {

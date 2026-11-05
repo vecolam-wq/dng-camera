@@ -69,6 +69,7 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.abs
 import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 class Camera2RawController(
@@ -124,6 +125,8 @@ class Camera2RawController(
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
     private var rawImageReader: ImageReader? = null
+    /** Kalibrácia simulácie: náhľad dočasne s pevným ISO a časom (ako pri zámku), meranie sa vtedy neprepisuje. */
+    @Volatile private var previewTestExposure: Pair<Int, Long>? = null
     private var previewSurface: Surface? = null
     private var previewSurfaceTexture: SurfaceTexture? = null
     private var previewRequestBuilder: CaptureRequest.Builder? = null
@@ -942,6 +945,8 @@ class Camera2RawController(
                 equivalentMm = eq,
                 magnification = if (mainEquivalentMm > 0f) eq / mainEquivalentMm else 1f,
                 closeFocusCm = entry.closeFocusCm,
+                exposureSimScale = entry.exposureSimScale ?: 1f,
+                exposureSimOffsetEv = entry.exposureSimOffsetEv ?: 0f,
                 distanceCalibration = entry.distanceCalibration,
                 sensorMinFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
                 hasOis = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
@@ -1602,7 +1607,7 @@ class Camera2RawController(
 
             val state = _uiState.value
 
-            if (!state.isAeLocked && (state.manualIso == null || state.manualExposureTimeNs == null)) {
+            if (!state.isAeLocked && (state.manualIso == null || state.manualExposureTimeNs == null) && previewTestExposure == null) {
                 lastMeasuredIso = measuredIso
                 lastMeasuredExpTime = measuredExpTime
             }
@@ -1732,7 +1737,14 @@ class Camera2RawController(
             builder.set(CaptureRequest.CONTROL_AWB_LOCK, false)
         }
 
-        if (state.isAeLocked || (state.manualIso != null && state.manualExposureTimeNs != null)) {
+        val testExposure = previewTestExposure
+        if (testExposure != null) {
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
+            builder.set(CaptureRequest.SENSOR_SENSITIVITY, testExposure.first)
+            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, testExposure.second)
+            builder.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(testExposure.second, 33_333_333L))
+        } else if (state.isAeLocked || (state.manualIso != null && state.manualExposureTimeNs != null)) {
             builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
             builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
 
@@ -3448,6 +3460,63 @@ class Camera2RawController(
     fun setUnderExposureAutoIso(iso: Int) {
         preferences.setUnderExposureAutoIso(iso)
         _uiState.update { it.copy(underExposureAutoIso = iso) }
+    }
+
+    /**
+     * Kalibrácia simulácie: náhľad sa nastaví ručne na expozíciu podľa merania posunutú o [evShift] (ako pri zámku).
+     * Vráti false, ak nie je čisté Auto alebo ešte niet merania.
+     */
+    fun beginExposurePreviewTest(evShift: Double): Boolean {
+        val state = _uiState.value
+        if (state.isAeLocked || state.manualIso != null || state.manualExposureTimeNs != null) return false
+        if (lastMeasuredIso <= 0 || lastMeasuredExpTime <= 0L) return false
+        val factor = 2.0.pow(evShift)
+        var iso = (lastMeasuredIso * factor).roundToInt()
+        var time = lastMeasuredExpTime
+        if (iso < state.minIso) {
+            time = (time * (iso.toDouble() / state.minIso)).toLong()
+            iso = state.minIso
+        }
+        // Automatika telefónu hlási aj ISO nad ručným maximom (digitálne zosilnenie): rovnaká expozícia sa dosiahne
+        // dlhším časom, presne ako pri fotke bez limitov
+        if (iso > state.maxIso) {
+            time = (time * (iso.toDouble() / state.maxIso)).toLong()
+            iso = state.maxIso
+        }
+        time = time.coerceIn(state.minExposureTimeNs, state.maxExposureTimeNs)
+        previewTestExposure = iso to time
+        CameraDiagnostics.log("SIM_CAL", "Preview test ${String.format(Locale.US, "%+.1f", evShift)} EV: ISO $iso, ${CameraUtils.formatExposureSeconds(time)}")
+        updatePreviewExposure()
+        return true
+    }
+
+    /** Kalibráciu spustí obrazovka fotoaparátu (potrebuje obraz hľadáčika); objektív sa prepne, ak treba. */
+    fun requestExposureSimCalibration(lensKey: String) {
+        selectLensByKey(lensKey)
+        _uiState.update { it.copy(exposureSimCalibrationKey = lensKey) }
+    }
+
+    fun finishExposureSimCalibration() {
+        endExposurePreviewTest()
+        _uiState.update { it.copy(exposureSimCalibrationKey = null) }
+    }
+
+    fun endExposurePreviewTest() {
+        if (previewTestExposure == null) return
+        previewTestExposure = null
+        updatePreviewExposure()
+    }
+
+    fun selectLensByKey(key: String) {
+        val lens = _uiState.value.availableLenses.find { it.uniqueKey == key } ?: return
+        if (_uiState.value.selectedLens?.uniqueKey != key) selectLens(lens)
+    }
+
+    /** Uloží silu a posun simulácie k objektívu (null = fyzikálne presne). */
+    fun setExposureSimulationCalibration(lensKey: String, scale: Float?, offsetEv: Float?) {
+        val entry = preferences.getLensEntries()?.find { it.key == lensKey } ?: return
+        CameraDiagnostics.log("SIM_CAL", "Lens ${entry.label}: scale ${scale ?: 1f}, offset ${offsetEv ?: 0f} EV")
+        updateLensEntry(entry.copy(exposureSimScale = scale, exposureSimOffsetEv = offsetEv))
     }
 
     fun setExposureDisplay(settings: ExposureDisplaySettings) {
