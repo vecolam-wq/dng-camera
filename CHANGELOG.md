@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to DNG Camera are listed here. Versions follow [semantic versioning](https://semver.org): the third number is a bug fix, the second a new feature, the first a big change.
+
+## [Unreleased]
+
+## [1.0.0]
+
+First public release.
+
+### Capture
+- Single-frame RAW photos saved as DNG to `DCIM/DNG Camera`, with the phone's color calibration and lens metadata.
+- Manual ISO (up to 3200) and shutter speed, or auto exposure with per-lens limits for the highest ISO and the slowest shutter.
+- Six quick presets and named limit profiles. The active preset is shown above the exposure line.
+- Auto exposure offset for phones that meter too dark or too bright.
+- Self-timer, burst, exposure bracketing (AEB), focus bracketing and timelapse.
+
+### Focus
+- Tap to focus, long-press to lock focus, exposure and white balance.
+- 1:1 loupe with a manual focus ring and a distance readout.
+- Closest focus limit and distance calibration for each lens.
+
+### Lenses
+- Lens setup from every camera the phone lets apps open, including some hidden ones and physical cameras inside a logical one.
+- Notice instead of the viewfinder on phones that give apps no RAW images.
+
+### Helpers
+- Shake warning when the shutter is too slow to hold by hand. Tap it to switch to a safer preset.
+- Low-light shortcut to another camera app.
+- Screen dimming and camera sleep when idle. Timelapse and running captures are never interrupted.
+
+### Viewer and settings
+- Photo viewer: tap to zoom to 100 %, drag to pan, swipe through recent shots, open in an editor.
+- Normal and large text size.
+- Full backup and restore of all settings, lenses, presets and profiles.
+- Diagnostic log that can be shared from the settings.

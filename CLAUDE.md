@@ -7,6 +7,12 @@ Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW pho
 - Work in stages: one stage → build → install on the phone → commit → stop for the user's check.
 - Show a preview before changing UI sizes or layout.
 - Don't change behaviour the user didn't ask about.
+- With every stage, add a short English line to `## [Unreleased]` in `CHANGELOG.md` (what changed for the user, not how).
+
+## Versions and releases
+- The version is set only by `versionName` (major.minor.patch) in `app/build.gradle.kts`; `versionCode` is computed from it (1.2.3 -> 10203).
+- Only the neutral build (`com.vecolam.dngcamera`) is published. Release: raise `versionName`, rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - date`, commit, run `Vydaj-verziu.bat` (signed release APK into `dist\`, tag `vx.y.z`, GitHub Release via `gh`). `Vydaj-verziu.bat -IbaZostavit` only builds. Never publish without the user's yes.
+- Every published APK must be signed with `my-upload-key.jks`, otherwise users can't update.
 
 ## Build and install
 - `gradlew.bat assembleDebug` builds `app/build/outputs/apk/debug/app-debug.apk`.

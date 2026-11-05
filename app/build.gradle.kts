@@ -26,8 +26,10 @@ android {
     manifestPlaceholders["appLabel"] = if (neutralId) "DNG Camera N" else "@string/app_name"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // Verzia sa mení iba tu (major.minor.patch); versionCode sa z nej vypočíta: 1.2.3 -> 10203.
+    // Pri vydaní: zvýšiť versionName, doplniť CHANGELOG.md, spustiť Vydaj-verziu.bat.
+    versionName = "1.0.0"
+    versionCode = versionName!!.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
