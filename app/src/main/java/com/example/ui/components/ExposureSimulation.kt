@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -39,14 +40,18 @@ half4 main(float2 p) {
 """
 
     /**
-     * Pri ručných hodnotách (zámok) telefón náhľad nezosvetľuje tak ako v automatike, takže skutočná fotka pôsobí
-     * tmavšie, než hovorí samotná odchýlka. Zmerané na S23 (stredný jas v lineárnom svetle, zámok oproti automatike):
-     * −3,2 EV → −4,5 EV, −4,3 EV → −5,3 EV; najlepšie sedí násobok 1,3. Pre preexpozíciu meranie nie je, ostáva 1.
+     * Pri ručných hodnotách (zámok) telefón náhľad nezosvetľuje ako v automatike a stiahne stredné tóny a tiene viac,
+     * takže skutočná fotka pôsobí tmavšie, než hovorí samotná odchýlka. Zmerané na S23 zhodou stredných tónov
+     * (kvantily 25/50/75 % jasu) náhľadu so simuláciou a pri zámku: 0 EV -> −0,5, −3,2 EV -> −5,4, −4,3 EV -> −6,9.
+     * Sedí posun 1,5 × odchýlka − 0,5 EV; −0,5 sa pridáva postupne v prvom EV, aby obraz neskočil.
+     * Pre preexpozíciu meranie nie je, posun ostáva rovný odchýlke.
      */
-    private const val UNDEREXPOSURE_SCALE = 1.3f
+    private const val UNDEREXPOSURE_SCALE = 1.5f
+    private const val MANUAL_PREVIEW_OFFSET_EV = 0.5f
 
     /** O koľko EV posunúť obraz, aby zodpovedal fotke s odchýlkou [evDiff] od merania. */
-    fun viewfinderEv(evDiff: Float): Float = if (evDiff < 0f) evDiff * UNDEREXPOSURE_SCALE else evDiff
+    fun viewfinderEv(evDiff: Float): Float =
+        if (evDiff < 0f) evDiff * UNDEREXPOSURE_SCALE - MANUAL_PREVIEW_OFFSET_EV * min(1f, -evDiff) else evDiff
 
     private fun isActive(ev: Float) = abs(ev) >= 0.05f
 
