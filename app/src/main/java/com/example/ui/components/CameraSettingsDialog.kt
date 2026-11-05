@@ -122,6 +122,7 @@ import com.example.camera.CameraDiagnostics
 import com.example.camera.CameraUtils
 import com.example.camera.FONT_SIZE_SCALES
 import com.example.camera.ShakeWarningSettings
+import com.example.camera.PRESET_NAME_MAX_LENGTH
 import com.example.camera.QuickPreset
 import com.example.data.ImportedFile
 import com.example.data.LensLimitItem
@@ -718,7 +719,7 @@ private fun PresetActionDialogs(
                 },
                 onDismiss = { onAction(null) }
             ) {
-                AppTextField(value = name, onValueChange = { name = it }, placeholder = "Preset name")
+                AppTextField(value = name, onValueChange = { name = it.take(PRESET_NAME_MAX_LENGTH) }, placeholder = "Preset name (max $PRESET_NAME_MAX_LENGTH)")
             }
         }
         is PresetAction.ConfirmSave -> {
@@ -742,7 +743,7 @@ private fun PresetActionDialogs(
                     LimitsDiff(lenses = lenses, old = preset.limits, new = current)
                     Spacer(modifier = Modifier.height(10.dp))
                 }
-                AppTextField(value = name, onValueChange = { name = it }, placeholder = "Preset name (e.g. Night, Street)")
+                AppTextField(value = name, onValueChange = { name = it.take(PRESET_NAME_MAX_LENGTH) }, placeholder = "Preset name (e.g. Night, Street)")
             }
         }
         PresetAction.ConfirmReset -> ConfirmDialog(

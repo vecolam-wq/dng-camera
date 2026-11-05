@@ -71,6 +71,9 @@ val FONT_SIZE_SCALES = listOf(1.0f, 1.15f)
 /** Nečinnosť: po limite sa obrazovka stlmí, potom sa kamera uspí. */
 enum class IdleStage { ACTIVE, DIMMED, ASLEEP }
 
+/** Najdlhší názov presetu: musí sa zmestiť na tlačidlo v nastaveniach aj nad expozíciu v hľadáčiku. */
+const val PRESET_NAME_MAX_LENGTH = 12
+
 data class QuickPreset(
     val slot: Int, // 1 až 6
     val name: String,

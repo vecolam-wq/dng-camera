@@ -53,6 +53,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -782,14 +783,19 @@ private fun PortraitCameraLayout(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        TopCameraHud(
-            uiState = uiState,
-            onOpenSettings = onOpenSettings,
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-        )
+        val presetPlacement = rememberPresetStripPlacement(activePresetName(uiState))
+        Box(modifier = Modifier.fillMaxWidth()) {
+            TopCameraHud(
+                uiState = uiState,
+                onOpenSettings = onOpenSettings,
+                presetNameInRow = presetPlacement == PresetStripPlacement.IN_ROW,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            PresetNameStrip(uiState, presetPlacement)
+        }
 
         if (uiState.errorMessage != null) {
             ErrorBanner(
@@ -1005,12 +1011,14 @@ private fun LandscapeCameraLayout(
                     val exposureColor = if (isAnyLocked) RawAmber else Color.White
                     BoxWithConstraints(contentAlignment = Alignment.Center) {
                         val oneLineText = "$isoText • $timeText • $evText"
+                        val presetName = activePresetName(uiState)
                         // Písmo je neproporcionálne, šírka závisí iba od počtu znakov
                         val oneLineWidth = remember(textMeasurer, exposureStyle, oneLineText.length) {
                             textMeasurer.measure(oneLineText, exposureStyle, maxLines = 1, softWrap = false).size.width
                         }
                         val oneLine = oneLineWidth <= constraints.maxWidth
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (presetName != null) ActivePresetLabel(uiState, textAlign = TextAlign.Center)
                             Text(
                                 text = if (oneLine) oneLineText else "$isoText • $timeText",
                                 color = exposureColor,
@@ -1484,6 +1492,7 @@ private fun ErrorBanner(
 private fun TopCameraHud(
     uiState: CameraUiState,
     onOpenSettings: () -> Unit,
+    presetNameInRow: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -1492,6 +1501,11 @@ private fun TopCameraHud(
         verticalAlignment = Alignment.CenterVertically
     ) {
         CameraExposureInfoBadge(uiState = uiState)
+
+        // Bez miesta nad riadkom (široký výrez): názov presetu v strede medzi ISO a EV
+        if (presetNameInRow) {
+            ActivePresetLabel(uiState, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = TextAlign.Center)
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1514,6 +1528,79 @@ private fun TopCameraHud(
                 )
             }
         }
+    }
+}
+
+/** Názov aktívneho presetu, alebo null, keď žiadny nie je aktívny. */
+private fun activePresetName(uiState: CameraUiState): String? =
+    uiState.activeQuickPresetSlot?.let { slot -> uiState.quickPresets.find { it.slot == slot }?.name }?.takeIf { it.isNotBlank() }
+
+/** Jantárový názov presetu; sivý, keď ručné ISO alebo čas S preset nahrádzajú. */
+@Composable
+private fun ActivePresetLabel(uiState: CameraUiState, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
+    val name = activePresetName(uiState) ?: return
+    val overridden = uiState.manualIso != null || uiState.manualExposureTimeNs != null
+    Text(
+        text = name,
+        color = if (overridden) Color.White.copy(alpha = 0.45f) else RawAmber,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = textAlign,
+        modifier = modifier
+    )
+}
+
+private enum class PresetStripPlacement { NONE, LEFT, RIGHT, IN_ROW }
+
+private val PRESET_STRIP_RIGHT_GAP = 48.dp
+
+/**
+ * Kde na výšku ukázať názov presetu bez posunu hľadáčika: v páse nad riadkom ISO (miesto stavovej lišty a výrezu
+ * kamery) na strane, kde telefón nehlási výrez. Ak sa tam nezmestí (široký výrez, nízky pás), v strede riadku ISO.
+ */
+@Composable
+private fun rememberPresetStripPlacement(name: String?): PresetStripPlacement {
+    if (name == null) return PresetStripPlacement.NONE
+    val density = LocalDensity.current
+    val view = LocalView.current
+    val topInsetPx = WindowInsets.safeDrawing.getTop(density)
+    val screenWidthPx = view.width.takeIf { it > 0 } ?: view.resources.displayMetrics.widthPixels
+    val measurer = rememberTextMeasurer()
+    val textWidthPx = remember(name, density, measurer) {
+        measurer.measure(name, TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace), maxLines = 1).size.width
+    }
+    val needHeightPx = with(density) { 14.dp.toPx() }
+    if (topInsetPx < needHeightPx) return PresetStripPlacement.IN_ROW
+    val cutouts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        view.rootWindowInsets?.displayCutout?.boundingRects.orEmpty().filter { it.top <= topInsetPx }
+    } else emptyList()
+    val marginPx = with(density) { 16.dp.toPx() }
+    val leftFree = (cutouts.minOfOrNull { it.left } ?: screenWidthPx) - marginPx * 2
+    // Vpravo hore kreslí Android zelenú bodku „kamera sa používa“, preto vpravo väčší odstup
+    val rightFree = screenWidthPx - (cutouts.maxOfOrNull { it.right } ?: 0) - marginPx - with(density) { PRESET_STRIP_RIGHT_GAP.toPx() }
+    return when {
+        leftFree >= textWidthPx -> PresetStripPlacement.LEFT
+        rightFree >= textWidthPx -> PresetStripPlacement.RIGHT
+        else -> PresetStripPlacement.IN_ROW
+    }
+}
+
+@Composable
+private fun BoxScope.PresetNameStrip(uiState: CameraUiState, placement: PresetStripPlacement) {
+    if (placement != PresetStripPlacement.LEFT && placement != PresetStripPlacement.RIGHT) return
+    val density = LocalDensity.current
+    val stripHeight = with(density) { WindowInsets.safeDrawing.getTop(density).toDp() }
+    Box(
+        modifier = Modifier
+            .align(if (placement == PresetStripPlacement.LEFT) Alignment.TopStart else Alignment.TopEnd)
+            .height(stripHeight)
+            .padding(start = 16.dp, end = if (placement == PresetStripPlacement.RIGHT) PRESET_STRIP_RIGHT_GAP else 16.dp),
+        contentAlignment = Alignment.BottomStart
+    ) {
+        ActivePresetLabel(uiState)
     }
 }
 

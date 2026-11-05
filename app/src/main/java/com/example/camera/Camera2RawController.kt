@@ -433,7 +433,7 @@ class Camera2RawController(
     }
 
     fun saveQuickPreset(slot: Int, name: String) {
-        val trimmedName = name.trim().ifEmpty { "Preset $slot" }
+        val trimmedName = name.trim().take(PRESET_NAME_MAX_LENGTH).trim().ifEmpty { "Preset $slot" }
         val lenses = _uiState.value.availableLenses
         val limitsMap = mutableMapOf<String, LensLimitItem>()
         for (lens in lenses) {
@@ -465,7 +465,7 @@ class Camera2RawController(
 
     fun renameQuickPreset(slot: Int, name: String) {
         val preset = _uiState.value.quickPresets.find { it.slot == slot } ?: return
-        val renamed = preset.copy(name = name.trim().ifEmpty { "Preset $slot" })
+        val renamed = preset.copy(name = name.trim().take(PRESET_NAME_MAX_LENGTH).trim().ifEmpty { "Preset $slot" })
         savePresetToPrefs(renamed)
         _uiState.update { state ->
             state.copy(quickPresets = state.quickPresets.map { if (it.slot == slot) renamed else it })
