@@ -352,11 +352,30 @@ class Camera2RawController(
         CameraDiagnostics.log("IMPORT", "Imported limits profile '$name'")
     }
 
-    fun restoreBackup(backup: ImportedFile.BackupFile) {
+    /**
+     * Obnoví zálohu. Kalibrácie objektívov (vzdialenosti, najbližšie ostrenie, sila simulácie expozície) platia iba pre
+     * ten istý model telefónu: zo zálohy iného modelu sa neprenesú, aj keď majú snímače rovnaké ID. Vráti správu pre
+     * používateľa.
+     */
+    fun restoreBackup(backup: ImportedFile.BackupFile): String {
         SettingsBackup.apply(context, backup.settings)
         preferences.replaceAllProfiles(backup.limitsProfiles)
+        val otherPhone = backup.device != null && !backup.device.equals(SettingsBackup.currentDevice, ignoreCase = true)
+        if (otherPhone) {
+            preferences.getLensEntries()?.let { entries ->
+                preferences.setLensEntries(entries.map {
+                    it.copy(closeFocusCm = null, distanceCalibration = emptyList(), exposureSimScale = null, exposureSimOffsetEv = null)
+                })
+            }
+        }
         reloadAllFromPreferences()
-        CameraDiagnostics.log("IMPORT", "Restored backup: ${backup.limitsProfiles.size} limits profiles")
+        CameraDiagnostics.log(
+            "IMPORT",
+            "Restored backup from ${backup.device ?: "unknown phone"}: ${backup.limitsProfiles.size} limits profiles" +
+                if (otherPhone) ", lens calibrations not restored (other phone model)" else ""
+        )
+        return if (otherPhone) "Backup restored. It comes from ${backup.device}, so lens calibrations were not restored: calibrate the lenses on this phone again."
+        else "Backup restored."
     }
 
     private fun loadPresetFromPrefs(prefs: android.content.SharedPreferences, slot: Int, defaultName: String): QuickPreset {

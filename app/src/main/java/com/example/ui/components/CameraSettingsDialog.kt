@@ -997,7 +997,7 @@ class ProfileIo(
     val exportBackup: () -> String = { "" },
     val parseImport: (String) -> ImportedFile = { ImportedFile.Invalid("Not available") },
     val addImportedLimitsProfile: (LimitsProfile, String) -> Unit = { _, _ -> },
-    val restoreBackup: (ImportedFile.BackupFile) -> Unit = {}
+    val restoreBackup: (ImportedFile.BackupFile) -> String = { "Backup restored." }
 )
 
 private sealed interface ProfileAction {
@@ -1242,13 +1242,16 @@ private fun ProfilesTab(
         }
         is ProfileAction.ConfirmRestore -> {
             val created = if (a.backup.created > 0) SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(a.backup.created)) else "unknown date"
+            val otherPhone = a.backup.device != null && !a.backup.device.equals(SettingsBackup.currentDevice, ignoreCase = true)
             ConfirmDialog(
                 title = "Restore full backup?",
-                message = "Backup from $created with ${a.backup.limitsProfiles.size} limit profiles. " +
+                message = "Backup from $created with ${a.backup.limitsProfiles.size} limit profiles" +
+                    (a.backup.device?.let { " ($it)" } ?: "") + ". " +
+                    (if (otherPhone) "It comes from another phone model, so lens calibrations will not be restored. " else "") +
                     "It replaces ALL current settings, presets and profiles. Export a backup of the current state first if you may need it.",
                 confirmLabel = "Restore",
                 danger = true,
-                onConfirm = { io.restoreBackup(a.backup); statusText = "Backup restored."; action = null },
+                onConfirm = { statusText = io.restoreBackup(a.backup); action = null },
                 onDismiss = { action = null }
             )
         }

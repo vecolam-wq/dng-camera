@@ -132,4 +132,14 @@ class SettingsBackupTest {
         SettingsBackup.apply(context, (parsed as ImportedFile.BackupFile).settings)
         assertEquals(1, limitsPrefs().getInt("font_size_step", 0))
     }
+
+    @Test
+    fun backupRemembersPhoneModel() {
+        val text = SettingsBackup.backupFile(SettingsBackup.snapshot(context), emptyList())
+        val parsed = SettingsBackup.parseFile(text) as ImportedFile.BackupFile
+        assertEquals(SettingsBackup.currentDevice, parsed.device)
+
+        val old = """{"type":"dngcamera.backup","version":1,"settings":{},"limitsProfiles":[]}"""
+        assertEquals(null, (SettingsBackup.parseFile(old) as ImportedFile.BackupFile).device)
+    }
 }

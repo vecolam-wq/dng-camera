@@ -10,7 +10,9 @@ sealed interface ImportedFile {
     data class BackupFile(
         val settings: JSONObject,
         val limitsProfiles: List<LimitsProfile>,
-        val created: Long
+        val created: Long,
+        /** Telefón, na ktorom záloha vznikla (výrobca a model); null pri starších zálohách. */
+        val device: String? = null
     ) : ImportedFile
     data class Invalid(val reason: String) : ImportedFile
 }
@@ -168,9 +170,13 @@ object SettingsBackup {
     fun limitsProfileFile(p: LimitsProfile): String =
         header(TYPE_LIMITS_PROFILE).put("profile", limitsProfileToJson(p)).toString(2)
 
+    /** Výrobca a model telefónu: kalibrácie objektívov platia iba pre ten istý model, aj keď sa ID snímačov zhodujú. */
+    val currentDevice: String get() = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
+
     fun backupFile(settings: JSONObject, limitsProfiles: List<LimitsProfile>): String =
         header(TYPE_BACKUP)
             .put("created", System.currentTimeMillis())
+            .put("device", currentDevice)
             .put("settings", settings)
             .put("limitsProfiles", JSONArray(limitsProfiles.map { limitsProfileToJson(it) }))
             .toString(2)
@@ -185,7 +191,8 @@ object SettingsBackup {
                     ImportedFile.BackupFile(
                         settings = root.optJSONObject("settings") ?: JSONObject(),
                         limitsProfiles = (0 until lp.length()).map { limitsProfileFromJson(lp.getJSONObject(it)) },
-                        created = root.optLong("created", 0L)
+                        created = root.optLong("created", 0L),
+                        device = root.optString("device").takeIf { it.isNotBlank() }
                     )
                 }
                 else -> ImportedFile.Invalid("This is not a DNG Camera limit profile or backup file.")

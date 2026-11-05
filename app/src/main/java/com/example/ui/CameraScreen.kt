@@ -142,6 +142,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -1026,10 +1027,12 @@ private fun LandscapeCameraLayout(
                 .width(44.dp),
             contentAlignment = Alignment.TopCenter
         ) {
+            // Pod pásom stavovej lišty aj keď je skrytá: niektoré systémy (MagicOS) tam po spustení ukážu pás,
+            // ktorý zachytí ťuknutie
             IconButton(
                 onClick = onOpenSettings,
                 modifier = Modifier
-                    .statusBarsPadding()
+                    .padding(top = statusBarHeightIgnoringVisibility())
                     .padding(top = 4.dp)
                     .size(36.dp)
                     .testTag("open_settings_button")
@@ -1744,6 +1747,16 @@ private fun TopCameraHud(
             }
         }
     }
+}
+
+/** Výška stavovej lišty aj vtedy, keď je skrytá (z okna; bez experimentálneho API Compose). */
+@Composable
+private fun statusBarHeightIgnoringVisibility(): Dp {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val px = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+        ?.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top ?: 0
+    return with(density) { px.toDp() }
 }
 
 /** Fotka bude od merania tmavšia alebo svetlejšia viac, ako dovoľuje hranica z nastavení. */

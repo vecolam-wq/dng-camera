@@ -27,6 +27,7 @@ First public release.
 - Lens setup from every camera the phone lets apps open, including some hidden ones and physical cameras inside a logical one.
 - Notice instead of the viewfinder on phones that give apps no RAW images.
 - Restored settings from another build or phone: a lens whose sensor is missing moves to the matching sensor, and the app asks whether to keep its calibration.
+- A backup remembers the phone model. Restored on another model, lens calibrations are left out even when the sensor IDs match.
 
 ### Helpers
 - Shake warning when the shutter is too slow to hold by hand. Tap it to switch to a safer preset.
