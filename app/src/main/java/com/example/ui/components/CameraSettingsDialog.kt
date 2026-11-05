@@ -1635,11 +1635,15 @@ private fun StepSliderCard(
     maxLabel: String,
     resetLabel: String? = null,
     onReset: (() -> Unit)? = null,
+    help: String? = null,
     onIndexChange: (Int) -> Unit
 ) {
     SettingsCard(verticalPadding = 10.dp) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+                if (help != null) HelpHint(title, help)
+            }
             if (resetLabel != null && onReset != null) {
                 Text(
                     text = resetLabel,
@@ -1722,7 +1726,10 @@ private fun ColumnScope.GeneralTab(
                         .padding(6.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Min screen brightness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Min screen brightness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                    HelpHint("Screen brightness", HelpTexts.BRIGHTNESS)
+                }
                 val label = if (viewfinderMinBrightness <= 0f) "Off (Auto)" else "${(viewfinderMinBrightness * 100).toInt()}%"
                 Text(label, color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
@@ -1755,6 +1762,7 @@ private fun ColumnScope.GeneralTab(
         stepCount = idleSteps.size,
         minLabel = "1 min",
         maxLabel = "5 min",
+        help = HelpTexts.IDLE,
         onIndexChange = { onChangeIdleSleepSeconds(idleSteps[it]) }
     )
 
@@ -2348,9 +2356,10 @@ private fun ExpandableSection(
             )
             Spacer(modifier = Modifier.width(6.dp))
             // Pri väčšom písme sa dlhý názov zalomí, neoreže
-            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 16.sp, modifier = Modifier.weight(1f, fill = false))
-            if (help != null) HelpHint(title, help)
-            Spacer(modifier = Modifier.weight(1f))
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 16.sp, modifier = Modifier.weight(1f, fill = false))
+                if (help != null) HelpHint(title, help)
+            }
             if (value != null) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(value, color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
