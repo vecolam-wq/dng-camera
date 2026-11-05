@@ -111,4 +111,25 @@ class SettingsBackupTest {
         val plain = LensEntry("cam_0_wide_1x", "0", null, "1x")
         assertEquals(plain, LensConfig.fromJson(LensConfig.toJson(listOf(plain))).single())
     }
+
+    @Test
+    fun legacyPrefsMoveToNewNameOnce() {
+        val legacy = context.getSharedPreferences(SettingsBackup.LEGACY_PREFS_LIMITS, Context.MODE_PRIVATE)
+        legacy.edit().putInt("font_size_step", 1).putString("lens_config_json", "[]").commit()
+
+        SettingsBackup.migrateLegacyPrefs(context)
+
+        assertEquals(1, limitsPrefs().getInt("font_size_step", 0))
+        assertEquals("[]", limitsPrefs().getString("lens_config_json", null))
+        assertTrue(context.getSharedPreferences(SettingsBackup.LEGACY_PREFS_LIMITS, Context.MODE_PRIVATE).all.isEmpty())
+    }
+
+    @Test
+    fun backupWithOldAppNameStillImports() {
+        val old = """{"type":"pureraw.backup","version":1,"settings":{"pure_raw_camera_prefs":{"font_size_step":{"t":"i","v":1}}},"limitsProfiles":[]}"""
+        val parsed = SettingsBackup.parseFile(old)
+        assertTrue(parsed is ImportedFile.BackupFile)
+        SettingsBackup.apply(context, (parsed as ImportedFile.BackupFile).settings)
+        assertEquals(1, limitsPrefs().getInt("font_size_step", 0))
+    }
 }

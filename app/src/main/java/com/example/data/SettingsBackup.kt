@@ -20,7 +20,9 @@ sealed interface ImportedFile {
  * Nastavenia ležia v dvoch SharedPreferences súboroch; ukladajú sa všetky kľúče okrem zoznamov profilov.
  */
 object SettingsBackup {
-    const val PREFS_LIMITS = "pure_raw_camera_prefs"
+    const val PREFS_LIMITS = "dng_camera_prefs"
+    /** Pôvodný názov súboru (aplikácia sa volala PureRAW Camera): presúva sa pri štarte, staré zálohy ho ešte majú. */
+    const val LEGACY_PREFS_LIMITS = "pure_raw_camera_prefs"
     const val PREFS_SETTINGS = "camera_settings_prefs"
     private val PREF_FILES = listOf(PREFS_LIMITS, PREFS_SETTINGS)
 
@@ -32,8 +34,11 @@ object SettingsBackup {
     /** Kľúče, ktoré nie sú „nastavenie“, ale knižnica profilov – do snímky nepatria. */
     private val EXCLUDED_KEYS = setOf(KEY_LIMITS_PROFILES, KEY_APP_PROFILES, KEY_ACTIVE_APP_PROFILE)
 
-    private const val TYPE_LIMITS_PROFILE = "pureraw.limitsProfile"
-    private const val TYPE_BACKUP = "pureraw.backup"
+    private const val TYPE_LIMITS_PROFILE = "dngcamera.limitsProfile"
+    private const val TYPE_BACKUP = "dngcamera.backup"
+    // Súbory uložené pod pôvodným názvom aplikácie sa dajú stále načítať
+    private const val LEGACY_TYPE_LIMITS_PROFILE = "pureraw.limitsProfile"
+    private const val LEGACY_TYPE_BACKUP = "pureraw.backup"
     private const val FORMAT_VERSION = 1
 
     // ---------- Snímka nastavení ----------
@@ -69,6 +74,7 @@ object SettingsBackup {
             val editor = prefs.edit()
             prefs.all.keys.filter { it !in EXCLUDED_KEYS }.forEach { editor.remove(it) }
             val obj = snapshot.optJSONObject(file)
+                ?: if (file == PREFS_LIMITS) snapshot.optJSONObject(LEGACY_PREFS_LIMITS) else null
             if (obj != null) {
                 val keys = obj.keys()
                 while (keys.hasNext()) {
@@ -90,6 +96,30 @@ object SettingsBackup {
             }
             editor.commit()
         }
+    }
+
+    /** Nastavenia spod pôvodného názvu súboru sa pri prvom štarte presunú pod nový, nič sa nestratí. */
+    fun migrateLegacyPrefs(context: Context) {
+        val legacy = context.getSharedPreferences(LEGACY_PREFS_LIMITS, Context.MODE_PRIVATE)
+        val values = legacy.all
+        if (values.isEmpty()) return
+        val target = context.getSharedPreferences(PREFS_LIMITS, Context.MODE_PRIVATE)
+        if (target.all.isEmpty()) {
+            val editor = target.edit()
+            for ((key, value) in values) {
+                when (value) {
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is String -> editor.putString(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.map { it.toString() }.toSet())
+                }
+            }
+            if (!editor.commit()) return
+        }
+        legacy.edit().clear().commit()
+        context.deleteSharedPreferences(LEGACY_PREFS_LIMITS)
     }
 
     // ---------- Profily limitov ----------
@@ -149,8 +179,8 @@ object SettingsBackup {
         return try {
             val root = JSONObject(text)
             when (root.optString("type")) {
-                TYPE_LIMITS_PROFILE -> ImportedFile.LimitsProfileFile(limitsProfileFromJson(root.getJSONObject("profile")))
-                TYPE_BACKUP -> {
+                TYPE_LIMITS_PROFILE, LEGACY_TYPE_LIMITS_PROFILE -> ImportedFile.LimitsProfileFile(limitsProfileFromJson(root.getJSONObject("profile")))
+                TYPE_BACKUP, LEGACY_TYPE_BACKUP -> {
                     val lp = root.optJSONArray("limitsProfiles") ?: JSONArray()
                     ImportedFile.BackupFile(
                         settings = root.optJSONObject("settings") ?: JSONObject(),

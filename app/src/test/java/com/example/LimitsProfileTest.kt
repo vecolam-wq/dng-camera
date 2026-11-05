@@ -32,7 +32,7 @@ class LimitsProfileTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("pure_raw_camera_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences(com.example.data.SettingsBackup.PREFS_LIMITS, Context.MODE_PRIVATE).edit().clear().commit()
         prefs = CameraPreferences(context)
     }
 

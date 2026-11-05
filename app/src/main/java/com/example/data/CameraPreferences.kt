@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 
 class CameraPreferences(context: Context) {
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("pure_raw_camera_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences(SettingsBackup.PREFS_LIMITS, Context.MODE_PRIVATE)
 
     companion object {
         private const val KEY_LAST_CAMERA_ID = "last_selected_camera_id"

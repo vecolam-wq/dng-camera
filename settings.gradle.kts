@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PureRAW Camera"
+rootProject.name = "DNG Camera"
 include(":app")

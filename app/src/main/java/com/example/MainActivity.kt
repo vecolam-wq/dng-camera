@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Pred prvým čítaním nastavení: presun spod pôvodného názvu aplikácie
+        com.example.data.SettingsBackup.migrateLegacyPrefs(applicationContext)
         enableEdgeToEdge()
 
         // Inicializácia ViewModelu pre spracovanie hardvérovej spúšte
