@@ -26,6 +26,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,6 +73,8 @@ private sealed interface LensAction {
     data class Name(val sensor: SensorSpec) : LensAction
     data object AddById : LensAction
     data object ConfirmReset : LensAction
+    /** Potvrdenie akcie, ktorá zmaže alebo prepíše kalibráciu (náhodné ťuknutie ju nesmie zničiť). */
+    data class Confirm(val title: String, val message: String, val label: String, val danger: Boolean, val run: () -> Unit) : LensAction
 }
 
 /** Zastávky slidera najbližšieho ostrenia v centimetroch. */
@@ -100,11 +103,33 @@ internal fun LensesTab(
                 onToggle = { onToggleVisibility(lens.uniqueKey, it) },
                 onEdit = { action = LensAction.Edit(entry) },
                 onCloseFocusChange = { cm -> io.update(entry.copy(closeFocusCm = cm)) },
-                onCalibrate = { io.calibrate(entry.key) },
-                onResetCalibration = { io.update(entry.copy(distanceCalibration = emptyList())) },
+                onCalibrate = {
+                    if (entry.distanceCalibration.isEmpty()) io.calibrate(entry.key)
+                    else action = LensAction.Confirm(
+                        "Calibrate ${lens.label} again?", "The current distance calibration is replaced by the new one.",
+                        "Calibrate", danger = false
+                    ) { io.calibrate(entry.key) }
+                },
+                onResetCalibration = {
+                    action = LensAction.Confirm(
+                        "Reset distances of ${lens.label}?", "The distance calibration of this lens is deleted.",
+                        "Reset", danger = true
+                    ) { io.update(entry.copy(distanceCalibration = emptyList())) }
+                },
                 onExposureSimScale = { scale -> io.update(entry.copy(exposureSimScale = scale)) },
-                onCalibrateExposure = { io.calibrateExposure(entry.key) },
-                onResetExposureSim = { io.update(entry.copy(exposureSimScale = null, exposureSimOffsetEv = null, exposureSimCurve = null, exposureSimCalEv = null)) }
+                onCalibrateExposure = {
+                    if (entry.exposureSimCurve == null) io.calibrateExposure(entry.key)
+                    else action = LensAction.Confirm(
+                        "Calibrate ${lens.label} again?", "The current exposure preview calibration is replaced by the new one.",
+                        "Calibrate", danger = false
+                    ) { io.calibrateExposure(entry.key) }
+                },
+                onResetExposureSim = {
+                    action = LensAction.Confirm(
+                        "Reset exposure preview of ${lens.label}?", "The calibration and strength of this lens return to 1.0×.",
+                        "Reset", danger = true
+                    ) { io.update(entry.copy(exposureSimScale = null, exposureSimOffsetEv = null, exposureSimCurve = null, exposureSimCalEv = null)) }
+                }
             )
         }
     }
@@ -202,6 +227,14 @@ internal fun LensesTab(
             onConfirm = { io.resetToAuto(); action = null },
             onDismiss = { action = null }
         )
+        is LensAction.Confirm -> ConfirmDialog(
+            title = a.title,
+            message = a.message,
+            confirmLabel = a.label,
+            danger = a.danger,
+            onConfirm = { action = null; a.run() },
+            onDismiss = { action = null }
+        )
     }
 }
 
@@ -293,6 +326,9 @@ private fun ExposurePreviewRow(
     onReset: () -> Unit
 ) {
     var dragScale by remember(scale) { mutableStateOf(scale) }
+    // Počet zmien počas jedného dotyku: ťuknutie na lištu dá najviac dve, ťahanie viac
+    var changeCount by remember { mutableIntStateOf(0) }
+    var adjusting by remember(calibrated) { mutableStateOf(!calibrated) }
     val isDefault = !calibrated && abs(scale - 1f) < 0.01f && abs(offsetEv) < 0.01f
     Spacer(modifier = Modifier.height(8.dp))
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -307,14 +343,29 @@ private fun ExposurePreviewRow(
             fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
         )
     }
-    ThinCameraSlider(
-        value = dragScale,
-        onValueChange = { dragScale = (it * 10f).roundToInt() / 10f },
-        onValueChangeFinished = { onScale(dragScale) },
-        valueRange = ExposureSimulation.MIN_SCALE..ExposureSimulation.MAX_SCALE,
-        steps = ((ExposureSimulation.MAX_SCALE - ExposureSimulation.MIN_SCALE) * 10f).roundToInt() - 1,
-        modifier = Modifier.fillMaxWidth().height(28.dp)
-    )
+    if (adjusting) {
+        // Iba ťahaním: samotné ťuknutie na lištu hodnotu nezmení
+        ThinCameraSlider(
+            value = dragScale,
+            onValueChange = { changeCount++; dragScale = (it * 10f).roundToInt() / 10f },
+            onValueChangeFinished = {
+                if (changeCount > 2) onScale(dragScale) else dragScale = scale
+                changeCount = 0
+            },
+            valueRange = ExposureSimulation.MIN_SCALE..ExposureSimulation.MAX_SCALE,
+            steps = ((ExposureSimulation.MAX_SCALE - ExposureSimulation.MIN_SCALE) * 10f).roundToInt() - 1,
+            modifier = Modifier.fillMaxWidth().height(28.dp)
+        )
+    } else {
+        Text(
+            "Adjust strength",
+            color = DimText, fontSize = 11.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { adjusting = true }
+                .padding(vertical = 6.dp)
+        )
+    }
     Spacer(modifier = Modifier.height(6.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsButton(
