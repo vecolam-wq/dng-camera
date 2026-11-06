@@ -1868,7 +1868,7 @@ private fun ColumnScope.GeneralTab(
     }
 
     // Prepínač je kladný (zapnutý = telefón opravuje), aby nebol dvojitý zápor „vypnúť vypnutie“
-    ExpandableSection(sections, "experimental", "Experimental", if (isShadingModeOff) "Vignetting fix off" else "Vignetting fix on", help = HelpTexts.VIGNETTING) {
+    ExpandableSection(sections, "experimental", "Vignetting", if (isShadingModeOff) "Off" else "On", help = HelpTexts.VIGNETTING) {
         SettingsCard {
             SwitchRow(
                 title = "Vignetting correction",
