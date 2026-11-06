@@ -424,6 +424,8 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
     val shownCm = closeFocusCm ?: (100f / sensorMinDpt).roundToInt()
     val index = CLOSE_FOCUS_STOPS_CM.indices.minBy { abs(CLOSE_FOCUS_STOPS_CM[it] - shownCm) }
     var dragIndex by remember(closeFocusCm, sensorMinDpt) { mutableStateOf(index) }
+    // Iba ťahaním: ťuknutie na lištu dá najviac dve zmeny a hodnotu nezmení
+    var changeCount by remember { mutableIntStateOf(0) }
 
     Spacer(modifier = Modifier.height(6.dp))
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -437,12 +439,16 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
     ThinCameraSlider(
         value = dragIndex.toFloat(),
         onValueChange = {
+            changeCount++
             val next = it.roundToInt().coerceIn(0, CLOSE_FOCUS_STOPS_CM.lastIndex)
-            if (next != dragIndex && SliderHaptics.enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (next != dragIndex && changeCount > 2 && SliderHaptics.enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             dragIndex = next
         },
         // Zmena otvorí kameru znova, preto sa uloží až po pustení slidera
-        onValueChangeFinished = { onChange(CLOSE_FOCUS_STOPS_CM[dragIndex]) },
+        onValueChangeFinished = {
+            if (changeCount > 2) onChange(CLOSE_FOCUS_STOPS_CM[dragIndex]) else dragIndex = index
+            changeCount = 0
+        },
         valueRange = 0f..CLOSE_FOCUS_STOPS_CM.lastIndex.toFloat(),
         modifier = Modifier.fillMaxWidth().height(28.dp)
     )
