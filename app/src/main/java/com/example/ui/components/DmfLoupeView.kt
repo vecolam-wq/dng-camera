@@ -72,7 +72,6 @@ fun DmfLoupeView(
     onTapRefocus: (() -> Unit)? = null,
     loupeSize: Dp = 180.dp,
     exposureSimulationEv: Float = 0f,
-    exposureSimulationCurve: FloatArray? = null,
     onLongPressLock: (() -> Unit)? = null,
     ringState: FocusRingState = FocusRingState.LOCKED,
     focusCalibration: Int = 1,
@@ -257,7 +256,7 @@ fun DmfLoupeView(
                             .fillMaxSize()
                             .clip(CircleShape)
                             // Lupa ukazuje rovnakú expozíciu ako hľadáčik (simulácia sa dá vypnúť v nastaveniach)
-                            .exposureSimulation(exposureSimulationEv, exposureSimulationCurve)
+                            .exposureSimulation(exposureSimulationEv)
                     )
                 }
 

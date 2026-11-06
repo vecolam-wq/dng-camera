@@ -13,7 +13,7 @@ First public release.
 - Manual ISO (up to 3200) and shutter speed, or auto exposure with per-lens limits for the highest ISO and the slowest shutter.
 - Six quick presets and named limit profiles. The active preset is shown above the exposure line.
 - Auto exposure offset for phones that meter too dark or too bright.
-- The EV value turns red when the photo will be darker or brighter than the meter by more than a set amount (0.5 to 3 EV). Optionally the viewfinder and the loupe show the photo as dark or as bright as it will come out. Strength is set per lens or by calibration; the preview only darkens, so blacks and colours stay true.
+- The EV value turns red when the photo will be darker or brighter than the meter by more than a set amount (0.5 to 3 EV). Optionally the viewfinder and the loupe show the photo as dark or as bright as it will come out. Its strength can be raised per lens; blacks and colours stay true.
 - Self-timer, burst, exposure bracketing (AEB), focus bracketing and timelapse.
 
 ### Focus

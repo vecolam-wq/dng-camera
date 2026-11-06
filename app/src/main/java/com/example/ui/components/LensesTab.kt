@@ -63,8 +63,7 @@ class LensIo(
     val add: (SensorSpec, String) -> Unit = { _, _ -> },
     val remove: (String) -> Unit = {},
     val resetToAuto: () -> Unit = {},
-    val calibrate: (String) -> Unit = {},
-    val calibrateExposure: (String) -> Unit = {}
+    val calibrate: (String) -> Unit = {}
 )
 
 private sealed interface LensAction {
@@ -116,20 +115,7 @@ internal fun LensesTab(
                         "Reset", danger = true
                     ) { io.update(entry.copy(distanceCalibration = emptyList())) }
                 },
-                onExposureSimScale = { scale -> io.update(entry.copy(exposureSimScale = scale)) },
-                onCalibrateExposure = {
-                    if (entry.exposureSimCurve == null) io.calibrateExposure(entry.key)
-                    else action = LensAction.Confirm(
-                        "Calibrate ${lens.label} again?", "The current exposure preview calibration is replaced by the new one.",
-                        "Calibrate", danger = false
-                    ) { io.calibrateExposure(entry.key) }
-                },
-                onResetExposureSim = {
-                    action = LensAction.Confirm(
-                        "Reset exposure preview of ${lens.label}?", "The calibration and strength of this lens return to 1.0×.",
-                        "Reset", danger = true
-                    ) { io.update(entry.copy(exposureSimScale = null, exposureSimOffsetEv = null, exposureSimCurve = null, exposureSimCalEv = null)) }
-                }
+                onExposureSimScale = { scale -> io.update(entry.copy(exposureSimScale = scale.takeIf { abs(it - 1f) >= 0.01f })) }
             )
         }
     }
@@ -246,9 +232,7 @@ private fun LensCard(
     onCloseFocusChange: (Int?) -> Unit,
     onCalibrate: () -> Unit,
     onResetCalibration: () -> Unit,
-    onExposureSimScale: (Float) -> Unit = {},
-    onCalibrateExposure: () -> Unit = {},
-    onResetExposureSim: () -> Unit = {}
+    onExposureSimScale: (Float) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -301,86 +285,42 @@ private fun LensCard(
                 onReset = onResetCalibration
             )
         }
-        ExposurePreviewRow(
-            scale = lens.exposureSimScale,
-            offsetEv = lens.exposureSimOffsetEv,
-            calibrated = lens.exposureSimCurve != null,
-            onScale = onExposureSimScale,
-            onCalibrate = onCalibrateExposure,
-            onReset = onResetExposureSim
-        )
+        ExposurePreviewRow(scale = lens.exposureSimScale, onScale = onExposureSimScale)
     }
 }
 
 /**
- * Sila simulácie expozície v hľadáčiku pre tento objektív: telefóny pri zámku zobrazujú tmavý signál každý inak.
- * Kalibrácia nastaví silu aj posun, slider silu dolaďuje (ukladá sa po pustení, zmena objektívu znova otvorí kameru).
+ * Sila simulácie expozície v hľadáčiku pre tento objektív: niektoré telefóny tmavý signál zobrazia svetlejší, než
+ * zodpovedá fotke. Mení sa iba ťahaním (ťuknutie na lištu nič nezmení), uloží sa po pustení.
  */
 @Composable
-private fun ExposurePreviewRow(
-    scale: Float,
-    offsetEv: Float,
-    calibrated: Boolean,
-    onScale: (Float) -> Unit,
-    onCalibrate: () -> Unit,
-    onReset: () -> Unit
-) {
+private fun ExposurePreviewRow(scale: Float, onScale: (Float) -> Unit) {
     var dragScale by remember(scale) { mutableStateOf(scale) }
     // Počet zmien počas jedného dotyku: ťuknutie na lištu dá najviac dve, ťahanie viac
     var changeCount by remember { mutableIntStateOf(0) }
-    var adjusting by remember(calibrated) { mutableStateOf(!calibrated) }
-    val isDefault = !calibrated && abs(scale - 1f) < 0.01f && abs(offsetEv) < 0.01f
+    val isPhysical = abs(dragScale - 1f) < 0.01f
     Spacer(modifier = Modifier.height(8.dp))
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Exposure preview", color = Color.White, fontSize = 11.sp)
         HelpHint("Exposure preview", HelpTexts.EXPOSURE_PREVIEW)
         Spacer(modifier = Modifier.weight(1f))
         Text(
-            text = if (isDefault && abs(dragScale - 1f) < 0.01f) "1.0× (physical)"
-            else if (calibrated) String.format(Locale.US, "%.1f× · calibrated", dragScale)
-            else String.format(Locale.US, "%.1f× · %+.1f EV", dragScale, offsetEv),
-            color = if (isDefault && abs(dragScale - 1f) < 0.01f) DimText else RawAmber,
+            text = if (isPhysical) "1.0× (physical)" else String.format(Locale.US, "%.1f×", dragScale),
+            color = if (isPhysical) DimText else RawAmber,
             fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
         )
     }
-    if (adjusting) {
-        // Iba ťahaním: samotné ťuknutie na lištu hodnotu nezmení
-        ThinCameraSlider(
-            value = dragScale,
-            onValueChange = { changeCount++; dragScale = (it * 10f).roundToInt() / 10f },
-            onValueChangeFinished = {
-                if (changeCount > 2) onScale(dragScale) else dragScale = scale
-                changeCount = 0
-            },
-            valueRange = ExposureSimulation.MIN_SCALE..ExposureSimulation.MAX_SCALE,
-            steps = ((ExposureSimulation.MAX_SCALE - ExposureSimulation.MIN_SCALE) * 10f).roundToInt() - 1,
-            modifier = Modifier.fillMaxWidth().height(28.dp)
-        )
-    } else {
-        Text(
-            "Adjust strength",
-            color = DimText, fontSize = 11.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { adjusting = true }
-                .padding(vertical = 6.dp)
-        )
-    }
-    Spacer(modifier = Modifier.height(6.dp))
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsButton(
-            onClick = onCalibrate,
-            colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
-            modifier = Modifier.weight(1f)
-        ) { Text("Calibrate", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-        if (!isDefault) {
-            SettingsButton(
-                onClick = onReset,
-                colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
-                modifier = Modifier.weight(1f)
-            ) { Text("Reset to 1.0×", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-        }
-    }
+    ThinCameraSlider(
+        value = dragScale,
+        onValueChange = { changeCount++; dragScale = (it * 10f).roundToInt() / 10f },
+        onValueChangeFinished = {
+            if (changeCount > 2) onScale(dragScale) else dragScale = scale
+            changeCount = 0
+        },
+        valueRange = ExposureSimulation.MIN_SCALE..ExposureSimulation.MAX_SCALE,
+        steps = ((ExposureSimulation.MAX_SCALE - ExposureSimulation.MIN_SCALE) * 10f).roundToInt() - 1,
+        modifier = Modifier.fillMaxWidth().height(28.dp)
+    )
 }
 
 /** Stav kalibrácie vzdialeností a jej spustenie. Samotná kalibrácia beží v hľadáčiku. */

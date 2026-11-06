@@ -362,7 +362,7 @@ class Camera2RawController(
         if (otherPhone) {
             preferences.getLensEntries()?.let { entries ->
                 preferences.setLensEntries(entries.map {
-                    it.copy(closeFocusCm = null, distanceCalibration = emptyList(), exposureSimScale = null, exposureSimOffsetEv = null, exposureSimCurve = null, exposureSimCalEv = null)
+                    it.copy(closeFocusCm = null, distanceCalibration = emptyList(), exposureSimScale = null)
                 })
             }
         }
@@ -962,10 +962,8 @@ class Camera2RawController(
                 equivalentMm = eq,
                 magnification = if (mainEquivalentMm > 0f) eq / mainEquivalentMm else 1f,
                 closeFocusCm = entry.closeFocusCm,
-                exposureSimScale = entry.exposureSimScale ?: 1f,
-                exposureSimOffsetEv = entry.exposureSimOffsetEv ?: 0f,
-                exposureSimCurve = entry.exposureSimCurve?.takeIf { it.size == com.example.ui.components.ExposureSimulation.CURVE_POINTS }?.toFloatArray(),
-                exposureSimCalEv = entry.exposureSimCalEv,
+                // Na desatiny ako slider (staré kalibrácie ukladali napr. 1,05)
+                exposureSimScale = ((entry.exposureSimScale ?: 1f) * 10f).roundToInt() / 10f,
                 distanceCalibration = entry.distanceCalibration,
                 sensorMinFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
                 hasOis = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
@@ -3476,39 +3474,9 @@ class Camera2RawController(
         _uiState.update { it.copy(underExposureAutoIso = iso) }
     }
 
-    /** Kalibráciu spustí obrazovka fotoaparátu (potrebuje obraz hľadáčika); objektív sa prepne, ak treba. */
-    fun requestExposureSimCalibration(lensKey: String) {
-        selectLensByKey(lensKey)
-        _uiState.update { it.copy(exposureSimCalibrationKey = lensKey) }
-    }
-
-    /** Kalibrácia: zamknutá expozícia sa zmení na tieto hodnoty (náhľad ostáva v stave zámku). */
-    fun setCalibrationLockedExposure(iso: Int, timeNs: Long) {
-        val state = _uiState.value
-        if (!state.isAeLocked) return
-        val safeIso = iso.coerceIn(state.minIso, state.maxIso)
-        val safeTime = timeNs.coerceIn(state.minExposureTimeNs, state.maxExposureTimeNs)
-        _uiState.update { it.copy(lockedIso = safeIso, lockedExposureTimeNs = safeTime) }
-        CameraDiagnostics.log("SIM_CAL", "Locked exposure changed: ISO $safeIso, ${CameraUtils.formatExposureSeconds(safeTime)}")
-        updatePreviewExposure()
-    }
-
-    fun finishExposureSimCalibration() {
-        if (_uiState.value.isAeLocked) unlockAeAf()
-        _uiState.update { it.copy(exposureSimCalibrationKey = null) }
-    }
-
     fun selectLensByKey(key: String) {
         val lens = _uiState.value.availableLenses.find { it.uniqueKey == key } ?: return
         if (_uiState.value.selectedLens?.uniqueKey != key) selectLens(lens)
-    }
-
-    /** Uloží silu a posun simulácie k objektívu (null = fyzikálne presne). */
-    /** Uloží kalibráciu simulácie (sila a tónová krivka pri odchýlke [calEv]); rohy ostávajú zo slidera. */
-    fun setExposureSimulationCalibration(lensKey: String, scale: Float, curve: FloatArray, calEv: Float) {
-        val entry = preferences.getLensEntries()?.find { it.key == lensKey } ?: return
-        CameraDiagnostics.log("SIM_CAL", "Lens ${entry.label}: scale $scale, curve at ${String.format(Locale.US, "%+.1f", calEv)} EV")
-        updateLensEntry(entry.copy(exposureSimScale = scale, exposureSimOffsetEv = null, exposureSimCurve = curve.toList(), exposureSimCalEv = calEv))
     }
 
     fun setExposureDisplay(settings: ExposureDisplaySettings) {

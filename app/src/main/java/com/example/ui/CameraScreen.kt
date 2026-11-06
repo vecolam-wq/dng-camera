@@ -588,10 +588,6 @@ private fun CameraContent(
                 calibrate = { key ->
                     showSettingsDialog = false
                     viewModel.controller.startDistanceCalibration(key)
-                },
-                calibrateExposure = { key ->
-                    showSettingsDialog = false
-                    viewModel.controller.requestExposureSimCalibration(key)
                 }
             ),
             profileIo = ProfileIo(
@@ -1463,68 +1459,10 @@ private fun ViewfinderSurface(
             // (alebo pri ručnej hodnote svetlejšia). Obraz hľadáčika sa prepočíta o odchýlku fotky v lineárnom svetle
             // (sRGB -> lineárne × 2^EV -> sRGB), svetlá sa pri zosvetlení prepália. Lupa ostáva bez úpravy na ostrenie.
             val previewIsAuto = !uiState.isAeLocked && !(uiState.manualIso != null && uiState.manualExposureTimeNs != null)
-            // Stály posun z kalibrácie platí aj pri ±0 EV, preto sa neuplatňuje prah odchýlky
-            val simulationEv = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto &&
-                uiState.exposureSimCalibrationKey == null
-            ) {
+            val simulationEv = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto) {
                 ExposureSimulation.shiftEv(uiState.evDiffValue.toFloat(), uiState.selectedLens)
             } else 0f
-            // Tónová krivka iba so simuláciou (pri zámku telefón ukazuje skutočný kontrast sám)
-            val simulationActive = uiState.exposureDisplay.simulateInViewfinder && previewIsAuto && uiState.exposureSimCalibrationKey == null
-            val simulationCurve = if (simulationActive) uiState.selectedLens?.exposureSimCurve else null
-            val currentCurve by rememberUpdatedState(simulationCurve)
 
-            // Kalibrácia simulácie: náhľad v automatike, s ručnou expozíciou podľa merania a o 2 EV tmavšou
-            val calibrationKey = uiState.exposureSimCalibrationKey
-            LaunchedEffect(calibrationKey) {
-                val key = calibrationKey ?: return@LaunchedEffect
-                val controller = viewModel.controller
-                // Obraz z hľadáčika; rohy pri zámku sa v ňom neprejavia (displej ich ukazuje tmavšie), vinetácia sa
-                // preto nastavuje sliderom pri objektíve
-                fun grab(): Bitmap? = boundTextureView?.takeIf { it.isAvailable }?.getBitmap(240, 180)
-                Toast.makeText(context, "Calibrating the exposure preview. Hold still.", Toast.LENGTH_SHORT).show()
-                delay(1500)
-                val before = viewModel.uiState.value
-                val auto = grab()
-                val photoEv = before.evDiffValue.toFloat()
-                val message = if (auto == null || before.isAeLocked || before.manualIso != null || before.manualExposureTimeNs != null) {
-                    "Calibration needs AUTO without locks or manual values. Try again."
-                } else {
-                    // Rovnaký zámok ako dlhé podržanie v strede (telefón pred ním premeria expozíciu a bielu
-                    // a náhľad potom zobrazí inak než pri samotných ručných hodnotách)
-                    controller.onLongPressLock(viewWidthInt / 2f, viewHeightInt / 2f, viewWidthInt, viewHeightInt)
-                    var waited = 0
-                    while (!viewModel.uiState.value.isAeLocked && waited < 4000) {
-                        delay(100)
-                        waited += 100
-                    }
-                    delay(1300)
-                    val locked = viewModel.uiState.value
-                    val lockIso = locked.lockedIso
-                    val lockTime = locked.lockedExposureTimeNs
-                    val atPhoto = grab()
-                    if (!locked.isAeLocked || lockIso == null || lockTime == null || atPhoto == null) {
-                        "Calibration failed. Try again."
-                    } else {
-                        // o 2 EV tmavšie: radšej nižšie ISO, inak kratší čas
-                        if (lockIso / 4 >= locked.minIso) controller.setCalibrationLockedExposure(lockIso / 4, lockTime)
-                        else controller.setCalibrationLockedExposure(lockIso, lockTime / 4)
-                        delay(1300)
-                        val darker = grab()
-                        if (darker == null) {
-                            "Calibration failed. Try again."
-                        } else {
-                            val result = withContext(Dispatchers.Default) { ExposureSimulation.calibrate(auto, atPhoto, darker, photoEv, 2f) }
-                            CameraDiagnostics.log("SIM_CAL", result.details)
-                            // Vinetácia ostáva, ako ju nastavil slider (z obrazu hľadáčika sa zmerať nedá)
-                            controller.setExposureSimulationCalibration(key, result.scale, result.curve, result.calEv)
-                            String.format(Locale.US, "Calibrated: %.1f×", result.scale)
-                        }
-                    }
-                }
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                controller.finishExposureSimCalibration()
-            }
             // Kým automatika telefónu hľadá expozíciu, mení sa jas náhľadu aj odchýlka; simulácia drží poslednú
             // ustálenú hodnotu, inak by obraz preblikával
             var steadySimulationEv by remember { mutableStateOf(simulationEv) }
@@ -1535,11 +1473,9 @@ private fun ViewfinderSurface(
             val currentTextureView = boundTextureView
             LaunchedEffect(currentTextureView) {
                 val tv = currentTextureView ?: return@LaunchedEffect
-                snapshotFlow { animatedEv to currentCurve }
-                    .distinctUntilChanged { old, new ->
-                        abs(old.first - new.first) < 0.02f && (new.first != 0f || old.first == 0f) && old.second === new.second
-                    }
-                    .collect { (ev, curve) -> ExposureSimulation.applyToView(tv, ev, curve) }
+                snapshotFlow { animatedEv }
+                    .distinctUntilChanged { old, new -> abs(old - new) < 0.02f && (new != 0f || old == 0f) }
+                    .collect { ev -> ExposureSimulation.applyToView(tv, ev) }
             }
 
             // Keď je lupa zatvorená: bežné zaostrovanie a zámok AE/AF
@@ -1584,7 +1520,6 @@ private fun ViewfinderSurface(
                 DmfLoupeView(
                     loupeSize = with(density) { loupeDiameterPx.toDp() },
                     exposureSimulationEv = animatedEv,
-                    exposureSimulationCurve = simulationCurve,
                     focusPoint = effectiveLoupePoint,
                     cropBitmap = dmfCropBitmap,
                     initialFocusDistance = viewModel.controller.getLastFocusDistance(),

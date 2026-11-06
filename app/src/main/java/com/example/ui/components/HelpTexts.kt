@@ -18,7 +18,7 @@ internal object HelpTexts {
     const val VIGNETTING = "On: the phone brightens the dark corners in the viewfinder. Off: the viewfinder shows the corners as the sensor sees them, like the DNG. On most phones the DNG is saved without this correction either way; editors fix vignetting with a lens profile."
     const val BACKUP = "A full backup holds all settings, lenses, limits, presets and limit profiles. Import recognises backups and shared limit profiles. Lens calibrations are restored only on the same phone model."
     const val LENSES = "Tap a lens to rename it, change its sensor or remove it. The setup is part of the full backup."
-    const val EXPOSURE_PREVIEW = "How the viewfinder shows the photo's exposure for this lens. Calibrate in AUTO, pointed at a still scene: the app compares AUTO with a lock and learns this lens's tone curve and strength. Reset returns to the physically exact preview."
+    const val EXPOSURE_PREVIEW = "How strongly the viewfinder darkens when the photo will be darker than the meter. 1.0× is physically exact; raise it if the photo comes out darker than the preview shows. Drag the slider to change it."
 
     /** Všetko spolu pre návod. */
     val ALL = listOf(

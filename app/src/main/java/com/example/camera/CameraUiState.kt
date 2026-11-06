@@ -237,7 +237,6 @@ data class CameraUiState(
     /** Automatika telefónu práve hľadá expozíciu (jas náhľadu sa mení). */
     val isAeSearching: Boolean = false,
     /** Prebieha kalibrácia simulácie expozície pre tento objektív (kľúč), inak null. */
-    val exposureSimCalibrationKey: String? = null,
     /** Telefón nedáva RAW zo žiadneho snímača (ani zo skrytých): aplikácia tu nemôže fotiť. */
     val isRawUnsupported: Boolean = false,
     /** Otázka, či preniesť kalibráciu na náhradný snímač (null = nič sa nepýta). */
