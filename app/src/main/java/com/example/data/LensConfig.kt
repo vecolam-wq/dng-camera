@@ -6,8 +6,15 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Kalibračný bod vzdialenosti: čo hlásil telefón a skutočná vzdialenosť, oboje v dioptriách. */
-data class FocusCalPoint(val reportedDpt: Float, val realDpt: Float)
+/**
+ * Kalibračný bod vzdialenosti: čo hlásil telefón a skutočná vzdialenosť, oboje v dioptriách. [slot] je trvalé
+ * číslo bodu (index v DISTANCE_CALIBRATION_TARGETS_CM: 0 = najbližšie ostrenie), aby sa dal prekalibrovať sám.
+ */
+data class FocusCalPoint(val reportedDpt: Float, val realDpt: Float, val slot: Int = -1)
+
+/** Počet bodov kalibrácie vzdialeností a predvolené vzdialenosti bodov 2 až 4 (bod 1 je najbližšie ostrenie). */
+const val DISTANCE_CALIBRATION_SLOTS = 4
+private val SLOT_DEFAULT_CM = listOf(30f, 100f, 500f)
 
 /** Jeden objektív v používateľskej zostave. Ukladá sa do preferencií, a tým aj do zálohy. */
 data class LensEntry(
@@ -174,7 +181,9 @@ object LensConfig {
             if (e.distanceCalibration.isNotEmpty()) {
                 val points = JSONArray()
                 e.distanceCalibration.forEach {
-                    points.put(JSONObject().put("reportedDpt", it.reportedDpt.toDouble()).put("realDpt", it.realDpt.toDouble()))
+                    points.put(
+                        JSONObject().put("reportedDpt", it.reportedDpt.toDouble()).put("realDpt", it.realDpt.toDouble()).put("slot", it.slot)
+                    )
                 }
                 obj.put("distanceCalibration", points)
             }
@@ -182,6 +191,35 @@ object LensConfig {
             arr.put(obj)
         }
         return arr.toString()
+    }
+
+    /**
+     * Staré kalibrácie čísla bodov nemali (preskočené body sa neuložili). Body zoradené od najbližšieho dostanú
+     * rastúce čísla tak, aby čo najlepšie sedeli na predvolené vzdialenosti (bod 1 na najbližšie ostrenie).
+     */
+    fun assignSlots(points: List<FocusCalPoint>, closeFocusCm: Int?): List<FocusCalPoint> {
+        if (points.isEmpty() || points.all { it.slot in 0 until DISTANCE_CALIBRATION_SLOTS }) return points
+        val sorted = points.sortedByDescending { it.realDpt }
+        if (sorted.size > DISTANCE_CALIBRATION_SLOTS) return sorted.mapIndexed { i, p -> p.copy(slot = i) }
+        fun cost(p: FocusCalPoint, slot: Int): Float {
+            val cm = if (p.realDpt > 0f) 100f / p.realDpt else 10_000f
+            val wanted = if (slot == 0) (closeFocusCm ?: 10).toFloat() else SLOT_DEFAULT_CM[slot - 1]
+            return abs(kotlin.math.ln(cm / wanted))
+        }
+        // Všetky rastúce priradenia (najviac 4 body do 4 čísel) a z nich to s najmenšou odchýlkou
+        var best: List<Int> = sorted.indices.toList()
+        var bestCost = Float.MAX_VALUE
+        fun search(i: Int, from: Int, chosen: List<Int>, total: Float) {
+            if (i == sorted.size) {
+                if (total < bestCost) { bestCost = total; best = chosen }
+                return
+            }
+            for (slot in from..(DISTANCE_CALIBRATION_SLOTS - (sorted.size - i))) {
+                search(i + 1, slot + 1, chosen + slot, total + cost(sorted[i], slot))
+            }
+        }
+        search(0, 0, emptyList(), 0f)
+        return sorted.mapIndexed { i, p -> p.copy(slot = best[i]) }
     }
 
     fun fromJson(json: String): List<LensEntry> {
@@ -195,12 +233,15 @@ object LensConfig {
                 label = o.getString("label"),
                 enabled = o.optBoolean("enabled", true),
                 closeFocusCm = if (o.has("closeFocusCm")) o.getInt("closeFocusCm") else null,
-                distanceCalibration = o.optJSONArray("distanceCalibration")?.let { points ->
-                    (0 until points.length()).map { j ->
-                        val p = points.getJSONObject(j)
-                        FocusCalPoint(p.getDouble("reportedDpt").toFloat(), p.getDouble("realDpt").toFloat())
-                    }
-                } ?: emptyList(),
+                distanceCalibration = assignSlots(
+                    o.optJSONArray("distanceCalibration")?.let { points ->
+                        (0 until points.length()).map { j ->
+                            val p = points.getJSONObject(j)
+                            FocusCalPoint(p.getDouble("reportedDpt").toFloat(), p.getDouble("realDpt").toFloat(), p.optInt("slot", -1))
+                        }
+                    } ?: emptyList(),
+                    if (o.has("closeFocusCm")) o.getInt("closeFocusCm") else null
+                ),
                 exposureSimScale = if (o.has("exposureSimScale")) o.getDouble("exposureSimScale").toFloat() else null,
             )
         }

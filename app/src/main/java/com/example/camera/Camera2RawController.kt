@@ -962,8 +962,8 @@ class Camera2RawController(
                 equivalentMm = eq,
                 magnification = if (mainEquivalentMm > 0f) eq / mainEquivalentMm else 1f,
                 closeFocusCm = entry.closeFocusCm,
-                // Na desatiny ako slider (staré kalibrácie ukladali napr. 1,05)
-                exposureSimScale = ((entry.exposureSimScale ?: 1f) * 10f).roundToInt() / 10f,
+                // Slider ukladá desatiny; iné hodnoty (napr. 1,05) pochádzajú zo zrušenej kalibrácie a neplatia
+                exposureSimScale = (entry.exposureSimScale ?: 1f).takeIf { abs(it * 10f - (it * 10f).roundToInt()) < 0.01f } ?: 1f,
                 distanceCalibration = entry.distanceCalibration,
                 sensorMinFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
                 hasOis = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
@@ -2495,11 +2495,24 @@ class Camera2RawController(
 
     // ---- Kalibrácia vzdialeností ----
 
-    fun startDistanceCalibration(lensKey: String) {
+    /** Kalibrácia všetkých bodov, alebo iba bodu [slot] (ostatné body sa prevezmú z uloženej kalibrácie). */
+    fun startDistanceCalibration(lensKey: String, slot: Int? = null) {
         val lens = _uiState.value.availableLenses.find { it.uniqueKey == lensKey } ?: return
         if (_uiState.value.selectedLens?.uniqueKey != lensKey) selectLens(lens)
-        _uiState.update { it.copy(distanceCalibration = DistanceCalibrationSession(lensKey, lens.label)) }
-        CameraDiagnostics.log("CALIBRATION", "Started for ${lens.label} (sensor ${lens.id})")
+        val session = if (slot == null) {
+            DistanceCalibrationSession(lensKey, lens.label)
+        } else {
+            val results = MutableList<CalibrationStepResult?>(DISTANCE_CALIBRATION_TARGETS_CM.size) { null }
+            lens.distanceCalibration.forEach { p ->
+                if (p.slot in results.indices && p.realDpt > 0f) {
+                    // Na desatiny cm, aby sa najbližšie ostrenie po prepočte z dioptrií nezaokrúhlilo o centimeter vyššie
+                    results[p.slot] = CalibrationStepResult((1000f / p.realDpt).roundToInt() / 10f, p.reportedDpt)
+                }
+            }
+            DistanceCalibrationSession(lensKey, lens.label, step = slot, results = results, singleSlot = slot)
+        }
+        _uiState.update { it.copy(distanceCalibration = session) }
+        CameraDiagnostics.log("CALIBRATION", "Started for ${lens.label} (sensor ${lens.id})${slot?.let { ", point ${it + 1} only" } ?: ""}")
     }
 
     fun saveCalibrationStep(realCm: Float) {
@@ -2509,7 +2522,8 @@ class Camera2RawController(
         val results = session.results.toMutableList()
         results[session.step] = CalibrationStepResult(realCm, reported)
         CameraDiagnostics.log("CALIBRATION", "Point ${session.step + 1}: real $realCm cm, phone $reported dpt")
-        _uiState.update { it.copy(distanceCalibration = session.copy(step = session.step + 1, results = results, error = null)) }
+        val next = if (session.singleSlot != null) results.size else session.step + 1
+        _uiState.update { it.copy(distanceCalibration = session.copy(step = next, results = results, error = null)) }
     }
 
     fun skipCalibrationStep() {
@@ -2520,7 +2534,13 @@ class Camera2RawController(
 
     fun redoDistanceCalibration() {
         val session = _uiState.value.distanceCalibration ?: return
-        _uiState.update { it.copy(distanceCalibration = DistanceCalibrationSession(session.lensKey, session.lensLabel)) }
+        val slot = session.singleSlot
+        _uiState.update {
+            it.copy(
+                distanceCalibration = if (slot != null) session.copy(step = slot, error = null)
+                else DistanceCalibrationSession(session.lensKey, session.lensLabel)
+            )
+        }
     }
 
     fun cancelDistanceCalibration() {
@@ -2530,20 +2550,21 @@ class Camera2RawController(
 
     fun finishDistanceCalibration() {
         val session = _uiState.value.distanceCalibration ?: return
-        val measured = session.results.filterNotNull()
         val fail = { text: String -> _uiState.update { it.copy(distanceCalibration = session.copy(error = text)) } }
-        if (measured.isEmpty()) {
+        val points = session.results.mapIndexedNotNull { slot, r ->
+            r?.let { FocusCalPoint(reportedDpt = it.reportedDpt, realDpt = 100f / it.realCm, slot = slot) }
+        }
+        if (points.isEmpty()) {
             fail("Save at least one point.")
             return
         }
-        val points = measured.map { FocusCalPoint(reportedDpt = it.reportedDpt, realDpt = 100f / it.realCm) }
         if (!LensConfig.isCalibrationConsistent(points)) {
             fail("The points don't fit together: a nearer distance must give a higher phone value. Redo the calibration.")
             return
         }
         val entry = preferences.getLensEntries()?.find { it.key == session.lensKey } ?: return
         // Zaokrúhlenie nahor: limit nesmie byť bližšie, než sa dá naozaj zaostriť
-        val closeFocusCm = session.results.firstOrNull()?.realCm?.let { ceil(it).toInt().coerceAtLeast(1) } ?: entry.closeFocusCm
+        val closeFocusCm = session.results.firstOrNull()?.realCm?.let { ceil(it - 0.01f).toInt().coerceAtLeast(1) } ?: entry.closeFocusCm
         _uiState.update { it.copy(distanceCalibration = null) }
         CameraDiagnostics.log("CALIBRATION", "Saved ${points.size} points for ${session.lensLabel}, closest focus $closeFocusCm cm")
         updateLensEntry(entry.copy(distanceCalibration = points, closeFocusCm = closeFocusCm))

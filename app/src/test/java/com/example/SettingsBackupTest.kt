@@ -105,11 +105,27 @@ class SettingsBackupTest {
 
     @Test
     fun calibrationSurvivesJson() {
-        val entry = LensEntry("cam_52_tele_3x", "52", null, "3x", closeFocusCm = 10, distanceCalibration = listOf(FocusCalPoint(12.6f, 100f / 9.5f), FocusCalPoint(1.2f, 1f)))
+        val entry = LensEntry(
+            "cam_52_tele_3x", "52", null, "3x", closeFocusCm = 10,
+            distanceCalibration = listOf(FocusCalPoint(12.6f, 100f / 9.5f, slot = 0), FocusCalPoint(1.2f, 1f, slot = 2))
+        )
         val back = LensConfig.fromJson(LensConfig.toJson(listOf(entry))).single()
         assertEquals(entry, back)
         val plain = LensEntry("cam_0_wide_1x", "0", null, "1x")
         assertEquals(plain, LensConfig.fromJson(LensConfig.toJson(listOf(plain))).single())
+    }
+
+    @Test
+    fun legacyCalibrationPointsGetNumbers() {
+        // Staré body bez čísla: 9,5 cm zodpovedá najbližšiemu ostreniu (bod 1), 1 m bodu 3, 6 m bodu 4
+        val points = listOf(FocusCalPoint(12.6f, 100f / 9.5f), FocusCalPoint(1.2f, 1f), FocusCalPoint(0.2f, 100f / 600f))
+        val numbered = LensConfig.assignSlots(points, closeFocusCm = 10)
+        assertEquals(listOf(0, 2, 3), numbered.map { it.slot })
+        // Bez zhody s najbližším ostrením (bod 1 bol preskočený) dostane 30 cm bod 2
+        assertEquals(listOf(1, 2), LensConfig.assignSlots(listOf(FocusCalPoint(3.3f, 100f / 31f), FocusCalPoint(1.2f, 1f)), 7).map { it.slot })
+        // Všetky štyri body, najbližšie ostrenie medzitým zmenené na 7 cm: poradie ostane 1 až 4
+        val four = listOf(500f, 10f, 100f, 30f).map { cm -> FocusCalPoint(100f / cm, 100f / cm) }
+        assertEquals(listOf(10f, 30f, 100f, 500f), LensConfig.assignSlots(four, 7).sortedBy { it.slot }.map { 100f / it.realDpt })
     }
 
     @Test

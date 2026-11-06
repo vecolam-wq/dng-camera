@@ -36,12 +36,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.DISTANCE_CALIBRATION_SLOTS
+import com.example.data.FocusCalPoint
 import com.example.data.LensConfig
 import com.example.data.LensEntry
 import com.example.data.SensorSpec
@@ -63,7 +68,8 @@ class LensIo(
     val add: (SensorSpec, String) -> Unit = { _, _ -> },
     val remove: (String) -> Unit = {},
     val resetToAuto: () -> Unit = {},
-    val calibrate: (String) -> Unit = {}
+    /** Kalibrácia vzdialeností objektívu: všetky body (slot = null) alebo iba jeden bod. */
+    val calibrate: (String, Int?) -> Unit = { _, _ -> }
 )
 
 private sealed interface LensAction {
@@ -103,11 +109,18 @@ internal fun LensesTab(
                 onEdit = { action = LensAction.Edit(entry) },
                 onCloseFocusChange = { cm -> io.update(entry.copy(closeFocusCm = cm)) },
                 onCalibrate = {
-                    if (entry.distanceCalibration.isEmpty()) io.calibrate(entry.key)
+                    if (entry.distanceCalibration.isEmpty()) io.calibrate(entry.key, null)
                     else action = LensAction.Confirm(
-                        "Calibrate ${lens.label} again?", "The current distance calibration is replaced by the new one.",
+                        "Calibrate all points of ${lens.label}?", "All points of the current distance calibration are measured again.",
                         "Calibrate", danger = false
-                    ) { io.calibrate(entry.key) }
+                    ) { io.calibrate(entry.key, null) }
+                },
+                onCalibratePoint = { slot ->
+                    if (entry.distanceCalibration.none { it.slot == slot }) io.calibrate(entry.key, slot)
+                    else action = LensAction.Confirm(
+                        "Recalibrate point ${slot + 1} of ${lens.label}?", "Only this point is measured again, the others stay.",
+                        "Calibrate", danger = false
+                    ) { io.calibrate(entry.key, slot) }
                 },
                 onResetCalibration = {
                     action = LensAction.Confirm(
@@ -231,6 +244,7 @@ private fun LensCard(
     onEdit: () -> Unit,
     onCloseFocusChange: (Int?) -> Unit,
     onCalibrate: () -> Unit,
+    onCalibratePoint: (Int) -> Unit,
     onResetCalibration: () -> Unit,
     onExposureSimScale: (Float) -> Unit = {}
 ) {
@@ -280,8 +294,9 @@ private fun LensCard(
                 onChange = onCloseFocusChange
             )
             DistanceCalibrationRow(
-                pointCount = lens.distanceCalibration.size,
+                points = lens.distanceCalibration,
                 onCalibrate = onCalibrate,
+                onCalibratePoint = onCalibratePoint,
                 onReset = onResetCalibration
             )
         }
@@ -323,18 +338,52 @@ private fun ExposurePreviewRow(scale: Float, onScale: (Float) -> Unit) {
     )
 }
 
-/** Stav kalibrácie vzdialeností a jej spustenie. Samotná kalibrácia beží v hľadáčiku. */
+/**
+ * Kalibrácia vzdialeností: body s trvalým číslom (1 = najbližšie ostrenie). Ťuknutie na bod prekalibruje iba ten bod,
+ * „Calibrate all“ všetky. Samotná kalibrácia beží v hľadáčiku.
+ */
 @Composable
-private fun DistanceCalibrationRow(pointCount: Int, onCalibrate: () -> Unit, onReset: () -> Unit) {
-    val isCalibrated = pointCount > 0
+private fun DistanceCalibrationRow(
+    points: List<FocusCalPoint>,
+    onCalibrate: () -> Unit,
+    onCalibratePoint: (Int) -> Unit,
+    onReset: () -> Unit
+) {
+    val isCalibrated = points.isNotEmpty()
     Spacer(modifier = Modifier.height(8.dp))
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Distances", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        Text(
-            text = if (isCalibrated) "Calibrated · $pointCount ${if (pointCount == 1) "point" else "points"}" else "Not calibrated",
-            color = if (isCalibrated) RawAmber else DimText,
-            fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
-        )
+        if (!isCalibrated) Text("Not calibrated", color = DimText, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+    if (isCalibrated) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0 until DISTANCE_CALIBRATION_SLOTS).forEach { slot ->
+                val point = points.find { it.slot == slot }
+                val label = point?.takeIf { it.realDpt > 0f }?.let { formatCalibrationCm((1000f / it.realDpt).roundToInt() / 10f) } ?: "—"
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(RawDarkBackground)
+                        .border(1.dp, if (point != null) RawAmber.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                        .clickable { onCalibratePoint(slot) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Číslo bodu tlmene, vzdialenosť výrazne; bez oddeľovača, aby sa zmestilo aj „1.65 m“
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = DimText, fontWeight = FontWeight.Normal)) { append("${slot + 1} ") }
+                            append(label)
+                        },
+                        color = if (point != null) RawAmber else DimText,
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false
+                    )
+                }
+            }
+        }
     }
     Spacer(modifier = Modifier.height(6.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -343,7 +392,7 @@ private fun DistanceCalibrationRow(pointCount: Int, onCalibrate: () -> Unit, onR
             colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.weight(1f)
-        ) { Text(if (isCalibrated) "Calibrate again" else "Calibrate distances", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        ) { Text(if (isCalibrated) "Calibrate all" else "Calibrate distances", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         if (isCalibrated) {
             SettingsButton(
                 onClick = onReset,

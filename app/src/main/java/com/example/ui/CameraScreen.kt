@@ -585,9 +585,9 @@ private fun CameraContent(
                 add = { sensor, label -> viewModel.controller.addLens(sensor, label) },
                 remove = { key -> viewModel.controller.removeLens(key) },
                 resetToAuto = { viewModel.controller.resetLensesToAuto() },
-                calibrate = { key ->
+                calibrate = { key, slot ->
                     showSettingsDialog = false
-                    viewModel.controller.startDistanceCalibration(key)
+                    viewModel.controller.startDistanceCalibration(key, slot)
                 }
             ),
             profileIo = ProfileIo(

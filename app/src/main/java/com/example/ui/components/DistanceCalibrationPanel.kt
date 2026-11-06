@@ -84,6 +84,8 @@ private fun CalibrationStep(
     onCancel: () -> Unit
 ) {
     val target = DISTANCE_CALIBRATION_TARGETS_CM[session.step]
+    // Pri prekalibrovaní jedného bodu sa ponúkne jeho doterajšia vzdialenosť
+    val initialCm = session.results.getOrNull(session.step)?.realCm ?: target
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         session.results.indices.forEach { i ->
             Box(
@@ -91,12 +93,12 @@ private fun CalibrationStep(
                     .weight(1f)
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(if (i <= session.step) RawAmber else Color.White.copy(alpha = 0.15f))
+                    .background(if (session.singleSlot?.let { it == i } ?: (i <= session.step)) RawAmber else Color.White.copy(alpha = 0.15f))
             )
         }
     }
     Text(
-        text = "${if (target == null) "Closest focus" else formatCalibrationCm(target)} · ${session.lensLabel}",
+        text = "Point ${session.step + 1}: ${if (target == null) "closest focus" else formatCalibrationCm(initialCm ?: target)} · ${session.lensLabel}",
         color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold
     )
     Text(
@@ -114,7 +116,7 @@ private fun CalibrationStep(
             color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
         )
     }
-    var input by remember(session.step) { mutableStateOf(target?.let { formatCalibrationInput(it) } ?: "") }
+    var input by remember(session.step) { mutableStateOf(initialCm?.let { formatCalibrationInput(it) } ?: "") }
     val measuredCm = input.replace(',', '.').toFloatOrNull()?.takeIf { it in 1f..10_000f }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Measured", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -131,7 +133,7 @@ private fun CalibrationStep(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         PanelButton("Cancel", primary = false, modifier = Modifier.weight(1f), onClick = onCancel)
-        PanelButton("Skip", primary = false, modifier = Modifier.weight(1f), onClick = onSkip)
+        if (session.singleSlot == null) PanelButton("Skip", primary = false, modifier = Modifier.weight(1f), onClick = onSkip)
     }
     PanelButton(
         text = "Save point",
@@ -219,7 +221,7 @@ private fun PanelButton(
     }
 }
 
-private fun formatCalibrationCm(cm: Float): String = when {
+internal fun formatCalibrationCm(cm: Float): String = when {
     cm >= 100f && cm % 100f == 0f -> "${(cm / 100f).toInt()} m"
     cm >= 100f -> String.format(Locale.US, "%.2f m", cm / 100f)
     cm % 1f == 0f -> "${cm.toInt()} cm"

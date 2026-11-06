@@ -45,7 +45,9 @@ data class DistanceCalibrationSession(
     val lensLabel: String,
     val step: Int = 0,
     val results: List<CalibrationStepResult?> = List(DISTANCE_CALIBRATION_TARGETS_CM.size) { null },
-    val error: String? = null
+    val error: String? = null,
+    /** Prekalibruje sa iba tento bod, ostatné ostanú (null = všetky body postupne). */
+    val singleSlot: Int? = null
 ) {
     val isSummary: Boolean get() = step >= results.size
 }

@@ -40,4 +40,5 @@ First public release.
 - Full backup and restore of all settings, lenses, presets and profiles.
 - Diagnostic log that can be shared from the settings.
 - Short settings: explanations sit behind "?" icons and in the guide.
+- Distance calibration points are numbered; a single point can be measured again, also at a different distance.
 - Lens calibrations are protected: resetting or replacing one asks first, and a stray tap cannot move the preview strength or the closest focus.
