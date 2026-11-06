@@ -29,7 +29,6 @@ data class CameraSensorInfo(
     val hasOis: Boolean = false,               // Optická stabilizácia (hlási telefón)
     val exposureSimScale: Float = 1f,          // Sila simulácie expozície (1 = fyzikálne presne)
     val exposureSimOffsetEv: Float = 0f,       // Posun náhľadu pri zámku oproti automatike
-    val exposureSimVignetteEv: Float = 0f,     // Stmavenie rohov pri zámku navyše
     val exposureSimCurve: FloatArray? = null,  // Tónová krivka náhľadu z kalibrácie (null = bez nej)
     val exposureSimCalEv: Float? = null        // Odchýlka fotky pri kalibrácii krivky
 )

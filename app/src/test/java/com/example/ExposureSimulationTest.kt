@@ -40,6 +40,14 @@ class ExposureSimulationTest {
     }
 
     @Test
+    fun curveNeverLiftsBlackOrBrightensHighlights() {
+        // Zámok svetlejší ako automatika v svetlách: krivka aj tak iba stmavuje, čierna ostane čierna
+        val result = ExposureSimulation.calibrate(gradient(0f), gradient(0.5f), gradient(-1.5f), 0f, 2f)
+        assertEquals(0f, result.curve[0], 0.001f)
+        result.curve.forEachIndexed { k, y -> assert(y <= k / (result.curve.size - 1f) + 1e-4f) }
+    }
+
+    @Test
     fun calibrationAtUnderexposedPhotoValues() {
         // Fotka -1 EV: náhľad pri jej hodnotách 1 × 1,5 + 0,5 = 2 EV tmavší, o 2 EV menej ďalších 3 EV
         // (stred obrazu je stredne šedý, pri väčšej podexpozícii by 8-bitové hodnoty stratili presnosť)

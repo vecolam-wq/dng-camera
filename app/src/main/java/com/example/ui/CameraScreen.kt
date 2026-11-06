@@ -1530,21 +1530,16 @@ private fun ViewfinderSurface(
             var steadySimulationEv by remember { mutableStateOf(simulationEv) }
             if (!uiState.isAeSearching || simulationEv == 0f) steadySimulationEv = simulationEv
             val animatedEv by animateFloatAsState(targetValue = steadySimulationEv, animationSpec = tween(400), label = "exposureSimulation")
-            // Vinetácia iba spolu so simuláciou (pri zámku telefón ukazuje skutočné okraje sám)
-            val simulationVignette = if (simulationActive) uiState.selectedLens?.exposureSimVignetteEv ?: 0f else 0f
-            val animatedVignette by animateFloatAsState(targetValue = simulationVignette, animationSpec = tween(400), label = "vignetteSimulation")
             // Hodnoty animácie sa sledujú cez snapshotFlow: čítanie iba vnútri SideEffect Compose nesleduje a efekt by
             // ostal visieť (napr. pri zámku, keď sa nič iné neprekresľuje)
             val currentTextureView = boundTextureView
             LaunchedEffect(currentTextureView) {
                 val tv = currentTextureView ?: return@LaunchedEffect
-                snapshotFlow { Triple(animatedEv, animatedVignette, currentCurve) }
+                snapshotFlow { animatedEv to currentCurve }
                     .distinctUntilChanged { old, new ->
-                        abs(old.first - new.first) < 0.02f && abs(old.second - new.second) < 0.02f &&
-                            (new.first != 0f || old.first == 0f) && (new.second != 0f || old.second == 0f) &&
-                            old.third === new.third
+                        abs(old.first - new.first) < 0.02f && (new.first != 0f || old.first == 0f) && old.second === new.second
                     }
-                    .collect { (ev, vignette, curve) -> ExposureSimulation.applyToView(tv, ev, vignette, curve) }
+                    .collect { (ev, curve) -> ExposureSimulation.applyToView(tv, ev, curve) }
             }
 
             // Keď je lupa zatvorená: bežné zaostrovanie a zámok AE/AF
@@ -1588,10 +1583,7 @@ private fun ViewfinderSurface(
             if (isDmfOpen) {
                 DmfLoupeView(
                     loupeSize = with(density) { loupeDiameterPx.toDp() },
-                    // Lupa: posun stredu plus vinetácia v mieste lupy
-                    exposureSimulationEv = animatedEv + animatedVignette * ExposureSimulation.radius2(
-                        effectiveLoupePoint.x, effectiveLoupePoint.y, viewWidthInt.toFloat(), viewHeightInt.toFloat()
-                    ),
+                    exposureSimulationEv = animatedEv,
                     exposureSimulationCurve = simulationCurve,
                     focusPoint = effectiveLoupePoint,
                     cropBitmap = dmfCropBitmap,

@@ -964,7 +964,6 @@ class Camera2RawController(
                 closeFocusCm = entry.closeFocusCm,
                 exposureSimScale = entry.exposureSimScale ?: 1f,
                 exposureSimOffsetEv = entry.exposureSimOffsetEv ?: 0f,
-                exposureSimVignetteEv = entry.exposureSimVignetteEv ?: 0f,
                 exposureSimCurve = entry.exposureSimCurve?.takeIf { it.size == com.example.ui.components.ExposureSimulation.CURVE_POINTS }?.toFloatArray(),
                 exposureSimCalEv = entry.exposureSimCalEv,
                 distanceCalibration = entry.distanceCalibration,
