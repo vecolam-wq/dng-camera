@@ -1899,7 +1899,7 @@ private fun AppInfoFooter(modifier: Modifier = Modifier) {
     val (version, installed) = remember {
         try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            AppInfo.shortVersion(info.versionName.orEmpty()) to
+            AppInfo.displayVersion(info.versionName.orEmpty()) to
                 SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(info.lastUpdateTime))
         } catch (_: Exception) {
             "" to ""

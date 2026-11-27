@@ -1,0 +1,50 @@
+name: Phone report
+description: Tell us how DNG Camera works on your phone, good or bad.
+title: "Phone report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These reports build the list of tested phones in the README. A short "works fine" is useful too.
+  - type: input
+    id: phone
+    attributes:
+      label: Phone model
+      placeholder: e.g. Google Pixel 8
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: e.g. 15
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DNG Camera version
+      placeholder: e.g. 0.9.0
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How does it work?
+      options:
+        - Works well
+        - Works, with some problems
+        - Shows the "no RAW support" notice
+        - Doesn't work
+    validations:
+      required: true
+  - type: input
+    id: lenses
+    attributes:
+      label: Lenses the app shows
+      placeholder: e.g. UW, 1x, 3x
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything that didn't work, looked wrong, or works differently than on other phones. A diagnostic log (Settings > General > Logs) helps with problems.

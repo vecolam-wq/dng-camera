@@ -4,6 +4,8 @@ An Android camera app that saves every photo as a single-frame RAW image (DNG) s
 
 Photos are saved to `DCIM/DNG Camera`.
 
+> **Beta.** DNG Camera works well on the phones it was tested on (see [Tested phones](#tested-phones)), but Android phones differ a lot in what their cameras allow. If something doesn't work on yours, please [tell us which phone it is](../../issues/new/choose). Reports that it works are welcome too.
+
 ## Features
 
 - **RAW only.** Each shot is one DNG frame with the phone's color calibration and lens metadata.
@@ -26,9 +28,38 @@ Photos are saved to `DCIM/DNG Camera`.
 
 Not every phone does. Some allow RAW only in their own camera app. To check your phone, install a Camera2 info app such as *Camera2 API Probe* and look for `RAW` in the capabilities of a back camera. If no camera on the phone provides RAW, DNG Camera shows a notice instead of the viewfinder.
 
+## Tested phones
+
+| Phone | Android | Notes |
+|---|---|---|
+| Samsung Galaxy S23 | TODO | All features. Telephoto through the main camera (see [Samsung phones](#samsung-phones)). |
+| Honor TODO | TODO | TODO |
+
+Your phone isn't listed? Try it and [send a phone report](../../issues/new/choose).
+
+## Known limitations
+
+- Some phones give RAW images only to their own camera app. DNG Camera then shows a notice instead of the viewfinder.
+- RAW files are large and need a RAW editor. Some gallery apps show only a small preview of a DNG.
+- The viewfinder can show how dark or bright the photo will come out, but only approximately. In the 1:1 loupe this works on Android 13 and newer.
+- Focus distances are only as accurate as the data the phone reports. Calibrating each lens in *Settings > Lenses* makes them more precise.
+- Not tested on tablets and foldable phones.
+
 ## Install
 
 Download the APK from [Releases](../../releases) and open it on your phone. Android asks you to allow installing apps from that source. The app installs as `com.vecolam.dngcamera`.
+
+Beta versions are marked as *pre-release* on GitHub. Updates install over the previous version and keep your settings.
+
+### Verify the APK
+
+Every release is signed with the same key. To check that an APK really comes from this project, compare its signing certificate with this SHA-256 fingerprint:
+
+```
+F6:D8:68:52:2D:97:95:06:58:A3:EE:B3:FF:35:2E:5E:CF:67:B7:ED:40:77:5F:7C:E5:8D:EE:0D:83:AE:96:57
+```
+
+Package name: `com.vecolam.dngcamera`. On a phone you can use [AppVerifier](https://github.com/soupslurpr/AppVerifier); on a computer with the Android SDK, run `apksigner verify --print-certs dngcamera-X.Y.Z.apk`.
 
 ## Samsung phones
 
@@ -58,4 +89,5 @@ DNG Camera was designed and tested by Vecolam and written with the help of AI co
 
 ## Feedback
 
-Please report bugs and ideas in [Issues](../../issues). A diagnostic log from *Settings > General > Logs* helps a lot.
+- **Bugs and phone reports:** [Issues](../../issues/new/choose). Please include your phone model and Android version. A diagnostic log from *Settings > General > Logs* helps a lot.
+- **Questions and ideas:** [Discussions](../../discussions).

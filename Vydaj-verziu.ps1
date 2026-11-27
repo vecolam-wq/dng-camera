@@ -19,7 +19,10 @@ $gradle = Get-Content 'app/build.gradle.kts' -Raw
 if ($gradle -notmatch 'versionName\s*=\s*"(\d+\.\d+\.\d+)"') { Stop-WithMessage 'V app/build.gradle.kts chyba versionName v tvare 1.2.3.' }
 $version = $Matches[1]
 $tag = "v$version"
-Write-Host "Verzia: $version" -ForegroundColor Cyan
+# Verzie 0.x.y su beta: na GitHube sa oznacia ako pre-release a v nazve maju (beta)
+$isBeta = $version.StartsWith('0.')
+$title = if ($isBeta) { "DNG Camera $version (beta)" } else { "DNG Camera $version" }
+Write-Host "Verzia: $version$(if ($isBeta) { ' (beta, pre-release)' })" -ForegroundColor Cyan
 
 # 2. Text vydania z CHANGELOG.md (sekcia "## [verzia]" az po dalsiu "## ")
 $changelog = Get-Content 'CHANGELOG.md' -Raw
@@ -68,6 +71,8 @@ if ($answer -ne 'a') { Write-Host 'Nic sa nezverejnilo.'; exit 0 }
 git tag -a $tag -m "DNG Camera $version"
 git push origin HEAD $tag
 if ($LASTEXITCODE -ne 0) { Stop-WithMessage 'Push zlyhal.' }
-gh release create $tag $apk --title "DNG Camera $version" --notes-file $notesFile
+$releaseArgs = @($tag, $apk, '--title', $title, '--notes-file', $notesFile)
+if ($isBeta) { $releaseArgs += '--prerelease' }
+gh release create @releaseArgs
 if ($LASTEXITCODE -ne 0) { Stop-WithMessage 'Vytvorenie Release zlyhalo. Znacka je uz na GitHube, Release sa da dokoncit na webe.' }
 Write-Host "Zverejnene: $tag" -ForegroundColor Green

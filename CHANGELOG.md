@@ -4,9 +4,9 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
-## [1.0.0]
+## [0.9.0]
 
-First public release.
+First public beta. DNG Camera has been tested on only a few phones so far; please report how it works on yours.
 
 ### Capture
 - Single-frame RAW photos saved as DNG to `DCIM/DNG Camera`, with the phone's color calibration and lens metadata.
@@ -40,5 +40,6 @@ First public release.
 - Full backup and restore of all settings, lenses, presets and profiles.
 - Diagnostic log that can be shared from the settings.
 - Short settings: explanations sit behind "?" icons and in the guide.
+- The version in Settings shows "beta"; bug and phone report forms on GitHub.
 - Distance calibration points are numbered; a single point can be measured again, also at a different distance.
 - Lens calibrations are protected: resetting or replacing one asks first, and a stray tap cannot move the preview strength or the closest focus.

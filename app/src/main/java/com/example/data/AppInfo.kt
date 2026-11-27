@@ -15,4 +15,7 @@ object AppInfo {
 
     /** 1.0.0 → 1.0 (nulová opravná verzia sa nepíše), 1.2.3 ostane. */
     fun shortVersion(version: String): String = version.replace(Regex("""^(\d+\.\d+)\.0$"""), "$1")
+
+    /** Verzia pre používateľa: beta (0.x.y) celá a s označením, aby sa zhodovala s hlásením chyby. */
+    fun displayVersion(version: String): String = if (version.startsWith("0.")) "$version beta" else shortVersion(version)
 }
