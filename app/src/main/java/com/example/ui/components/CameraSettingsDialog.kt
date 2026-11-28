@@ -1993,7 +1993,7 @@ private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.Tune,
         title = "1:1 loupe and manual focus",
-        summary = "Tap 1:1 next to the shutter to magnify a small part of the image. Autofocus turns off, the lens stays where it is and the ring focuses by hand. Lenses without autofocus don't have 1:1.\n\n• Turn the ring around the loupe: moves the focus. A soft tick means the end of the range.\n• Tap inside the loupe: autofocus on the small area at its exact center, then autofocus turns off again. The metering point does not change.\n• Hold, then drag the loupe: moves it to another subject.\n• Tap outside the loupe or tap 1:1 again: closes it. Your focus stays until you tap the viewfinder or press AUTO."
+        summary = "Tap 1:1 next to the shutter to magnify a small part of the image. In AUTO the loupe keeps focusing by itself until you tap inside it or turn the ring. After a tap in the viewfinder or a long press, the focus stays where it is. Lenses without autofocus don't have 1:1.\n\n• Turn the ring around the loupe: focuses by hand. A soft tick means the end of the range.\n• Tap inside the loupe: autofocus on the small area at its exact center, then the focus holds. Exposure is measured there too, unless it is locked or set by hand.\n• Hold, then drag the loupe: moves it to another subject.\n• Tap outside the loupe or tap 1:1 again: closes it. Your focus stays until you tap the viewfinder or press AUTO."
     )
     Spacer(modifier = Modifier.height(10.dp))
     GuideCard(
