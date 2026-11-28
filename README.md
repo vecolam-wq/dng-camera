@@ -33,7 +33,7 @@ Not every phone does. Some allow RAW only in their own camera app. To check your
 | Phone | Android | Notes |
 |---|---|---|
 | Samsung Galaxy S23 | TODO | All features. Telephoto through the main camera (see [Samsung phones](#samsung-phones)). |
-| Honor TODO | TODO | TODO |
+| HONOR 400 Lite | 16 | Ultra-wide and main camera. |
 
 Your phone isn't listed? Try it and [send a phone report](../../issues/new/choose).
 
