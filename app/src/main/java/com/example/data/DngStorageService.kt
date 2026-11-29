@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
+import android.util.Size
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -81,11 +82,31 @@ class DngStorageService(private val context: Context) {
             Log.d(TAG, "Writing DNG: model=${Build.MODEL}, make=${Build.MANUFACTURER}, rotation=$photoRotation°, exifTag=$exifOrientation")
 
             // 1. Zápis surových dát pomocou DngCreator (plná matica bez orezania a As-Shot WB)
+            // Telefón môže hlásiť iný rozsah hodnôt, než aký naozaj posiela (RawLevelFix); vtedy sa dáta prepočítajú
+            val blackLevel = characteristics.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN)?.getOffsetForIndex(0, 0) ?: 0
+            val whiteLevel = characteristics.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL) ?: 0
+            val levelScale = try {
+                RawLevelFix.scaleFor(RawLevelFix.sample(image), blackLevel, whiteLevel)
+            } catch (e: Exception) {
+                Log.w(TAG, "RAW level check failed", e)
+                1
+            }
+            if (levelScale != 1) {
+                CameraDiagnostics.log(
+                    "RAW_LEVELS",
+                    "Data do not match the reported levels (black $blackLevel, white $whiteLevel): values scaled ×$levelScale"
+                )
+            }
             FileOutputStream(tempFile).use { fos ->
                 DngCreator(characteristics, captureResult).use { dngCreator ->
                     dngCreator.setOrientation(exifOrientation)
                     dngCreator.setDescription("DNG Camera DNG")
-                    dngCreator.writeImage(fos, image)
+                    if (levelScale == 1) {
+                        dngCreator.writeImage(fos, image)
+                    } else {
+                        val data = RawLevelFix.scaled(image, levelScale, whiteLevel)
+                        dngCreator.writeByteBuffer(fos, Size(image.width, image.height), data, 0)
+                    }
                 }
             }
 
