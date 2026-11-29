@@ -32,7 +32,7 @@ Not every phone does. Some allow RAW only in their own camera app. To check your
 
 | Phone | Android | Notes |
 |---|---|---|
-| Samsung Galaxy S23 | 17 | All features. Telephoto through the main camera (see [Samsung phones](#samsung-phones)). |
+| Samsung Galaxy S23 | 17 | Ultra-wide, main camera and telephoto. |
 | HONOR 400 Lite | 16 | Ultra-wide and main camera. |
 | Huawei P30 | 10 | Ultra-wide and telephoto. The main camera doesn't provide RAW to other apps. |
 
@@ -62,19 +62,12 @@ F6:D8:68:52:2D:97:95:06:58:A3:EE:B3:FF:35:2E:5E:CF:67:B7:ED:40:77:5F:7C:E5:8D:EE
 
 Package name: `com.vecolam.dngcamera`. On a phone you can use [AppVerifier](https://github.com/soupslurpr/AppVerifier); on a computer with the Android SDK, run `apksigner verify --print-certs dngcamera-X.Y.Z.apk`.
 
-## Samsung phones
-
-Samsung opens some cameras only to apps with specific package names. One example is the separate telephoto sensor (ID 52) on the Galaxy S23. The APK in Releases doesn't get these hidden sensors. On the Galaxy S23 it still uses the telephoto, as physical camera 6 of the main camera.
-
-The source can also build a version with the package name `com.samsung.android.ruler`, which Samsung allows to open the hidden sensors. That version isn't published. It can't be installed next to Samsung's own Quick Measure app, which uses the same package name.
-
 ## Build from source
 
 You need Android Studio or the Android SDK with JDK 17 or newer.
 
 ```bash
-./gradlew assembleDebug -PneutralId     # build used for Releases
-./gradlew assembleDebug                 # Samsung package name
+./gradlew assembleDebug -PneutralId     # the app as published in Releases
 ./gradlew testDebugUnitTest             # unit tests (Robolectric)
 ```
 
