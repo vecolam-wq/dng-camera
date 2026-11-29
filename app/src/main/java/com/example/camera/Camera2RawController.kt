@@ -309,6 +309,7 @@ class Camera2RawController(
                 viewfinderMinBrightness = minBrightness,
                 idleSleepSeconds = preferences.getIdleSleepSeconds(),
                 fontSizeStep = preferences.getFontSizeStep().coerceIn(0, FONT_SIZE_SCALES.lastIndex),
+                screenRotation = preferences.getScreenRotation().coerceIn(0, 2),
                 shakeWarning = preferences.getShakeWarning(),
                 exposureDisplay = preferences.getExposureDisplay(),
                 isViewfinderBrightnessLocked = preferences.isViewfinderBrightnessLocked(),
@@ -3587,6 +3588,13 @@ class Camera2RawController(
             "Lens ${lens.label}: safe ${CameraUtils.formatExposureSeconds(safeNs)}, time ${state.exposureTimeNs?.let { CameraUtils.formatExposureSeconds(it) } ?: "-"} -> " +
                 (target?.let { "preset ${it.slot} '${it.name}'" + if (it == safePreset) "" else " (no safe preset)" } ?: "limits cleared")
         )
+    }
+
+    fun setScreenRotation(mode: Int) {
+        val clamped = mode.coerceIn(0, 2)
+        preferences.setScreenRotation(clamped)
+        _uiState.update { it.copy(screenRotation = clamped) }
+        CameraDiagnostics.log("SETTINGS", "Screen rotation: ${listOf("auto", "portrait", "landscape")[clamped]}")
     }
 
     fun setFontSizeStep(step: Int) {

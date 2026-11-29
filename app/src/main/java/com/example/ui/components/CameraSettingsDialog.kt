@@ -236,6 +236,8 @@ fun CameraSettingsDialog(
     onChangeIdleSleepSeconds: (Int) -> Unit = {},
     fontSizeStep: Int = 0,
     onChangeFontSizeStep: (Int) -> Unit = {},
+    screenRotation: Int = 0,
+    onChangeScreenRotation: (Int) -> Unit = {},
     shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
     onChangeShakeWarning: (ShakeWarningSettings) -> Unit = {},
     exposureDisplay: ExposureDisplaySettings = ExposureDisplaySettings(),
@@ -509,6 +511,8 @@ fun CameraSettingsDialog(
                             onChangeIdleSleepSeconds = onChangeIdleSleepSeconds,
                             fontSizeStep = fontSizeStep,
                             onChangeFontSizeStep = onChangeFontSizeStep,
+                            screenRotation = screenRotation,
+                            onChangeScreenRotation = onChangeScreenRotation,
                             lenses = lenses,
                             shakeWarning = shakeWarning,
                             onChangeShakeWarning = onChangeShakeWarning,
@@ -1698,6 +1702,8 @@ private fun ColumnScope.GeneralTab(
     onChangeIdleSleepSeconds: (Int) -> Unit = {},
     fontSizeStep: Int = 0,
     onChangeFontSizeStep: (Int) -> Unit = {},
+    screenRotation: Int = 0,
+    onChangeScreenRotation: (Int) -> Unit = {},
     lenses: List<CameraSensorInfo> = emptyList(),
     shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
     onChangeShakeWarning: (ShakeWarningSettings) -> Unit = {},
@@ -1775,6 +1781,23 @@ private fun ColumnScope.GeneralTab(
             isSelected = { it == fontSizeStep },
             label = { listOf("Normal", "Large")[it] },
             onClick = onChangeFontSizeStep,
+            spread = true
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsCard(verticalPadding = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Screen rotation", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            HelpHint("Screen rotation", HelpTexts.SCREEN_ROTATION)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        ChipRow(
+            items = listOf(0, 1, 2),
+            isSelected = { it == screenRotation },
+            label = { listOf("Auto", "Portrait", "Landscape")[it] },
+            onClick = onChangeScreenRotation,
             spread = true
         )
         Spacer(modifier = Modifier.height(6.dp))

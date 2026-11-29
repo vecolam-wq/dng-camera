@@ -251,6 +251,9 @@ class CameraPreferences(context: Context) {
     fun getIdleSleepSeconds(): Int = prefs.getInt("idle_sleep_seconds", 120)
     fun getFontSizeStep(): Int = prefs.getInt("font_size_step", 0)
     fun setFontSizeStep(value: Int) = prefs.edit().putInt("font_size_step", value).apply()
+    /** Otáčanie obrazovky: 0 = podľa polohy telefónu, 1 = stále na výšku, 2 = stále na šírku. */
+    fun getScreenRotation(): Int = prefs.getInt("screen_rotation", 0)
+    fun setScreenRotation(value: Int) = prefs.edit().putInt("screen_rotation", value).apply()
     fun getExposureDisplay(): com.example.camera.ExposureDisplaySettings = com.example.camera.ExposureDisplaySettings(
         warningThresholdEv = prefs.getFloat("ev_warning_threshold", 1.0f).coerceIn(0.5f, 3.0f),
         simulateInViewfinder = prefs.getBoolean("exposure_simulation", false)

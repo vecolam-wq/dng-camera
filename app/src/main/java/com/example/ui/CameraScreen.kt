@@ -209,6 +209,15 @@ fun CameraScreen(
 ) {
     val fontStep by viewModel.uiState.collectAsStateWithLifecycle()
     val scale = FONT_SIZE_SCALES.getOrElse(fontStep.fontSizeStep) { 1f }
+    // Otáčanie obrazovky z nastavení; orientácia fotky sa ráta zvlášť zo senzora polohy, nezávisle od tohto
+    val activity = LocalContext.current as? android.app.Activity
+    LaunchedEffect(fontStep.screenRotation) {
+        activity?.requestedOrientation = when (fontStep.screenRotation) {
+            1 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            2 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        }
+    }
     val density = LocalDensity.current
     CompositionLocalProvider(
         LocalDensity provides Density(density.density, density.fontScale * scale),
@@ -631,6 +640,8 @@ private fun CameraContent(
             idleSleepSeconds = uiState.idleSleepSeconds,
             onChangeIdleSleepSeconds = { viewModel.controller.setIdleSleepSeconds(it) },
             fontSizeStep = uiState.fontSizeStep,
+            screenRotation = uiState.screenRotation,
+            onChangeScreenRotation = { viewModel.controller.setScreenRotation(it) },
             shakeWarning = uiState.shakeWarning,
             onChangeShakeWarning = { viewModel.controller.setShakeWarning(it) },
             exposureDisplay = uiState.exposureDisplay,

@@ -232,6 +232,8 @@ data class CameraUiState(
     val idleSleepSeconds: Int = 120,
     /** Veľkosť písma v celej aplikácii: index do FONT_SIZE_SCALES, 0 = pôvodná. */
     val fontSizeStep: Int = 0,
+    /** Otáčanie obrazovky: 0 = auto, 1 = na výšku, 2 = na šírku (orientácia fotky sa ráta zvlášť zo senzora). */
+    val screenRotation: Int = 0,
     val shakeWarning: ShakeWarningSettings = ShakeWarningSettings(),
     val exposureDisplay: ExposureDisplaySettings = ExposureDisplaySettings(),
     /** Odchýlka expozície fotky od merania telefónu (EV), číselne. */

@@ -11,6 +11,7 @@ internal object HelpTexts {
     const val TIMER = "The timer button next to the flash cycles OFF → custom → 2 s → 5 s → 10 s. This sets the custom time. It works with single shots, AEB, burst and focus bracketing."
     const val TIMELAPSE = "Each frame is a RAW DNG with locked exposure and focus. Recording stops at 95 % storage use."
     const val IDLE = "Without a touch for this long the screen dims, 30 s later the camera sleeps. Tap or press a volume button to wake it. Timelapse, the self-timer and running captures are never interrupted."
+    const val SCREEN_ROTATION = "Auto turns the app with the phone. Portrait or Landscape keeps the screen layout fixed; Landscape still flips when you turn the phone upside down. Photos always get the right orientation from the motion sensor, whatever you choose."
     const val BRIGHTNESS = "Locked: the screen always uses this brightness. Unlocked: the minimum applies only in the dark, in bright light the automatic brightness takes over."
     const val LOW_LIGHT = "When the scene is too dark, a button in the viewfinder opens another camera app, for example its night mode."
     const val SHAKE = "A red icon in the viewfinder shows when the shutter is slower than is safe to hold by hand. Tap it to switch to the nearest preset with a safe time, or to full auto. The safe time comes from the focal length; lenses with optical stabilization get a longer one."
@@ -28,6 +29,7 @@ internal object HelpTexts {
         "Self-timer" to TIMER,
         "Timelapse" to TIMELAPSE,
         "Screen brightness" to BRIGHTNESS,
+        "Screen rotation" to SCREEN_ROTATION,
         "Dim and sleep" to IDLE,
         "Shake warning" to SHAKE,
         "Exposure warning" to EXPOSURE_WARNING,
