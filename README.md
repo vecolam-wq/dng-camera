@@ -34,6 +34,7 @@ Not every phone does. Some allow RAW only in their own camera app. To check your
 |---|---|---|
 | Samsung Galaxy S23 | 17 | All features. Telephoto through the main camera (see [Samsung phones](#samsung-phones)). |
 | HONOR 400 Lite | 16 | Ultra-wide and main camera. |
+| Huawei P30 | 10 | Ultra-wide and telephoto. The main camera doesn't provide RAW to other apps. |
 
 Your phone isn't listed? Try it and [send a phone report](../../issues/new/choose).
 
