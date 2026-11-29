@@ -16,7 +16,7 @@ Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW pho
 
 ## Build and install
 - `gradlew.bat assembleDebug` builds `app/build/outputs/apk/debug/app-debug.apk`.
-- `Nahraj-do-telefonu.bat` (or `gradlew.bat installDebug`) installs it on a phone connected by USB or wireless debugging and launches it.
+- `Nahraj-do-telefonu.bat` builds the public app (`-PneutralId`) and installs it with `adb -s <serial> install -r` on every connected phone (USB or wireless debugging), then launches it. The Samsung-ID variant is no longer used.
 - Gradle 9.3.1 wrapper, AGP 9.1.1, JDK from Android Studio (`JAVA_HOME` = Studio `jbr`). `local.properties` points to `%LOCALAPPDATA%\Android\Sdk`.
 - adb: `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` (not on PATH).
 - Unit tests: `gradlew.bat testDebugUnitTest` (Robolectric).
