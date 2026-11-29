@@ -37,6 +37,21 @@ class LensConfigTest {
     )
 
     @Test
+    fun onlyUltraWideWithRawIsStillCalledUw() {
+        // Ako Huawei P30: RAW dáva iba ultraširoký objektív, hlavný (logická 0) nie
+        val p30 = listOf(
+            sensor("0", 26f, logical = true, public = true, raw = false),
+            sensor("1", 17f, front = true, public = true, raw = false),
+            sensor("2", 26f, public = true, raw = false),
+            sensor("3", 11f, public = true),
+            sensor("4", 56f, public = true, raw = false)
+        )
+        val lenses = LensConfig.autoAssign(p30)
+        assertEquals(listOf("UW"), lenses.map { it.label })
+        assertEquals("3", lenses.single().cameraId)
+    }
+
+    @Test
     fun s23GetsDirectTelephotoWithoutKnowingTheBrand() {
         val lenses = LensConfig.autoAssign(s23)
 

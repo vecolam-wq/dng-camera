@@ -40,6 +40,8 @@ First public beta. DNG Camera has been tested on only a few phones so far; pleas
 - Full backup and restore of all settings, lenses, presets and profiles.
 - Diagnostic log that can be shared from the settings.
 - Short settings: explanations sit behind "?" icons and in the guide.
+- A lens that gives no image is hidden and the app returns to a working one instead of freezing. Adding a sensor without RAW asks first.
+- When only the ultra-wide lens provides RAW, it is still called UW, not 1x.
 - Correct colors on phones that report wrong RAW levels (e.g. Huawei P30: photos came out dark and green).
 - The version in Settings shows "beta"; bug and phone report forms on GitHub.
 - Distance calibration points are numbered; a single point can be measured again, also at a different distance.

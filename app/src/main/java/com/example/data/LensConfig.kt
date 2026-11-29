@@ -92,12 +92,15 @@ object LensConfig {
         val usable = sensors.filter { it.hasRaw }
         val back = usable.filter { !it.isFront }
         val main = back.firstOrNull { it.isPublic } ?: back.firstOrNull()
+        // Názvy (UW, 1x, 3x) podľa hlavného fotoaparátu telefónu, aj keď ten RAW nedáva: inak by sa jediný
+        // objektív s RAW (napr. ultraširoký) volal 1x
+        val phoneMain = sensors.filter { !it.isFront }.let { all -> all.firstOrNull { it.isPublic } ?: all.firstOrNull() }
         // Pri nekalibrovaných snímačoch dioptrie nie sú vzdialenosť, nedajú sa medzi objektívmi porovnávať
         val bestFocusDpt = back.filter { it.hasRealDistances }.maxOfOrNull { it.minFocusDpt } ?: 0f
         val entries = mutableListOf<LensEntry>()
 
         if (main != null) {
-            val mainEq = main.equivalentMm
+            val mainEq = phoneMain?.equivalentMm?.takeIf { it > 0f } ?: main.equivalentMm
             val groups = mutableListOf<MutableList<SensorSpec>>()
             for (s in back.sortedBy { it.equivalentMm }) {
                 val group = groups.lastOrNull()?.takeIf { sameLens(it.first().equivalentMm, s.equivalentMm) }

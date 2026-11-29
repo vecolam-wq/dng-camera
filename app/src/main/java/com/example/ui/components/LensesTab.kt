@@ -95,6 +95,14 @@ internal fun LensesTab(
 ) {
     var action by remember { mutableStateOf<LensAction?>(null) }
     val entries = remember(lenses) { io.entries() }
+    // Snímač bez RAW môže zamrznúť alebo dať zlé fotky: pred pridaním sa appka opýta
+    fun afterRawCheck(sensor: SensorSpec, next: () -> LensAction) {
+        action = if (sensor.hasRaw) next() else LensAction.Confirm(
+            "Sensor ${sensor.id} doesn't report RAW",
+            "DNG Camera takes only RAW photos. This sensor may give no image, freeze, or save wrong photos. Add it anyway?",
+            "Add anyway", danger = true
+        ) { action = next() }
+    }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionHeader("MY LENSES", first = true)
@@ -177,10 +185,9 @@ internal fun LensesTab(
             isPicking = a.pickFor != null,
             onPick = { sensor ->
                 val target = a.pickFor
-                action = if (target != null) {
-                    LensAction.Edit(target.copy(cameraId = sensor.id, parentId = sensor.parentId))
-                } else {
-                    LensAction.Name(sensor)
+                afterRawCheck(sensor) {
+                    if (target != null) LensAction.Edit(target.copy(cameraId = sensor.id, parentId = sensor.parentId))
+                    else LensAction.Name(sensor)
                 }
             },
             onClose = { action = a.pickFor?.let { LensAction.Edit(it) } }
@@ -209,7 +216,7 @@ internal fun LensesTab(
                 confirmLabel = "Find",
                 onConfirm = {
                     val sensor = io.specForId(idText)
-                    if (sensor != null) action = LensAction.Name(sensor)
+                    if (sensor != null) afterRawCheck(sensor) { LensAction.Name(sensor) }
                     else error = "This phone has no sensor with ID “${idText.trim()}”."
                 },
                 onDismiss = { action = null }

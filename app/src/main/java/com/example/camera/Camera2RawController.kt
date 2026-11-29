@@ -209,6 +209,12 @@ class Camera2RawController(
     @Volatile private var lastFrameAtMs = 0L
     @Volatile private var lastPreviewExposureMs = 0L
     @Volatile private var cameraReopenAttempts = 0
+    /** Posledný objektív, z ktorého prišiel obraz; naň sa appka vráti, keď iný objektív obraz nedá. */
+    @Volatile private var lastWorkingLensKey: String? = null
+    /** Oznam, ktorý sa ukáže až s prvým obrazom náhľadu (otvorenie kamery staré hlásenia maže). */
+    @Volatile private var pendingLensNotice: String? = null
+    /** Kamera, ktorá sa práve otvára; chyba neskôr zatvorenej kamery sa tak nepovažuje za chybu novej. */
+    @Volatile private var openingCameraId: String? = null
     private var cameraRecoveryJob: Job? = null
     private var frameWatchdogJob: Job? = null
     private var activeLens: CameraSensorInfo? = null
@@ -1204,6 +1210,7 @@ class Camera2RawController(
         if (previewSurface == null || cameraRecoveryJob?.isActive == true) return
         if (cameraReopenAttempts >= MAX_CAMERA_REOPEN_ATTEMPTS) {
             CameraDiagnostics.log("CAMERA_RECOVERY", "Giving up recovery after $cameraReopenAttempts attempts: $reason")
+            if (fallBackToWorkingLens()) return
             _uiState.update { it.copy(errorMessage = "The camera stopped responding. Reopen the app.") }
             return
         }
@@ -1214,6 +1221,29 @@ class Camera2RawController(
             delay(500L * attempt)
             if (previewSurface != null) reopenCurrentCamera()
         }
+    }
+
+    /**
+     * Objektív nedal obraz ani po opakovanom otvorení (telefón napr. nedáva RAW z tohto snímača): skryje sa
+     * a appka sa vráti na posledný objektív, ktorý fungoval, alebo na iný viditeľný. Vráti false, ak iný nie je.
+     */
+    private fun fallBackToWorkingLens(): Boolean {
+        val state = _uiState.value
+        val failed = state.selectedLens ?: return false
+        // Najprv objektív, ktorý už fungoval, inak prvý iný viditeľný (po štarte appky na nefunkčnom objektíve)
+        val others = state.availableLenses.filter { it.isVisible && it.uniqueKey != failed.uniqueKey }
+        val fallback = others.find { it.uniqueKey == lastWorkingLensKey } ?: others.firstOrNull() ?: return false
+        CameraDiagnostics.log("CAMERA_RECOVERY", "Lens ${failed.label} (sensor ${failed.id}) gives no image: hidden, back to ${fallback.label}")
+        cameraReopenAttempts = 0
+        pendingLensNotice = "${failed.label} gives no image on this phone and was hidden. You can turn it on again in Settings > Lenses."
+        preferences.getLensEntries()?.let { entries ->
+            preferences.setLensEntries(entries.map { if (it.key == failed.uniqueKey) it.copy(enabled = false) else it })
+        }
+        _uiState.update { s ->
+            s.copy(availableLenses = s.availableLenses.map { if (it.uniqueKey == failed.uniqueKey) it.copy(isVisible = false) else it })
+        }
+        selectLens(fallback)
+        return true
     }
 
     private fun startFrameWatchdog() {
@@ -1358,6 +1388,7 @@ class Camera2RawController(
         onFail: (() -> Unit)?
     ) {
         try {
+            openingCameraId = cameraIdToOpen
             cameraManager.openCamera(cameraIdToOpen, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
                     cameraDevice = camera
@@ -1374,10 +1405,10 @@ class Camera2RawController(
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
-                    val wasCurrent = cameraDevice == camera || cameraDevice == null
+                    val wasCurrent = cameraDevice == camera || (cameraDevice == null && camera.id == openingCameraId)
                     camera.close()
                     if (cameraDevice == camera) cameraDevice = null
-                    CameraDiagnostics.log("CAMERA_RECOVERY", "Camera ${camera.id} error, code $error")
+                    CameraDiagnostics.log("CAMERA_RECOVERY", "Camera ${camera.id} error, code $error${if (wasCurrent) "" else " (already replaced, ignored)"}")
                     if (onFail != null) {
                         onFail()
                     } else if (wasCurrent) {
@@ -1523,6 +1554,11 @@ class Camera2RawController(
             lastFrameAtMs = System.currentTimeMillis()
             lastPreviewExposureMs = measuredExpTime / 1_000_000L
             cameraReopenAttempts = 0
+            activeLens?.uniqueKey?.let { if (it != lastWorkingLensKey) lastWorkingLensKey = it }
+            pendingLensNotice?.let { notice ->
+                pendingLensNotice = null
+                _uiState.update { it.copy(errorMessage = notice) }
+            }
             val measuredIso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: 100
             val afState = result.get(CaptureResult.CONTROL_AF_STATE)
             val aeState = result.get(CaptureResult.CONTROL_AE_STATE)
