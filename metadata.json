@@ -1,6 +1,0 @@
-{
-  "name": "DNG Camera",
-  "description": "Android camera app that saves single-frame DNG RAW photos via the Camera2 API, without extra processing or compression",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

@@ -1,16 +1,21 @@
+# Build output
 .gradle/
 .kotlin/
 build/
-app/build/
-local.properties
-.env
-.idea/
-*.iml
 captures/
 .externalNativeBuild/
 .cxx/
-*.jks
-srcnew/
-app/srczaloha/
-keystore.env
 dist/
+
+# Local machine and IDE
+local.properties
+.idea/
+*.iml
+
+# Signing key and its passwords: never in git
+*.jks
+*.keystore
+keystore.env
+
+# Notes for the AI coding assistant
+CLAUDE.md
