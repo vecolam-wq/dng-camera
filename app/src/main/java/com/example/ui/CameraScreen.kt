@@ -2220,6 +2220,34 @@ private fun ShakeWarningButton(visible: Boolean, onClick: () -> Unit, modifier: 
 
 private val ShakeRed = Color(0xFFFF3B30)
 
+/**
+ * Ponúkne ostatné fotoaparáty v telefóne a spustí vybraný ako z plochy (posledný objektív a režim).
+ * Požiadavka „odfoť fotku“ by napr. GCam otvorila s prednou kamerou alebo otočeným hľadáčikom.
+ */
+private fun openOtherCameraApp(context: Context) {
+    try {
+        val pm = context.packageManager
+        val launchIntents = pm.queryIntentActivities(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), 0)
+            .map { it.activityInfo.packageName }
+            .distinct()
+            .filter { it != context.packageName }
+            .mapNotNull { pm.getLaunchIntentForPackage(it) }
+        when (launchIntents.size) {
+            0 -> context.startActivity(
+                Intent.createChooser(
+                    Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    "Open camera app"
+                )
+            )
+            1 -> context.startActivity(launchIntents.first())
+            else -> context.startActivity(
+                Intent.createChooser(launchIntents.first(), "Open camera app")
+                    .putExtra(Intent.EXTRA_INITIAL_INTENTS, launchIntents.drop(1).toTypedArray())
+            )
+        }
+    } catch (_: Exception) {}
+}
+
 /** Diskrétne tlačidlo inej kamery pri silnej podexpozícii. */
 @Composable
 private fun LowLightShortcutButton(visible: Boolean, modifier: Modifier = Modifier) {
@@ -2237,12 +2265,7 @@ private fun LowLightShortcutButton(visible: Boolean, modifier: Modifier = Modifi
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
-                    try {
-                        val cameraIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(Intent.createChooser(cameraIntent, "Open camera app"))
-                    } catch (_: Exception) {}
+                    openOtherCameraApp(context)
                 }
         ) {
             Box(
