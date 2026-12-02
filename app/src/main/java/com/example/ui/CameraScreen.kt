@@ -1875,8 +1875,7 @@ private fun ActivePresetLabel(
                 Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xF01C1C1E))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1C1C1E))
                         .width(IntrinsicSize.Max)
                         .padding(vertical = 4.dp)
                 ) {
