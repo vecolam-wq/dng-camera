@@ -103,7 +103,7 @@ class LoupeFocusCheck(private val clock: () -> Long = System::currentTimeMillis)
         /** The final sharpness must reach this share of the best one seen during the search. */
         const val SHARP_SHARE = 0.85f
         /** The best sharpness must be at least this much above the worst one, otherwise there is nothing to compare. */
-        const val MIN_CONTRAST_CHANGE = 1.15f
+        const val MIN_CONTRAST_CHANGE = 1.3f
         const val MIN_FINAL_SAMPLES = 2
 
         fun evaluate(search: List<Float>, final: List<Float>): Evaluation {

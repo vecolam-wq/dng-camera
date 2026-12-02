@@ -108,9 +108,13 @@ class Camera2RawController(
         private const val LOUPE_CHECK_SETTLE_MS = 150L
         private const val LOUPE_CHECK_FINAL_MS = 250L
         private const val DMF_CHECK_DELAY_MS = 500L
-        /** How close to the closest focus limit a focus is no longer confirmed. */
+        /**
+         * How close to the closest focus limit a focus is no longer confirmed. The lens often stops a bit before the
+         * calibrated limit (Honor 1x: limit 14.3 dpt, lens end 14.0 dpt), so the margin is a share of the limit.
+         */
         private const val CLOSEST_FOCUS_TOLERANCE_DPT = 0.05f
-        /** Od stlmenia obrazovky po uspanie kamery. */
+        private const val CLOSEST_FOCUS_TOLERANCE_SHARE = 0.05f
+        /** From dimming the screen to putting the camera to sleep. */
         private const val IDLE_DIM_TO_SLEEP_MS = 30_000L
         /** How often, during an exception (timelapse, self-timer, capture), it is checked whether it has ended. */
         private const val IDLE_EXEMPT_RECHECK_MS = 5_000L
@@ -2192,7 +2196,7 @@ class Camera2RawController(
         if (!_uiState.value.isFocused) return false
         val limit = getMaxFocusDistance()
         val dist = lastFocusDistance ?: return true
-        val atLimit = limit > 0f && dist >= limit - CLOSEST_FOCUS_TOLERANCE_DPT
+        val atLimit = limit > 0f && dist >= limit * (1f - CLOSEST_FOCUS_TOLERANCE_SHARE) - CLOSEST_FOCUS_TOLERANCE_DPT
         if (atLimit) CameraDiagnostics.log("AF_RESULT", "[camera ${cameraDevice?.id}] focused at $dist dpt, at the closest focus limit $limit dpt: shown as not focused")
         return !atLimit
     }
