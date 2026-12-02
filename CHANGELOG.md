@@ -4,6 +4,8 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+- The settings footer links to the project on GitHub instead of showing an e-mail address.
+
 ## [0.11.0] - 2026-12-02
 
 - A limit profile can be overwritten with the current limits from its ⋮ menu ("Save current limits here"); it keeps its place in the list.

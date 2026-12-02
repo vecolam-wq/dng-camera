@@ -1938,7 +1938,7 @@ private fun ColumnScope.GeneralTab(
     AppInfoFooter(modifier = Modifier.align(Alignment.CenterHorizontally))
 }
 
-/** Version, author and contact, as in the menu footer of BaristaFlow and ETFINSiM. */
+/** Version, author and a link to the project on GitHub. */
 @Composable
 private fun AppInfoFooter(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -1955,19 +1955,15 @@ private fun AppInfoFooter(modifier: Modifier = Modifier) {
         Text("${AppInfo.NAME} · version $version", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
         Text("© ${AppInfo.YEAR} ${AppInfo.AUTHOR}", color = DimText, fontSize = 11.sp)
         Text("Open source · ${AppInfo.LICENSE} license", color = DimText, fontSize = 10.sp)
-        val email = AppInfo.email
         Text(
-            text = email,
+            text = AppInfo.PROJECT_URL.removePrefix("https://"),
             color = RawAmber,
             fontSize = 11.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
                 .clickable {
                     try {
-                        val mail = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$email")).apply {
-                            putExtra(Intent.EXTRA_SUBJECT, "${AppInfo.NAME} $version")
-                        }
-                        context.startActivity(mail)
+                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(AppInfo.PROJECT_URL)))
                     } catch (_: Exception) {}
                 }
                 .padding(horizontal = 8.dp, vertical = 6.dp)
