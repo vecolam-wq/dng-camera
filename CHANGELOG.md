@@ -4,6 +4,8 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
 - Tap the active preset name to switch to another saved preset without opening Settings.
 - After switching the shutter mode, its name briefly shows at the bottom of the viewfinder (can be turned off in Settings > Modes).
 - Settings > Lenses: lenses are collapsed and only one opens at a time; the scan buttons and reset stay visible while the list scrolls.
