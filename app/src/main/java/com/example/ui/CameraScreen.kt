@@ -1567,6 +1567,8 @@ private fun ViewfinderSurface(
                     focusCalibration = uiState.selectedLens?.focusCalibration ?: 1,
                     equivalentMm = uiState.selectedLens?.equivalentMm ?: 24f,
                     distanceCalibration = uiState.selectedLens?.distanceCalibration.orEmpty(),
+                    lensFocusDiopters = uiState.lensFocusDiopters,
+                    maxFocusDiopters = viewModel.controller.getMaxFocusDistance(),
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }

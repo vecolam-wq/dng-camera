@@ -9,6 +9,17 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Landscape
+import androidx.compose.material.icons.outlined.LocalFlorist
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -77,6 +88,10 @@ fun DmfLoupeView(
     focusCalibration: Int = 1,
     equivalentMm: Float = 24f,
     distanceCalibration: List<FocusCalPoint> = emptyList(),
+    /** Skutočná poloha šošovky z telefónu (aj pri automatickom ostrení); null = zatiaľ neznáma. */
+    lensFocusDiopters: Float? = null,
+    /** Najbližšie ostrenie v tých istých jednotkách; 0 = pevné ostrenie, ukazovateľ sa neukáže. */
+    maxFocusDiopters: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -97,7 +112,30 @@ fun DmfLoupeView(
     val touchRadiusPx = with(density) { (touchAreaSize / 2).toPx() }
 
     var lastAngle by remember { mutableFloatStateOf(0f) }
-    var ringRotationAngle by remember { mutableFloatStateOf(0f) }
+    // Prstenec sa otáča podľa skutočného pohybu šošovky (ručne aj automatikou), v rovnakom pomere ako pri točení prstom
+    var ringTargetAngle by remember { mutableFloatStateOf(0f) }
+    var lastLensDpt by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(lensFocusDiopters) {
+        val now = lensFocusDiopters ?: return@LaunchedEffect
+        val prev = lastLensDpt
+        lastLensDpt = now
+        if (prev != null) {
+            val dptPer30Deg = CameraUtils.MANUAL_FOCUS_STEP_DPT * CameraUtils.manualFocusStepScale(currentEquivalentMm, now)
+            if (dptPer30Deg > 0f) ringTargetAngle += (now - prev) / dptPer30Deg * 30f
+        }
+    }
+    val ringRotationAngle by animateFloatAsState(
+        targetValue = ringTargetAngle,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+        label = "focusRing"
+    )
+    // Poloha na stupnici: 0 = nekonečno (hory), 1 = najbližšie ostrenie (kvet)
+    val focusFraction = if (maxFocusDiopters > 0f && lensFocusDiopters != null) (lensFocusDiopters / maxFocusDiopters).coerceIn(0f, 1f) else null
+    val shownFraction by animateFloatAsState(
+        targetValue = focusFraction ?: 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+        label = "focusScale"
+    )
     var currentDistanceDiopters by remember(initialFocusDistance) { mutableFloatStateOf(initialFocusDistance) }
     var isAtLimit by remember { mutableStateOf(false) }
     var isTryingPastNearLimit by remember { mutableStateOf(false) }
@@ -160,11 +198,6 @@ fun DmfLoupeView(
                                 val newDist = currentOnAdjustFocus(diopterStep)
 
                                 val applied = newDist - currentDistanceDiopters
-                                if (abs(applied) > 0.0001f) {
-                                    val ratio = (applied / diopterStep).coerceIn(0f, 1f)
-                                    val deltaDegrees = Math.toDegrees(deltaAngle.toDouble()).toFloat() * ratio
-                                    ringRotationAngle = (ringRotationAngle + deltaDegrees) % 360f
-                                }
                                 val hitLimit = abs(applied) < abs(diopterStep) - 0.0001f
                                 if (hitLimit && !isAtLimit) currentOnLimitReached()
                                 isAtLimit = hitLimit
@@ -309,31 +342,37 @@ fun DmfLoupeView(
                 }
             }
 
-            // 3. Číselný štítok so vzdialenosťou
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 10.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(RawDarkBackground.copy(alpha = 0.85f))
-                    .border(1.dp, ringColor, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = if (distanceCalibration.isEmpty()) {
-                        CameraUtils.formatFocusDistance(currentDistanceDiopters, focusCalibration)
-                    } else {
-                        CameraUtils.formatFocusDistance(
-                            LensConfig.calibratedDiopters(distanceCalibration, currentDistanceDiopters),
-                            CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_CALIBRATED
-                        )
-                    },
+            // 3. Stupnica ostrenia: kvet = najbližšie ostrenie, hory = nekonečno (bez čísel, tie telefóny nehlásia presne)
+            if (focusFraction != null) {
+                FocusScale(
+                    fraction = shownFraction,
                     color = ringColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                        .width(visualSize * 0.62f)
                 )
             }
         }
+    }
+}
+/** Tenká stupnica medzi kvetom (blízko) a horami (ďaleko) s bodom na aktuálnej polohe šošovky. */
+@Composable
+private fun FocusScale(fraction: Float, color: Color, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(RawDarkBackground.copy(alpha = 0.7f))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Outlined.LocalFlorist, contentDescription = "Close", tint = color, modifier = Modifier.size(12.dp))
+        Canvas(modifier = Modifier.weight(1f).height(10.dp).padding(horizontal = 5.dp)) {
+            val y = size.height / 2f
+            drawLine(color.copy(alpha = 0.45f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+            // Kvet je vľavo: blízko = 1 -> ľavý okraj
+            drawCircle(color, radius = 3.5.dp.toPx(), center = Offset(size.width * (1f - fraction), y))
+        }
+        Icon(Icons.Outlined.Landscape, contentDescription = "Far", tint = color, modifier = Modifier.size(12.dp))
     }
 }

@@ -150,6 +150,8 @@ data class CameraUiState(
     /** Fotky z tohto spustenia aplikácie, najnovšia prvá. */
     val sessionPhotos: List<DngSaveResult> = emptyList(),
     val distanceCalibration: DistanceCalibrationSession? = null,
+    /** Skutočná poloha šošovky (dioptrie telefónu) pre ukazovateľ v lupe; mení sa po krokoch >= 0.01 dpt. */
+    val lensFocusDiopters: Float? = null,
     val focusRingState: FocusRingState = FocusRingState.SEARCHING,
     /** Priebeh série AEB a Focus bracketingu („2/3“), null mimo série. */
     val seriesProgress: String? = null,

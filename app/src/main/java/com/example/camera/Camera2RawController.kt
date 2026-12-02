@@ -1641,6 +1641,14 @@ class Camera2RawController(
                 }
             }
 
+            // Poloha šošovky pre ukazovateľ v lupe (aj pri ručnom ostrení: ukazuje, kam šošovka naozaj došla)
+            if (focusDist != null) {
+                val shown = _uiState.value.lensFocusDiopters
+                if (shown == null || abs(focusDist - shown) >= 0.01f) {
+                    _uiState.update { it.copy(lensFocusDiopters = focusDist) }
+                }
+            }
+
             // In manual focus (DMF), sensor must not overwrite chosen value
             // Skutočná poloha šošovky; limit stráži zastavenie na limite vyššie, orezanie by po otvorení lupy odostrilo
             if (focusDist != null && focusDist > 0f && !isManualFocusActive) {
