@@ -59,6 +59,13 @@ class LoupeFocusCheckTest {
     }
 
     @Test
+    fun aPlainKeyIsNotSharp() {
+        // Honor screenshot: the loupe on a plain key cap, blurred, but noise changed the value by 11 %
+        val search = listOf(0.0032f, 0.0045f, 0.0058f, 0.0060f)
+        assertEquals(LoupeFocusVerdict.UNKNOWN, LoupeFocusCheck.evaluate(search, listOf(0.0059f, 0.0059f)).verdict)
+    }
+
+    @Test
     fun noDetailInTheCenterIsUnknown() {
         val search = listOf(0.050f, 0.052f, 0.049f, 0.051f)
         assertEquals(LoupeFocusVerdict.UNKNOWN, LoupeFocusCheck.evaluate(search, listOf(0.050f, 0.051f)).verdict)
@@ -72,10 +79,10 @@ class LoupeFocusCheckTest {
     }
 
     @Test
-    fun lowDetailWithAClearPeakIsSharp() {
-        // A distant wall: tiny values, but the sharpness still rose clearly (Honor log, 0.3 dpt)
-        val search = listOf(0.0004f, 0.0008f, 0.0013f, 0.0015f)
-        assertEquals(LoupeFocusVerdict.SHARP, LoupeFocusCheck.evaluate(search, listOf(0.0014f, 0.0015f)).verdict)
+    fun littleDetailWithAClearPeakIsSharp() {
+        // Little detail, but enough to judge: the sharpness rose clearly (Honor log, 0.74 dpt)
+        val search = listOf(0.0025f, 0.006f, 0.011f, 0.0137f)
+        assertEquals(LoupeFocusVerdict.SHARP, LoupeFocusCheck.evaluate(search, listOf(0.0128f, 0.013f)).verdict)
     }
 
     @Test
