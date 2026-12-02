@@ -104,6 +104,9 @@ class Camera2RawController(
         private const val MACRO_RETRY_MARGIN_DPT = 0.3f
         /** Time to switch the focus mode before the search starts (about two preview frames). */
         private const val AF_MODE_SWITCH_DELAY_MS = 120L
+        /** After the phone's result: time for the preview to show the final lens position, then frames for the loupe check. */
+        private const val LOUPE_CHECK_SETTLE_MS = 150L
+        private const val LOUPE_CHECK_FINAL_MS = 250L
         private const val DMF_CHECK_DELAY_MS = 500L
         /** How close to the closest focus limit a focus is no longer confirmed. */
         private const val CLOSEST_FOCUS_TOLERANCE_DPT = 0.05f
@@ -201,6 +204,8 @@ class Camera2RawController(
     private var rearTorchCameraId: String? = null
     @Volatile private var afTriggerAtMs = 0L
     @Volatile private var afScanSeen = false
+    /** Sharpness of the loupe center during a focus search from the loupe (samples come from the UI). */
+    private val loupeFocusCheck = LoupeFocusCheck()
     // Diagnostics: after a tap, log which focus area the phone really used and how it ended
     @Volatile private var afResultLogPending = false
     private var mainEquivalentMm = 0f
@@ -2142,18 +2147,38 @@ class Camera2RawController(
 
         try {
             afScanJob?.cancel()
+            loupeFocusCheck.start()
             afScanJob = coroutineScope.launch {
                 focusAndWait(meteringRect, afMode, "refocusAtLoupe")
                 if (shouldRetryInMacro()) {
                     CameraDiagnostics.log("AF_MODE", "refocusAtLoupe: AUTO stopped at the declared closest focus ($lastFocusDistance dpt), retrying in CONTROL_AF_MODE_MACRO")
                     focusAndWait(meteringRect, CaptureRequest.CONTROL_AF_MODE_MACRO, "refocusAtLoupe macro")
                 }
-                val focused = isConfirmedFocus()
-                if (!focused) {
+                val phoneFocused = isConfirmedFocus()
+                val ringState = if (!phoneFocused) {
+                    loupeFocusCheck.finish(Long.MAX_VALUE)
+                    FocusRingState.FAILED
+                } else {
+                    // The phone says "focused"; the loupe image decides whether its center really is sharp
+                    val settledAt = System.currentTimeMillis() + LOUPE_CHECK_SETTLE_MS
+                    delay(LOUPE_CHECK_SETTLE_MS + LOUPE_CHECK_FINAL_MS)
+                    val check = loupeFocusCheck.finish(settledAt)
+                    CameraDiagnostics.log(
+                        "LOUPE_CHECK",
+                        "[camera ${cameraDevice?.id}] ${check.verdict}: final ${"%.4f".format(Locale.US, check.final)}, " +
+                            "peak ${"%.4f".format(Locale.US, check.peak)}, low ${"%.4f".format(Locale.US, check.low)} at $lastFocusDistance dpt"
+                    )
+                    when (check.verdict) {
+                        LoupeFocusVerdict.SHARP -> FocusRingState.FOCUSED
+                        LoupeFocusVerdict.BLURRED -> FocusRingState.FAILED
+                        LoupeFocusVerdict.UNKNOWN -> FocusRingState.SEARCHING
+                    }
+                }
+                if (ringState == FocusRingState.FAILED) {
                     _uiState.update { it.copy(isFocusFailed = true) }
                 }
                 holdFocusForLoupe()
-                _uiState.update { it.copy(focusRingState = if (focused) FocusRingState.FOCUSED else FocusRingState.FAILED) }
+                _uiState.update { it.copy(focusRingState = ringState) }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error refocusing at loupe", e)
@@ -2442,6 +2467,9 @@ class Camera2RawController(
      * the distance autofocus reports, sent back in manual mode, would set the lens slightly elsewhere
      * (phones have distances calibrated only roughly). Manual mode is entered only with the ring.
      */
+    /** Sharpness of the loupe center, measured by the UI on every loupe frame. */
+    fun reportLoupeSharpness(value: Float) = loupeFocusCheck.add(value)
+
     fun holdFocusForLoupe() {
         if (!hasAutofocus) return
         val session = captureSession
@@ -2454,16 +2482,15 @@ class Camera2RawController(
         val isContinuous = mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE ||
             mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
         isManualFocusActive = false
+        // The phone's "focused" refers to the whole frame or the last tap, not the loupe center: the loupe
+        // starts white (unknown) and turns green only after a focus verified in the loupe itself
         _uiState.update {
             it.copy(
                 isAfLocked = true,
                 isFocusFailed = false,
                 isFocused = if (isContinuous) false else it.isFocused,
-                focusRingState = when {
-                    isContinuous -> FocusRingState.SEARCHING
-                    it.focusRingState == FocusRingState.FOCUSED -> FocusRingState.FOCUSED
-                    else -> FocusRingState.LOCKED
-                }
+                focusRingState = if (isContinuous || it.focusRingState == FocusRingState.FOCUSED) FocusRingState.SEARCHING
+                    else FocusRingState.LOCKED
             )
         }
         try {
@@ -2474,14 +2501,6 @@ class Camera2RawController(
                 session.capture(builder.build(), null, backgroundHandler)
                 builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
                 session.setRepeatingRequest(builder.build(), previewCaptureCallback, backgroundHandler)
-                coroutineScope.launch {
-                    awaitAfResult()
-                    val focused = isConfirmedFocus()
-                    _uiState.update {
-                        if (it.focusRingState != FocusRingState.SEARCHING) it
-                        else it.copy(focusRingState = if (focused) FocusRingState.FOCUSED else FocusRingState.FAILED)
-                    }
-                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Holding the focus failed", e)

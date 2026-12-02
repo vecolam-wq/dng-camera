@@ -166,6 +166,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.camera.LoupeSharpness
 import com.example.camera.ShutterMode
 import com.example.camera.CameraUiState
 import com.example.camera.IdleStage
@@ -1422,7 +1423,9 @@ private fun ViewfinderSurface(
                             val left = (bmpCenterX - cropSize / 2).coerceIn(0, maxOf(0, displayBmp.width - cropSize))
                             val top = (bmpCenterY - cropSize / 2).coerceIn(0, maxOf(0, displayBmp.height - cropSize))
 
-                            dmfCropBitmap = Bitmap.createBitmap(displayBmp, left, top, cropSize, cropSize)
+                            val crop = Bitmap.createBitmap(displayBmp, left, top, cropSize, cropSize)
+                            dmfCropBitmap = crop
+                            LoupeSharpness.measure(crop)?.let { viewModel.controller.reportLoupeSharpness(it) }
                             if (displayBmp != rawBmp) {
                                 rawBmp.recycle()
                             }

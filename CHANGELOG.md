@@ -4,6 +4,8 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+- The 1:1 loupe no longer shows green just because something else in the frame is in focus: it starts white, and after a tap in the loupe it checks the image itself and turns green only when the loupe center is really sharp.
+
 ## [0.10.0] - 2026-12-02
 
 - Tap the active preset name to switch to another saved preset without opening Settings.
