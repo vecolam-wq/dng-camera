@@ -1625,7 +1625,8 @@ class Camera2RawController(
                 CameraDiagnostics.log("AF_CLAMP", "[camera ${cameraDevice?.id}] AF moved to ${String.format(Locale.US, "%.2f", focusDist)} dpt -> clamped at $focusLimit dpt")
                 lastFocusDistance = focusLimit
                 lockFocusForManualDmf()
-                _uiState.update { it.copy(focusRingState = FocusRingState.LOCKED) }
+                // Hitting the lens limit means it could not focus there: red
+                _uiState.update { it.copy(focusRingState = FocusRingState.FAILED) }
             }
 
             // Where autofocus really focuses (on a change of >= 0.1 dpt)
@@ -1678,6 +1679,30 @@ class Camera2RawController(
                 (afScanSeen && afState != CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN) ||
                 System.currentTimeMillis() - afTriggerAtMs > AF_SCAN_START_WAIT_MS
             if (afSettled) afTriggerAtMs = 0L
+
+            // Colors: white = focusing or unknown, green only after a verified focus. Whenever autofocus moves the lens
+            // on its own (continuous focus), a green from before no longer applies.
+            if (hasAutofocus && !isManualFocusActive && afScanJob?.isActive != true) {
+                val requestMode = result.request.get(CaptureRequest.CONTROL_AF_MODE)
+                val continuous = requestMode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE ||
+                    requestMode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                val ring = _uiState.value.focusRingState
+                val newRing = when {
+                    afSearching && ring == FocusRingState.FOCUSED -> FocusRingState.SEARCHING
+                    !continuous -> ring
+                    afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_UNFOCUSED ||
+                        afState == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED -> FocusRingState.FAILED
+                    afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN -> FocusRingState.SEARCHING
+                    afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED ||
+                        afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ->
+                        // Continuous focus picks its own spot in the frame: never green, red at the lens limit
+                        if (focusDist != null && isAtClosestFocusLimit(focusDist)) FocusRingState.FAILED
+                        else if (ring == FocusRingState.FAILED || ring == FocusRingState.FOCUSED) FocusRingState.SEARCHING
+                        else ring
+                    else -> ring
+                }
+                if (newRing != ring) _uiState.update { it.copy(focusRingState = newRing) }
+            }
 
             val isAfFocused = !hasAutofocus || (afSettled && (
                 afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
@@ -2099,17 +2124,18 @@ class Camera2RawController(
 
             if (hasAutofocus) {
                 afScanJob?.cancel()
+                loupeFocusCheck.start()
                 afScanJob = coroutineScope.launch {
                     focusAndWait(meteringRect, afMode, "onTapToFocus")
                     if (shouldRetryInMacro()) {
                         CameraDiagnostics.log("AF_MODE", "onTapToFocus: AUTO stopped at the declared closest focus ($lastFocusDistance dpt), retrying in CONTROL_AF_MODE_MACRO")
                         focusAndWait(meteringRect, CaptureRequest.CONTROL_AF_MODE_MACRO, "onTapToFocus macro")
                     }
-                    val focused = isConfirmedFocus()
+                    val ringState = verifiedFocusState("tap")
                     _uiState.update {
                         it.copy(
-                            isFocusFailed = !focused,
-                            focusRingState = if (focused) FocusRingState.FOCUSED else FocusRingState.FAILED
+                            isFocusFailed = ringState == FocusRingState.FAILED,
+                            focusRingState = ringState
                         )
                     }
                 }
@@ -2158,26 +2184,7 @@ class Camera2RawController(
                     CameraDiagnostics.log("AF_MODE", "refocusAtLoupe: AUTO stopped at the declared closest focus ($lastFocusDistance dpt), retrying in CONTROL_AF_MODE_MACRO")
                     focusAndWait(meteringRect, CaptureRequest.CONTROL_AF_MODE_MACRO, "refocusAtLoupe macro")
                 }
-                val phoneFocused = isConfirmedFocus()
-                val ringState = if (!phoneFocused) {
-                    loupeFocusCheck.finish(Long.MAX_VALUE)
-                    FocusRingState.FAILED
-                } else {
-                    // The phone says "focused"; the loupe image decides whether its center really is sharp
-                    val settledAt = System.currentTimeMillis() + LOUPE_CHECK_SETTLE_MS
-                    delay(LOUPE_CHECK_SETTLE_MS + LOUPE_CHECK_FINAL_MS)
-                    val check = loupeFocusCheck.finish(settledAt)
-                    CameraDiagnostics.log(
-                        "LOUPE_CHECK",
-                        "[camera ${cameraDevice?.id}] ${check.verdict}: final ${"%.4f".format(Locale.US, check.final)}, " +
-                            "peak ${"%.4f".format(Locale.US, check.peak)}, low ${"%.4f".format(Locale.US, check.low)} at $lastFocusDistance dpt"
-                    )
-                    when (check.verdict) {
-                        LoupeFocusVerdict.SHARP -> FocusRingState.FOCUSED
-                        LoupeFocusVerdict.BLURRED -> FocusRingState.FAILED
-                        LoupeFocusVerdict.UNKNOWN -> FocusRingState.SEARCHING
-                    }
-                }
+                val ringState = verifiedFocusState("loupe")
                 if (ringState == FocusRingState.FAILED) {
                     _uiState.update { it.copy(isFocusFailed = true) }
                 }
@@ -2196,9 +2203,38 @@ class Camera2RawController(
         if (!_uiState.value.isFocused) return false
         val limit = getMaxFocusDistance()
         val dist = lastFocusDistance ?: return true
-        val atLimit = limit > 0f && dist >= limit * (1f - CLOSEST_FOCUS_TOLERANCE_SHARE) - CLOSEST_FOCUS_TOLERANCE_DPT
+        val atLimit = isAtClosestFocusLimit(dist)
         if (atLimit) CameraDiagnostics.log("AF_RESULT", "[camera ${cameraDevice?.id}] focused at $dist dpt, at the closest focus limit $limit dpt: shown as not focused")
         return !atLimit
+    }
+
+    /**
+     * Ring color after a focus search: red when the phone failed or stopped at the lens limit; when the phone says
+     * "focused", the image decides (green only if the area is really at its sharpest, white when it can't be told).
+     */
+    private suspend fun verifiedFocusState(where: String): FocusRingState {
+        if (!isConfirmedFocus()) {
+            loupeFocusCheck.finish(Long.MAX_VALUE)
+            return FocusRingState.FAILED
+        }
+        val settledAt = System.currentTimeMillis() + LOUPE_CHECK_SETTLE_MS
+        delay(LOUPE_CHECK_SETTLE_MS + LOUPE_CHECK_FINAL_MS)
+        val check = loupeFocusCheck.finish(settledAt)
+        CameraDiagnostics.log(
+            "FOCUS_CHECK",
+            "[camera ${cameraDevice?.id}] $where ${check.verdict}: final ${"%.4f".format(Locale.US, check.final)}, " +
+                "peak ${"%.4f".format(Locale.US, check.peak)}, low ${"%.4f".format(Locale.US, check.low)} at $lastFocusDistance dpt"
+        )
+        return when (check.verdict) {
+            LoupeFocusVerdict.SHARP -> FocusRingState.FOCUSED
+            LoupeFocusVerdict.BLURRED -> FocusRingState.FAILED
+            LoupeFocusVerdict.UNKNOWN -> FocusRingState.SEARCHING
+        }
+    }
+
+    private fun isAtClosestFocusLimit(dist: Float): Boolean {
+        val limit = getMaxFocusDistance()
+        return limit > 0f && dist >= limit * (1f - CLOSEST_FOCUS_TOLERANCE_SHARE) - CLOSEST_FOCUS_TOLERANCE_DPT
     }
 
     /** Waits until autofocus focuses or gives up (at most AF_SCAN_TIMEOUT_MS). */
@@ -2471,8 +2507,8 @@ class Camera2RawController(
      * the distance autofocus reports, sent back in manual mode, would set the lens slightly elsewhere
      * (phones have distances calibrated only roughly). Manual mode is entered only with the ring.
      */
-    /** Sharpness of the loupe center, measured by the UI on every loupe frame. */
-    fun reportLoupeSharpness(value: Float) = loupeFocusCheck.add(value)
+    /** Sharpness of the loupe center or the tapped area, measured by the UI on every frame during a focus search. */
+    fun reportFocusSharpness(value: Float) = loupeFocusCheck.add(value)
 
     fun holdFocusForLoupe() {
         if (!hasAutofocus) return
@@ -3169,7 +3205,8 @@ class Camera2RawController(
                     focusPoint = centerOffset,
                     showFocusRing = true,
                     isFocused = true,
-                    focusRingState = FocusRingState.FOCUSED
+                    // Nobody focused this point: white, green is only for a verified focus
+                    focusRingState = FocusRingState.SEARCHING
                 )
             }
             coroutineScope.launch {

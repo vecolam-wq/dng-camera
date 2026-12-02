@@ -4,7 +4,7 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
-- The 1:1 loupe no longer shows green just because something else in the frame is in focus: it starts white, and after a tap in the loupe it checks the image itself and turns green only when the loupe center is really sharp.
+- Focus colors, in the viewfinder and the loupe alike: white while focusing or unsure, green only when the tapped spot is really sharp (the app checks the image itself), orange for a lock or manual focus, red when focus fails or the lens hits its closest focus limit.
 
 ## [0.10.0] - 2026-12-02
 

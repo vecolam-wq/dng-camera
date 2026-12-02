@@ -167,6 +167,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.camera.LoupeSharpness
+import com.example.camera.FocusRingState
 import com.example.camera.ShutterMode
 import com.example.camera.CameraUiState
 import com.example.camera.IdleStage
@@ -1397,41 +1398,56 @@ private fun ViewfinderSurface(
         // Current loupe center (either the point after focusing, or the position moved manually by a long press)
         val effectiveLoupePoint = customLoupeOffset ?: clampedFocusPoint
 
+        // Square crop of the viewfinder image around a point (in view pixels), as the user sees it
+        fun grabViewfinderCrop(center: Offset, cropSize: Int): Bitmap? {
+            val tv = boundTextureView ?: return null
+            if (!tv.isAvailable) return null
+            val rawBmp = tv.bitmap ?: return null
+            val transformMatrix = Matrix()
+            tv.getTransform(transformMatrix)
+            val displayBmp = if (!transformMatrix.isIdentity) {
+                Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, transformMatrix, true)
+            } else {
+                rawBmp
+            }
+            val scaleX = displayBmp.width.toFloat() / viewWidthInt.toFloat()
+            val scaleY = displayBmp.height.toFloat() / viewHeightInt.toFloat()
+            val size = cropSize.coerceAtMost(minOf(displayBmp.width, displayBmp.height))
+            val left = ((center.x * scaleX).toInt() - size / 2).coerceIn(0, maxOf(0, displayBmp.width - size))
+            val top = ((center.y * scaleY).toInt() - size / 2).coerceIn(0, maxOf(0, displayBmp.height - size))
+            val crop = Bitmap.createBitmap(displayBmp, left, top, size, size)
+            if (displayBmp != rawBmp) rawBmp.recycle()
+            return crop
+        }
+
         // Live feed for the loupe tied to the real rotation and the moved center
         LaunchedEffect(isDmfOpen, effectiveLoupePoint, loupeCropPx) {
             while (isDmfOpen) {
-                val tv = boundTextureView
-                if (tv != null && tv.isAvailable) {
-                    try {
-                        val rawBmp = tv.bitmap
-                        if (rawBmp != null) {
-                            val transformMatrix = Matrix()
-                            tv.getTransform(transformMatrix)
-                            val displayBmp = if (!transformMatrix.isIdentity) {
-                                Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, transformMatrix, true)
-                            } else {
-                                rawBmp
-                            }
+                try {
+                    grabViewfinderCrop(effectiveLoupePoint, loupeCropPx)?.let { crop ->
+                        dmfCropBitmap = crop
+                        LoupeSharpness.measure(crop)?.let { viewModel.controller.reportFocusSharpness(it) }
+                    }
+                } catch (_: Exception) {}
+                delay(40)
+            }
+        }
 
-                            val scaleX = displayBmp.width.toFloat() / viewWidthInt.toFloat()
-                            val scaleY = displayBmp.height.toFloat() / viewHeightInt.toFloat()
-
-                            val bmpCenterX = (effectiveLoupePoint.x * scaleX).toInt()
-                            val bmpCenterY = (effectiveLoupePoint.y * scaleY).toInt()
-
-                            val cropSize = loupeCropPx
-                            val left = (bmpCenterX - cropSize / 2).coerceIn(0, maxOf(0, displayBmp.width - cropSize))
-                            val top = (bmpCenterY - cropSize / 2).coerceIn(0, maxOf(0, displayBmp.height - cropSize))
-
-                            val crop = Bitmap.createBitmap(displayBmp, left, top, cropSize, cropSize)
-                            dmfCropBitmap = crop
-                            LoupeSharpness.measure(crop)?.let { viewModel.controller.reportLoupeSharpness(it) }
-                            if (displayBmp != rawBmp) {
-                                rawBmp.recycle()
-                            }
-                        }
-                    } catch (_: Exception) {}
-                }
+        // While a tap focus outside the loupe runs, the sharpness of the tapped area is measured the same way
+        val tapFocusPoint = uiState.focusPoint
+        val isTapFocusRunning = !isDmfOpen && uiState.showFocusRing && tapFocusPoint != null &&
+            uiState.focusRingState == FocusRingState.SEARCHING
+        LaunchedEffect(isTapFocusRunning, tapFocusPoint) {
+            if (!isTapFocusRunning || tapFocusPoint == null) return@LaunchedEffect
+            // About the area the phone focuses on after a tap (1/12 of the frame)
+            val cropSize = maxOf(viewWidthInt, viewHeightInt) / 12
+            while (true) {
+                try {
+                    grabViewfinderCrop(tapFocusPoint, cropSize)?.let { crop ->
+                        LoupeSharpness.measure(crop, fraction = 1f)?.let { viewModel.controller.reportFocusSharpness(it) }
+                        crop.recycle()
+                    }
+                } catch (_: Exception) {}
                 delay(40)
             }
         }
