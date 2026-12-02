@@ -136,20 +136,13 @@ internal fun LensesTab(
                 onCalibrate = {
                     if (entry.distanceCalibration.isEmpty()) io.calibrate(entry.key, null)
                     else action = LensAction.Confirm(
-                        "Calibrate all points of ${lens.label}?", "All points of the current distance calibration are measured again.",
-                        "Calibrate", danger = false
+                        "Measure closest focus of ${lens.label} again?", "The current measurement is replaced.",
+                        "Measure", danger = false
                     ) { io.calibrate(entry.key, null) }
-                },
-                onCalibratePoint = { slot ->
-                    if (entry.distanceCalibration.none { it.slot == slot }) io.calibrate(entry.key, slot)
-                    else action = LensAction.Confirm(
-                        "Recalibrate point ${slot + 1} of ${lens.label}?", "Only this point is measured again, the others stay.",
-                        "Calibrate", danger = false
-                    ) { io.calibrate(entry.key, slot) }
                 },
                 onResetCalibration = {
                     action = LensAction.Confirm(
-                        "Reset distances of ${lens.label}?", "The distance calibration of this lens is deleted.",
+                        "Reset closest focus of ${lens.label}?", "The measured closest focus of this lens is deleted.",
                         "Reset", danger = true
                     ) { io.update(entry.copy(distanceCalibration = emptyList())) }
                 },
@@ -271,7 +264,6 @@ private fun LensCard(
     onEdit: () -> Unit,
     onCloseFocusChange: (Int?) -> Unit,
     onCalibrate: () -> Unit,
-    onCalibratePoint: (Int) -> Unit,
     onResetCalibration: () -> Unit,
     onExposureSimScale: (Float) -> Unit = {}
 ) {
@@ -342,9 +334,8 @@ private fun LensCard(
                 onChange = onCloseFocusChange
             )
             DistanceCalibrationRow(
-                points = lens.distanceCalibration,
+                isCalibrated = lens.distanceCalibration.isNotEmpty(),
                 onCalibrate = onCalibrate,
-                onCalibratePoint = onCalibratePoint,
                 onReset = onResetCalibration
             )
         }
@@ -386,53 +377,13 @@ private fun ExposurePreviewRow(scale: Float, onScale: (Float) -> Unit) {
     )
 }
 
-/**
- * Kalibrácia vzdialeností: body s trvalým číslom (1 = najbližšie ostrenie). Ťuknutie na bod prekalibruje iba ten bod,
- * „Calibrate all“ všetky. Samotná kalibrácia beží v hľadáčiku.
- */
+/** Meranie najbližšieho ostrenia v lupe (hranica ručného ostrenia a kvet na stupnici lupy). */
 @Composable
 private fun DistanceCalibrationRow(
-    points: List<FocusCalPoint>,
+    isCalibrated: Boolean,
     onCalibrate: () -> Unit,
-    onCalibratePoint: (Int) -> Unit,
     onReset: () -> Unit
 ) {
-    val isCalibrated = points.isNotEmpty()
-    Spacer(modifier = Modifier.height(8.dp))
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Distances", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        if (!isCalibrated) Text("Not calibrated", color = DimText, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-    }
-    if (isCalibrated) {
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (0 until DISTANCE_CALIBRATION_SLOTS).forEach { slot ->
-                val point = points.find { it.slot == slot }
-                val label = point?.takeIf { it.realDpt > 0f }?.let { formatCalibrationCm((1000f / it.realDpt).roundToInt() / 10f) } ?: "—"
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RawDarkBackground)
-                        .border(1.dp, if (point != null) RawAmber.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
-                        .clickable { onCalibratePoint(slot) }
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Číslo bodu tlmene, vzdialenosť výrazne; bez oddeľovača, aby sa zmestilo aj „1.65 m“
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(color = DimText, fontWeight = FontWeight.Normal)) { append("${slot + 1} ") }
-                            append(label)
-                        },
-                        color = if (point != null) RawAmber else DimText,
-                        fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false
-                    )
-                }
-            }
-        }
-    }
     Spacer(modifier = Modifier.height(6.dp))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsButton(
@@ -440,14 +391,14 @@ private fun DistanceCalibrationRow(
             colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.weight(1f)
-        ) { Text(if (isCalibrated) "Calibrate all" else "Calibrate distances", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        ) { Text(if (isCalibrated) "Measure again" else "Measure closest focus", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         if (isCalibrated) {
             SettingsButton(
                 onClick = onReset,
                 colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.weight(1f)
-            ) { Text("Reset calibration", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            ) { Text("Reset measurement", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }

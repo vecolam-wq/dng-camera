@@ -9,6 +9,7 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 - Settings > Lenses: lenses are collapsed and only one opens at a time; the scan buttons and reset stay visible while the list scrolls.
 - The low-light shortcut opens the chosen camera app as from the home screen (last lens and mode) and no longer lists DNG Camera.
 - The 1:1 loupe shows a focus scale between a flower (close) and mountains (far) instead of a distance in cm, and its ring turns smoothly with the lens, also during autofocus.
+- Lens calibration now measures only the closest focus (one point instead of up to four).
 
 ## [0.9.0]
 

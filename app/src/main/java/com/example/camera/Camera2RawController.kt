@@ -2548,12 +2548,15 @@ class Camera2RawController(
 
     // ---- Kalibrácia vzdialeností ----
 
-    /** Kalibrácia všetkých bodov, alebo iba bodu [slot] (ostatné body sa prevezmú z uloženej kalibrácie). */
+    /**
+     * Meranie najbližšieho ostrenia (jediný bod; nahradí doterajšiu kalibráciu objektívu). [slot] ostáva pre staršie
+     * viacbodové prekalibrovanie, appka ho už nepoužíva.
+     */
     fun startDistanceCalibration(lensKey: String, slot: Int? = null) {
         val lens = _uiState.value.availableLenses.find { it.uniqueKey == lensKey } ?: return
         if (_uiState.value.selectedLens?.uniqueKey != lensKey) selectLens(lens)
         val session = if (slot == null) {
-            DistanceCalibrationSession(lensKey, lens.label)
+            DistanceCalibrationSession(lensKey, lens.label, results = listOf(null), singleSlot = 0)
         } else {
             val results = MutableList<CalibrationStepResult?>(DISTANCE_CALIBRATION_TARGETS_CM.size) { null }
             lens.distanceCalibration.forEach { p ->

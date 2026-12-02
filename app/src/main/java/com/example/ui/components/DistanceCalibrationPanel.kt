@@ -86,7 +86,7 @@ private fun CalibrationStep(
     val target = DISTANCE_CALIBRATION_TARGETS_CM[session.step]
     // Pri prekalibrovaní jedného bodu sa ponúkne jeho doterajšia vzdialenosť
     val initialCm = session.results.getOrNull(session.step)?.realCm ?: target
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+    if (session.results.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         session.results.indices.forEach { i ->
             Box(
                 modifier = Modifier
@@ -98,7 +98,8 @@ private fun CalibrationStep(
         }
     }
     Text(
-        text = "Point ${session.step + 1}: ${if (target == null) "closest focus" else formatCalibrationCm(initialCm ?: target)} · ${session.lensLabel}",
+        text = if (session.results.size == 1) "Closest focus · ${session.lensLabel}"
+            else "Point ${session.step + 1}: ${if (target == null) "closest focus" else formatCalibrationCm(initialCm ?: target)} · ${session.lensLabel}",
         color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold
     )
     Text(
@@ -176,10 +177,10 @@ private fun CalibrationSummary(
     val minCm = session.results.firstOrNull()?.realCm
     Text(
         text = if (minCm != null) {
-            "Closest focus becomes ${formatCalibrationCm(minCm)}. Distances in the loupe and the Focus bracketing steps use this calibration."
+            "Closest focus becomes ${formatCalibrationCm(minCm)}. Manual focus stops there and the flower end of the loupe scale is this point."
         } else {
-            "Distances in the loupe and the Focus bracketing steps use this calibration. Closest focus stays as it is."
-        } + " Saving replaces the previous calibration of this lens; skipped points are not used. Beyond the farthest point the phone values are trusted towards infinity, so a 1 m and a 5 m point make far distances more accurate.",
+            "Closest focus stays as it is."
+        } + " Saving replaces the previous calibration of this lens.",
         color = DimText, fontSize = 11.sp, lineHeight = 15.sp
     )
     session.error?.let { Text(it, color = DangerText, fontSize = 11.sp) }
