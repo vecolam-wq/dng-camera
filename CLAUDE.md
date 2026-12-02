@@ -3,7 +3,7 @@
 Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW photos to `DCIM/DNG Camera`. Generated in Google AI Studio, now developed locally.
 
 ## Working rules
-- Talk to the user and write commit messages in Slovak.
+- Talk to the user in Slovak. Everything that goes to GitHub is in English: commit messages, code comments, script names and their output.
 - Work in stages: one stage → build → install on the phone → commit → stop for the user's check.
 - Show a preview before changing UI sizes or layout.
 - Don't change behaviour the user didn't ask about.
@@ -11,12 +11,12 @@ Native Android app (Kotlin, Jetpack Compose, Camera2 API) that saves DNG RAW pho
 
 ## Versions and releases
 - The version is set only by `versionName` (major.minor.patch) in `app/build.gradle.kts`; `versionCode` is computed from it (1.2.3 -> 10203).
-- Only the neutral build (`com.vecolam.dngcamera`) is published. Release: raise `versionName`, rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - date`, commit, run `Vydaj-verziu.bat` (signed release APK into `dist\`, tag `vx.y.z`, GitHub Release via `gh`). `Vydaj-verziu.bat -IbaZostavit` only builds. Never publish without the user's yes.
+- Only the neutral build (`com.vecolam.dngcamera`) is published. Release: raise `versionName`, rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - date`, commit, run `Release.bat` (signed release APK into `dist\`, tag `vx.y.z`, GitHub Release via `gh`). `Release.bat -BuildOnly` only builds. Never publish without the user's yes.
 - Every published APK must be signed with `my-upload-key.jks`, otherwise users can't update.
 
 ## Build and install
 - `gradlew.bat assembleDebug` builds `app/build/outputs/apk/debug/app-debug.apk`.
-- `Nahraj-do-telefonu.bat` builds the public app (`-PneutralId`) and installs it with `adb -s <serial> install -r` on every connected phone (USB or wireless debugging), then launches it. The Samsung-ID variant is no longer used.
+- `Install-to-phone.bat` builds the public app (`-PneutralId`) and installs it with `adb -s <serial> install -r` on every connected phone (USB or wireless debugging), then launches it. The Samsung-ID variant is no longer used.
 - Gradle 9.3.1 wrapper, AGP 9.1.1, JDK from Android Studio (`JAVA_HOME` = Studio `jbr`). `local.properties` points to `%LOCALAPPDATA%\Android\Sdk`.
 - adb: `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` (not on PATH).
 - Unit tests: `gradlew.bat testDebugUnitTest` (Robolectric).
