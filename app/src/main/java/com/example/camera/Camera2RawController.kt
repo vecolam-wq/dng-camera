@@ -1961,6 +1961,7 @@ class Camera2RawController(
         val lensKey = _uiState.value.selectedLens?.uniqueKey ?: "default"
         preferences.setMaxAutoIso(lensKey, maxIso)
         _uiState.update { it.copy(maxAutoIsoLimit = maxIso) }
+        rememberLimitsInActivePresetAndProfile(lensKey)
         updatePreviewExposure()
     }
 
@@ -1968,7 +1969,32 @@ class Camera2RawController(
         val lensKey = _uiState.value.selectedLens?.uniqueKey ?: "default"
         preferences.setAntiBlurMinShutterSpeed(lensKey, nanoseconds)
         _uiState.update { it.copy(antiBlurMinShutterSpeedNs = nanoseconds) }
+        rememberLimitsInActivePresetAndProfile(lensKey)
         updatePreviewExposure()
+    }
+
+    /**
+     * A limit changed by the sliders belongs to the active preset and the active limit profile: otherwise
+     * switching to another preset and back would bring the old values back and the change would be lost.
+     */
+    private fun rememberLimitsInActivePresetAndProfile(lensKey: String) {
+        val item = LensLimitItem(lensKey, preferences.getMaxAutoIso(lensKey), preferences.getAntiBlurMinShutterSpeed(lensKey))
+        val state = _uiState.value
+        val preset = state.activeQuickPresetSlot?.let { slot -> state.quickPresets.find { it.slot == slot } }
+        if (preset != null && preset.limits.isNotEmpty() && preset.limits[lensKey] != item) {
+            val updated = preset.copy(limits = preset.limits + (lensKey to item))
+            savePresetToPrefs(updated)
+            _uiState.update { s -> s.copy(quickPresets = s.quickPresets.map { if (it.slot == updated.slot) updated else it }) }
+            CameraDiagnostics.log("PRESET", "Preset ${updated.slot} '${updated.name}': $lensKey -> ISO ${item.maxAutoIso}, anti-blur ${item.antiBlurMinShutterNs} ns")
+        }
+        val profileName = state.activeProfileName
+        val profile = profileName?.let { name -> preferences.getProfiles().find { it.name.equals(name, ignoreCase = true) } }
+        if (profile != null && profile.limits[lensKey] != item) {
+            if (preferences.updateProfile(profile.name, profile.copy(limits = profile.limits + (lensKey to item)))) {
+                _uiState.update { it.copy(savedProfiles = preferences.getProfiles()) }
+                CameraDiagnostics.log("PROFILE", "Profile '${profile.name}': $lensKey -> ISO ${item.maxAutoIso}, anti-blur ${item.antiBlurMinShutterNs} ns")
+            }
+        }
     }
 
     fun setManualIso(iso: Int?) {
@@ -3660,6 +3686,10 @@ class Camera2RawController(
         if (target != null) {
             loadQuickPreset(target.slot)
         } else {
+            // Clearing the limits is not an edit of the active preset or profile: leave them first
+            context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE).edit().putInt("active_slot", -1).apply()
+            preferences.setActiveProfileName(null)
+            _uiState.update { it.copy(activeQuickPresetSlot = null, activeProfileName = null) }
             setAntiBlurMinShutterSpeed(0L)
             setMaxAutoIsoLimit(0)
         }
