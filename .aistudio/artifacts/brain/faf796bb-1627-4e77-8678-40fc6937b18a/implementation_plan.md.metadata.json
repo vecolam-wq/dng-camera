@@ -1,5 +1,5 @@
 {
-  "summary":  "Plán opráv: otočenie náhľadu lupy v landscape o 270° a oprava manuálneho ostrenia cez lupu na všetkých objektívoch.",
+  "summary":  "Fix plan: rotate the loupe preview by 270° in landscape and fix manual focus through the loupe on all lenses.",
   "updatedAt":  "2026-10-24T08:51:39.012456617Z",
   "requestFeedback":  true,
   "userFacing":  true
