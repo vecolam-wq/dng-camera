@@ -51,6 +51,14 @@ class LoupeFocusCheckTest {
     }
 
     @Test
+    fun slightlyBelowThePeakOnALowDetailSurfaceIsNotRed() {
+        // Honor log: final 0.27, peak 0.32, low 0.18 - frame noise, not a missed focus
+        val search = listOf(0.18f, 0.20f, 0.30f, 0.34f, 0.30f)
+        val verdict = LoupeFocusCheck.evaluate(search, listOf(0.265f, 0.27f)).verdict
+        assertTrue(verdict != LoupeFocusVerdict.BLURRED)
+    }
+
+    @Test
     fun noDetailInTheCenterIsUnknown() {
         val search = listOf(0.050f, 0.052f, 0.049f, 0.051f)
         assertEquals(LoupeFocusVerdict.UNKNOWN, LoupeFocusCheck.evaluate(search, listOf(0.050f, 0.051f)).verdict)

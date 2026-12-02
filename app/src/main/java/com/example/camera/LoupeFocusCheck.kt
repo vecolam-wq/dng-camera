@@ -100,8 +100,13 @@ class LoupeFocusCheck(private val clock: () -> Long = System::currentTimeMillis)
     data class Evaluation(val verdict: LoupeFocusVerdict, val final: Float, val peak: Float, val low: Float)
 
     companion object {
-        /** The final sharpness must reach this share of the best one seen during the search. */
-        const val SHARP_SHARE = 0.8f
+        /**
+         * Where the final sharpness lies between the worst (0) and the best (1) one seen during the search.
+         * Judged within that range, not as a share of the peak: on a low-detail surface frame noise is large
+         * compared with the change, and a plain share gave false reds.
+         */
+        const val SHARP_POSITION = 0.6f
+        const val BLURRED_POSITION = 0.35f
         /**
          * The best sharpness must be at least this much above the worst one, otherwise there is nothing to compare.
          * A short search near the right distance changes the sharpness only a little, so the bar is low.
@@ -120,8 +125,14 @@ class LoupeFocusCheck(private val clock: () -> Long = System::currentTimeMillis)
             val verdict = when {
                 // Only the change counts: a distant, low-detail area has tiny values but still a clear peak
                 peak < MIN_CONTRAST_CHANGE * low -> LoupeFocusVerdict.UNKNOWN
-                finalValue < SHARP_SHARE * peak -> LoupeFocusVerdict.BLURRED
-                else -> LoupeFocusVerdict.SHARP
+                else -> {
+                    val position = (finalValue - low) / (peak - low)
+                    when {
+                        position >= SHARP_POSITION -> LoupeFocusVerdict.SHARP
+                        position < BLURRED_POSITION -> LoupeFocusVerdict.BLURRED
+                        else -> LoupeFocusVerdict.UNKNOWN
+                    }
+                }
             }
             return Evaluation(verdict, finalValue, peak, low)
         }
