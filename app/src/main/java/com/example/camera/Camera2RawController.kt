@@ -83,33 +83,33 @@ class Camera2RawController(
 
         const val QUICK_PRESET_COUNT = 6
 
-        // Ostrenie po ťuknutí: ako dlho čakať na začiatok hľadania a na jeho koniec
+        // Focus after a tap: how long to wait for the search to start and to end
         private const val AF_SCAN_START_WAIT_MS = 500L
         private const val AF_SCAN_TIMEOUT_MS = 2_500L
 
-        // Čas na premeranie bielej: dovtedy sa výsledky ešte môžu týkať predchádzajúceho zámku
+        // Time to re-measure white balance: until then results may still refer to the previous lock
         private const val AWB_REMEASURE_MS = 700L
 
-        // Rezerva, aby automatika nenarážala na limit pri bežnom šume hodnoty
+        // Margin so the auto exposure doesn't hit the limit with ordinary value noise
         private const val AF_LIMIT_MARGIN_DPT = 0.25f
 
-        // Obnova kamery: po tomto čase bez snímky náhľadu sa kamera otvorí znova
+        // Camera recovery: after this time without a preview frame the camera is reopened
         private const val FRAME_STALL_LIMIT_MS = 6_000L
         private const val MAX_CAMERA_REOPEN_ATTEMPTS = 3
-        /** Toľko môže byť aplikácia na pozadí, aby sa po návrate ostal otvorený náhľad fotky. */
+        /** How long the app may be in the background for the photo preview to stay open after returning. */
         private const val VIEWER_KEEP_IN_BACKGROUND_MS = 60_000L
-        /** Počas kalibrácie najbližšieho ostrenia sa limit uvoľní až po 2 cm, aby sa dalo nájsť skutočné minimum. */
+        /** During closest focus calibration the limit is released down to 2 cm, so the real minimum can be found. */
         private const val CALIBRATION_FOCUS_LIMIT_DPT = 50f
-        /** Ako blízko k udanému najbližšiemu ostreniu musí AUTO skončiť, aby sa skúsilo MACRO. */
+        /** How close to the reported closest focus AUTO must end for MACRO to be tried. */
         private const val MACRO_RETRY_MARGIN_DPT = 0.3f
-        /** Čas na prepnutie režimu ostrenia, kým sa spustí hľadanie (asi dve snímky náhľadu). */
+        /** Time to switch the focus mode before the search starts (about two preview frames). */
         private const val AF_MODE_SWITCH_DELAY_MS = 120L
         private const val DMF_CHECK_DELAY_MS = 500L
-        /** Ako blízko k limitu najbližšieho ostrenia už zaostrenie nie je potvrdené. */
+        /** How close to the closest focus limit a focus is no longer confirmed. */
         private const val CLOSEST_FOCUS_TOLERANCE_DPT = 0.05f
         /** Od stlmenia obrazovky po uspanie kamery. */
         private const val IDLE_DIM_TO_SLEEP_MS = 30_000L
-        /** Ako často sa pri výnimke (časozber, samospúšť, fotenie) overí, či už skončila. */
+        /** How often, during an exception (timelapse, self-timer, capture), it is checked whether it has ended. */
         private const val IDLE_EXEMPT_RECHECK_MS = 5_000L
     }
 
@@ -201,19 +201,19 @@ class Camera2RawController(
     private var rearTorchCameraId: String? = null
     @Volatile private var afTriggerAtMs = 0L
     @Volatile private var afScanSeen = false
-    // Diagnostika: po ťuknutí zapísať, akú oblasť ostrenia telefón naozaj použil a ako skončil
+    // Diagnostics: after a tap, log which focus area the phone really used and how it ended
     @Volatile private var afResultLogPending = false
     private var mainEquivalentMm = 0f
 
-    // Strážca náhľadu: čas poslednej snímky a počet pokusov o obnovu kamery
+    // Preview watchdog: time of the last frame and number of camera recovery attempts
     @Volatile private var lastFrameAtMs = 0L
     @Volatile private var lastPreviewExposureMs = 0L
     @Volatile private var cameraReopenAttempts = 0
-    /** Posledný objektív, z ktorého prišiel obraz; naň sa appka vráti, keď iný objektív obraz nedá. */
+    /** Last lens that delivered an image; the app returns to it when another lens gives no image. */
     @Volatile private var lastWorkingLensKey: String? = null
-    /** Oznam, ktorý sa ukáže až s prvým obrazom náhľadu (otvorenie kamery staré hlásenia maže). */
+    /** Notice shown only with the first preview frame (opening the camera clears old messages). */
     @Volatile private var pendingLensNotice: String? = null
-    /** Kamera, ktorá sa práve otvára; chyba neskôr zatvorenej kamery sa tak nepovažuje za chybu novej. */
+    /** Camera being opened right now; an error of a camera closed later is thus not taken as an error of the new one. */
     @Volatile private var openingCameraId: String? = null
     private var cameraRecoveryJob: Job? = null
     private var frameWatchdogJob: Job? = null
@@ -222,7 +222,7 @@ class Camera2RawController(
     private var pausedAtMs = 0L
     private var idleJob: Job? = null
     private var afScanJob: Job? = null
-    // Diagnostika: kam sa šošovka naozaj nastaví po prepnutí na ručné ostrenie
+    // Diagnostics: where the lens really goes after switching to manual focus
     @Volatile private var dmfCheckTarget: Float? = null
     @Volatile private var dmfCheckAtMs = 0L
     private var lastUserActivityMs = 0L
@@ -270,7 +270,7 @@ class Camera2RawController(
         val savedManualExp = preferences.getLastManualExposureTime()
         val savedProfiles = preferences.getProfiles()
         val activeProfile = preferences.getActiveProfileName()
-        // Rozsah zodpovedá slideru v nastaveniach: 1 s až 10 min
+        // The range matches the slider in the settings: 1 s to 10 min
         val savedTimelapseInterval = preferences.getTimelapseInterval().coerceIn(1, 600)
         val savedTimelapseDuration = preferences.getTimelapseDuration()
         val underExpEnabled = preferences.isUnderExposureShortcutEnabled()
@@ -360,9 +360,9 @@ class Camera2RawController(
     }
 
     /**
-     * Obnoví zálohu. Kalibrácie objektívov (vzdialenosti, najbližšie ostrenie, sila simulácie expozície) platia iba pre
-     * ten istý model telefónu: zo zálohy iného modelu sa neprenesú, aj keď majú snímače rovnaké ID. Vráti správu pre
-     * používateľa.
+     * Restores a backup. Lens calibrations (distances, closest focus, exposure simulation strength) are valid only for
+     * the same phone model: they are not transferred from a backup of another model, even if the sensors have the same IDs. Returns a message for
+     * the user.
      */
     fun restoreBackup(backup: ImportedFile.BackupFile): String {
         SettingsBackup.apply(context, backup.settings)
@@ -550,7 +550,7 @@ class Camera2RawController(
         }
 
     fun setShutterMode(mode: ShutterMode) {
-        // Inak by časozber bežal ďalej bez znaku na spúšti a nedal by sa ňou zastaviť
+        // Otherwise the timelapse would keep running without a sign on the shutter and couldn't be stopped with it
         if (mode != ShutterMode.TIMELAPSE && _uiState.value.isTimelapseRunning) {
             CameraDiagnostics.log("TIMELAPSE", "Stopped by switching to $mode")
             stopTimelapse()
@@ -569,7 +569,7 @@ class Camera2RawController(
     }
 
     fun setTimelapseInterval(seconds: Int) {
-        // Rozsah zodpovedá slideru v nastaveniach: 1 s až 10 min
+        // The range matches the slider in the settings: 1 s to 10 min
         val s = seconds.coerceIn(1, 600)
         preferences.setTimelapseInterval(s)
         _uiState.update { it.copy(timelapseIntervalSeconds = s) }
@@ -820,7 +820,7 @@ class Camera2RawController(
             } ?: 0f
 
             val discoveredList = loadLensEntries().mapNotNull { sensorInfoFor(it) }.ifEmpty {
-                // Zostava z iného telefónu alebo neplatné ID: navrhnúť novú
+                // Setup from another phone or an invalid ID: propose a new one
                 CameraDiagnostics.log("LENS_DISCOVERY", "Saved lens setup is not usable, proposing a new one")
                 val fresh = LensConfig.autoAssign(scanSensors(), preferences.getHiddenCameraIds())
                 preferences.setLensEntries(fresh)
@@ -831,7 +831,7 @@ class Camera2RawController(
                 compareBy<CameraSensorInfo> { it.isFrontFacing }.thenBy { it.equivalentMm }
             )
 
-            // Bez RAW nemá aplikácia čo fotiť; sken všetkých snímačov iba vtedy, keď zostava žiadny RAW nemá
+            // Without RAW the app has nothing to shoot; a scan of all sensors only when the setup has no RAW at all
             val rawAvailable = sortedList.any { it.supportsRaw } || scanSensors().any { it.hasRaw }
             if (!rawAvailable) {
                 CameraDiagnostics.log("RAW_SUPPORT", "No camera on this phone provides RAW to apps, DNG capture is not possible")
@@ -875,9 +875,9 @@ class Camera2RawController(
         }
     }
 
-    // --- Zostava objektívov (bez znalosti značky alebo modelu) ---
+    // --- Lens setup (without knowing the brand or model) ---
 
-    /** Prečíta parametre snímača. Vráti null, ak telefón také ID nepozná. */
+    /** Reads the sensor parameters. Returns null if the phone doesn't know such an ID. */
     private fun sensorSpecFor(id: String, publicIds: Set<String>, parentOf: Map<String, String>): SensorSpec? {
         return try {
             val chars = cameraManager.getCameraCharacteristics(id)
@@ -918,7 +918,7 @@ class Camera2RawController(
         return parentOf
     }
 
-    /** Nájde všetky snímače: verejné, fyzické pod nimi aj skryté (preskúša ID 0–99). */
+    /** Finds all sensors: public ones, physical ones under them and hidden ones (tries IDs 0–99). */
     fun scanSensors(): List<SensorSpec> {
         val publicIds = cameraManager.cameraIdList.toSet()
         val parentOf = physicalIdsOfPublicCameras(publicIds)
@@ -941,7 +941,7 @@ class Camera2RawController(
         return sensorSpecFor(id.trim(), publicIds, physicalIdsOfPublicCameras(publicIds))
     }
 
-    /** Uložená zostava; pri prvom spustení ju navrhne podľa snímačov telefónu. */
+    /** Saved setup; at first start it is proposed from the phone's sensors. */
     private fun loadLensEntries(): List<LensEntry> {
         preferences.getLensEntries()?.let { return it }
         val entries = LensConfig.autoAssign(scanSensors(), preferences.getHiddenCameraIds())
@@ -977,7 +977,7 @@ class Camera2RawController(
                 equivalentMm = eq,
                 magnification = if (mainEquivalentMm > 0f) eq / mainEquivalentMm else 1f,
                 closeFocusCm = entry.closeFocusCm,
-                // Slider ukladá desatiny; iné hodnoty (napr. 1,05) pochádzajú zo zrušenej kalibrácie a neplatia
+                // The slider saves tenths; other values (e.g. 1.05) come from a removed calibration and are not valid
                 exposureSimScale = (entry.exposureSimScale ?: 1f).takeIf { abs(it * 10f - (it * 10f).roundToInt()) < 0.01f } ?: 1f,
                 distanceCalibration = entry.distanceCalibration,
                 sensorMinFocusDpt = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
@@ -992,7 +992,7 @@ class Camera2RawController(
         }
     }
 
-    /** Zmena zostavy: uloží ju, načíta objektívy znova a otvorí kameru. */
+    /** Setup change: saves it, reloads the lenses and opens the camera. */
     private fun isSensorAvailable(entry: LensEntry): Boolean =
         try {
             cameraManager.getCameraCharacteristics(entry.cameraId)
@@ -1002,10 +1002,10 @@ class Camera2RawController(
         }
 
     /**
-     * Objektív so snímačom, ktorý tu nie je (záloha z verzie so Samsung ID alebo z iného telefónu): presunie sa na snímač,
-     * ktorému by aplikácia na tomto telefóne sama dala rovnaké označenie. Kalibrácia a najbližšie ostrenie platia iba
-     * pre ten istý telefón, preto sa pri nich aplikácia opýta. Bez náhrady sa objektív odstráni. Limity a presety
-     * ostávajú, viažu sa na kľúč objektívu.
+     * A lens with a sensor that isn't here (a backup from the Samsung-ID version or from another phone): moved to the sensor
+     * the app itself would give the same label on this phone. The calibration and closest focus are valid only
+     * for the same phone, so the app asks about them. Without a replacement the lens is removed. Limits and presets
+     * stay, they are tied to the lens key.
      */
     private fun resolveUnavailableLenses() {
         val entries = preferences.getLensEntries() ?: return
@@ -1045,7 +1045,7 @@ class Camera2RawController(
         _uiState.update { it.copy(pendingLensRemap = question) }
     }
 
-    /** Objektív dostane nový snímač; iný objektív s tým istým snímačom a označením (pridaný ručne) sa zlúči do neho. */
+    /** The lens gets a new sensor; another lens with the same sensor and label (added manually) is merged into it. */
     private fun remapLens(entries: List<LensEntry>, lens: LensEntry, toId: String, toParentId: String?, keepCalibration: Boolean): List<LensEntry> {
         val moved = lens.copy(
             cameraId = toId,
@@ -1058,7 +1058,7 @@ class Camera2RawController(
             .map { if (it.key == lens.key) moved else it }
     }
 
-    /** Odpoveď na otázku o náhradnom snímači. */
+    /** Answer to the replacement sensor question. */
     fun applyLensRemap(keepCalibration: Boolean) {
         val remap = _uiState.value.pendingLensRemap ?: return
         val entries = preferences.getLensEntries() ?: return
@@ -1071,7 +1071,7 @@ class Camera2RawController(
         applyLensEntries(remapLens(entries, lens, remap.toId, remap.toParentId, keepCalibration))
     }
 
-    /** Otázka sa odloží; pri ďalšom štarte sa zopakuje. */
+    /** The question is postponed; it is repeated at the next start. */
     fun postponeLensRemap() {
         _uiState.update { it.copy(pendingLensRemap = null) }
     }
@@ -1100,7 +1100,7 @@ class Camera2RawController(
         if (remaining.isNotEmpty()) applyLensEntries(remaining)
     }
 
-    /** Zahodí vlastnú zostavu a navrhne ju znova podľa snímačov telefónu. */
+    /** Discards the own setup and proposes it again from the phone's sensors. */
     fun resetLensesToAuto() {
         applyLensEntries(LensConfig.autoAssign(scanSensors()))
     }
@@ -1181,7 +1181,7 @@ class Camera2RawController(
 
     fun hasPreviewSurface(): Boolean = previewSurface != null
 
-    /** Aplikácia odišla do pozadia. Kameru zavrie onSurfaceDestroyed, tu sa vypne všetko ostatné. */
+    /** The app went to the background. onSurfaceDestroyed closes the camera, everything else is turned off here. */
     fun onAppPaused() {
         pausedAtMs = System.currentTimeMillis()
         try {
@@ -1193,7 +1193,7 @@ class Camera2RawController(
         CameraDiagnostics.log("LIFECYCLE", "App paused: orientation sensor, watchdog and preview cache stopped")
     }
 
-    /** Krátky odchod (napr. zdieľanie do Lightroomu) nechá náhľad fotky otvorený, po dlhšom sa otvorí fotoaparát. */
+    /** A short leave (e.g. sharing to Lightroom) keeps the photo preview open, after a longer one the camera opens. */
     fun onAppResumed() {
         try {
             orientationEventListener.enable()
@@ -1214,7 +1214,7 @@ class Camera2RawController(
         closeCamera()
     }
 
-    /** Kamera sa odpojila, nahlásila chybu alebo prestali chodiť snímky: otvoriť ju znova bez zásahu používateľa. */
+    /** The camera disconnected, reported an error or frames stopped coming: reopen it without user action. */
     private fun scheduleCameraRecovery(reason: String) {
         if (previewSurface == null || cameraRecoveryJob?.isActive == true) return
         if (cameraReopenAttempts >= MAX_CAMERA_REOPEN_ATTEMPTS) {
@@ -1233,13 +1233,13 @@ class Camera2RawController(
     }
 
     /**
-     * Objektív nedal obraz ani po opakovanom otvorení (telefón napr. nedáva RAW z tohto snímača): skryje sa
-     * a appka sa vráti na posledný objektív, ktorý fungoval, alebo na iný viditeľný. Vráti false, ak iný nie je.
+     * The lens gave no image even after repeated opening (e.g. the phone gives no RAW from this sensor): it is hidden
+     * and the app returns to the last lens that worked, or to another visible one. Returns false if there is none.
      */
     private fun fallBackToWorkingLens(): Boolean {
         val state = _uiState.value
         val failed = state.selectedLens ?: return false
-        // Najprv objektív, ktorý už fungoval, inak prvý iný viditeľný (po štarte appky na nefunkčnom objektíve)
+        // First a lens that already worked, otherwise the first other visible one (after app start on a non-working lens)
         val others = state.availableLenses.filter { it.isVisible && it.uniqueKey != failed.uniqueKey }
         val fallback = others.find { it.uniqueKey == lastWorkingLensKey } ?: others.firstOrNull() ?: return false
         CameraDiagnostics.log("CAMERA_RECOVERY", "Lens ${failed.label} (sensor ${failed.id}) gives no image: hidden, back to ${fallback.label}")
@@ -1262,7 +1262,7 @@ class Camera2RawController(
                 delay(2_000L)
                 if (captureSession == null || previewSurface == null) continue
                 val now = System.currentTimeMillis()
-                // Počas expozície spúšte náhľad legitímne stojí
+                // During a shutter exposure the preview legitimately stalls
                 if (_uiState.value.isCapturing) {
                     lastFrameAtMs = now
                     continue
@@ -1319,7 +1319,7 @@ class Camera2RawController(
 
             val isoRange = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
             val minIso = isoRange?.lower ?: 50
-            // Strop ISO 3200 platí všade, aj keď snímač dovolí viac
+            // The ISO 3200 ceiling applies everywhere, even if the sensor allows more
             val maxIso = minOf(isoRange?.upper ?: CameraUtils.MAX_ISO, CameraUtils.MAX_ISO)
 
             val expRange = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
@@ -1523,7 +1523,7 @@ class Camera2RawController(
                 addTarget(surface)
                 set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
 
-                // Po návrate do aplikácie sa zamknuté ostrenie obnoví, inak by sa prepol na spojité
+                // After returning to the app the locked focus is restored, otherwise it would switch to continuous
                 val lockedFocus = lastFocusDistance?.takeIf { isManualFocusActive || _uiState.value.isAfLocked }
                 if (hasAutofocus && lockedFocus != null) {
                     set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
@@ -1601,12 +1601,12 @@ class Camera2RawController(
                 }
             }
 
-            // Automatika môže skončiť za limitom objektívu; počas hľadania ju neprerušujeme,
-            // inak by sa šošovka zastavila skôr, než nájde ťuknutý bod
+            // Autofocus may end beyond the lens limit; we don't interrupt it during the search,
+            // otherwise the lens would stop before it finds the tapped point
             val focusLimit = getMaxFocusDistance()
             val afSearching = afState == CaptureResult.CONTROL_AF_STATE_ACTIVE_SCAN ||
                 afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN
-            // Nekalibrovaný snímač bez vlastného limitu: čísla nie sú vzdialenosť, nie je čo strážiť
+            // Uncalibrated sensor without its own limit: the numbers are not a distance, nothing to guard
             val limitIsMeaningful = activeLens?.closeFocusCm != null ||
                 activeLens?.focusCalibration != CameraMetadata.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED
             if (hasAutofocus && !isManualFocusActive && focusLimit > 0f && !afSearching &&
@@ -1619,7 +1619,7 @@ class Camera2RawController(
                 _uiState.update { it.copy(focusRingState = FocusRingState.LOCKED) }
             }
 
-            // Kam automatika naozaj ostrí (pri zmene o >= 0.1 dpt)
+            // Where autofocus really focuses (on a change of >= 0.1 dpt)
             if (focusDist != null && !isManualFocusActive) {
                 val prev = lastLoggedAfDistance
                 if (prev == null || abs(focusDist - prev) >= 0.1f) {
@@ -1641,7 +1641,7 @@ class Camera2RawController(
                 }
             }
 
-            // Poloha šošovky pre ukazovateľ v lupe (aj pri ručnom ostrení: ukazuje, kam šošovka naozaj došla)
+            // Lens position for the loupe indicator (also in manual focus: shows where the lens really got)
             if (focusDist != null) {
                 val shown = _uiState.value.lensFocusDiopters
                 if (shown == null || abs(focusDist - shown) >= 0.01f) {
@@ -1650,7 +1650,7 @@ class Camera2RawController(
             }
 
             // In manual focus (DMF), sensor must not overwrite chosen value
-            // Skutočná poloha šošovky; limit stráži zastavenie na limite vyššie, orezanie by po otvorení lupy odostrilo
+            // Real lens position; the limit guard stops at the limit above, clamping would defocus after opening the loupe
             if (focusDist != null && focusDist > 0f && !isManualFocusActive) {
                 lastFocusDistance = focusDist
             }
@@ -2044,7 +2044,7 @@ class Camera2RawController(
     private fun autoIsoLimit(state: CameraUiState): Int =
         CameraUtils.autoIsoLimit(state.maxAutoIsoLimit, state.maxIso)
 
-    /** Výsledky spred ťuknutia ešte hlásia starý stav „zaostrené“; platné sú až po skutočnom hľadaní. */
+    /** Results from before the tap still report the old "focused" state; they are valid only after a real search. */
     private fun markAfTriggered() {
         afTriggerAtMs = System.currentTimeMillis()
         afScanSeen = false
@@ -2062,7 +2062,7 @@ class Camera2RawController(
         val meteringRect = meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray)
 
         val isAeCurrentlyLocked = _uiState.value.isAeLocked
-        // MACRO hľadá iba nablízku a vzdialený objekt by nenašiel; najbližšie ostrenie stráži limit objektívu
+        // MACRO searches only up close and wouldn't find a distant object; the closest focus is guarded by the lens limit
         val afMode = CaptureRequest.CONTROL_AF_MODE_AUTO
         CameraDiagnostics.log("AF_MODE", "onTapToFocus: CONTROL_AF_MODE_AUTO [camera ${cameraDevice?.id}, lens ${activeLens?.label}]")
 
@@ -2127,11 +2127,11 @@ class Camera2RawController(
         val meteringRect = meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray, CameraUtils.LOUPE_AF_DIVISOR)
         CameraDiagnostics.log("AF_REGION", "Loupe: point [${touchX.toInt()}, ${touchY.toInt()}] in preview ${viewWidth}x$viewHeight -> region ${meteringRect.rect} of $activeArray")
 
-        // MACRO hľadá iba nablízku a vzdialený objekt by nenašiel; najbližšie ostrenie stráži limit objektívu
+        // MACRO searches only up close and wouldn't find a distant object; the closest focus is guarded by the lens limit
         val afMode = CaptureRequest.CONTROL_AF_MODE_AUTO
         CameraDiagnostics.log("AF_MODE", "refocusAtLoupe: CONTROL_AF_MODE_AUTO [camera ${cameraDevice?.id}, lens ${activeLens?.label}]")
 
-        // Ťuknutie do lupy meria aj expozíciu na tom mieste ako mimo lupy; zamknutá alebo ručná expozícia ostáva
+        // A tap in the loupe also meters exposure at that spot as outside the loupe; a locked or manual exposure stays
         if (!_uiState.value.isAeLocked) {
             builder.set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(meteringRectFor(touchX, touchY, viewWidth, viewHeight, activeArray)))
             if (_uiState.value.manualIso == null && _uiState.value.manualExposureTimeNs == null) {
@@ -2160,8 +2160,8 @@ class Camera2RawController(
         }
     }
     /**
-     * Zaostrenie, ktorému sa dá veriť. Na limite najbližšieho ostrenia (alebo za ním) telefón hlási
-     * „zaostrené“, aj keď je cieľ ešte bližšie a šošovka ďalej nevie: vtedy sa to berie ako neúspech.
+     * A focus that can be trusted. At (or beyond) the closest focus limit the phone reports
+     * "focused" even if the target is still closer and the lens can't go further: then it counts as a failure.
      */
     private fun isConfirmedFocus(): Boolean {
         if (!_uiState.value.isFocused) return false
@@ -2172,7 +2172,7 @@ class Camera2RawController(
         return !atLimit
     }
 
-    /** Čaká, kým automatika zaostrí alebo to vzdá (najviac AF_SCAN_TIMEOUT_MS). */
+    /** Waits until autofocus focuses or gives up (at most AF_SCAN_TIMEOUT_MS). */
     private suspend fun awaitAfResult() {
         val startMs = System.currentTimeMillis()
         while (System.currentTimeMillis() - startMs < AF_SCAN_TIMEOUT_MS) {
@@ -2182,22 +2182,22 @@ class Camera2RawController(
     }
 
     /**
-     * AUTO hľadá iba po najbližšie ostrenie, ktoré udáva telefón. Ak naň narazilo a limit objektívu
-     * z karty Lenses dovoľuje ísť bližšie, objekt môže byť ešte bližšie: vtedy sa hľadá znova v MACRO.
+     * AUTO searches only down to the closest focus the phone reports. If it hit it and the lens limit
+     * from the Lenses tab allows going closer, the object may be even closer: then it searches again in MACRO.
      */
     private fun shouldRetryInMacro(): Boolean {
         if (!isMacroAfSupported()) return false
         val sensorMin = currentCharacteristics?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: return false
         val dist = lastFocusDistance ?: return false
-        // Iba keď AUTO stojí na hranici: niektoré objektívy (3x) v AUTO ostria aj bližšie, než udávajú
+        // Only when AUTO stops at the boundary: some lenses (3x) focus closer in AUTO than they report
         return sensorMin > 0f && getMaxFocusDistance() > sensorMin + MACRO_RETRY_MARGIN_DPT &&
             abs(dist - sensorMin) <= MACRO_RETRY_MARGIN_DPT
     }
 
     /**
-     * Spustí hľadanie ostrosti a počká na výsledok. Telefón ignoruje spustenie v tej istej snímke,
-     * v ktorej sa mení režim ostrenia (z ručného na AUTO), a vráti starý stav „zaostrené“. Preto sa režim
-     * zapne samostatne a hľadanie sa spustí až potom; ak sa aj tak nezačne, spustí sa ešte raz.
+     * Starts the focus search and waits for the result. The phone ignores a trigger in the same frame
+     * in which the focus mode changes (from manual to AUTO), and returns the old "focused" state. So the mode
+     * is switched separately and the search is triggered only after that; if it still doesn't start, it is triggered once more.
      */
     private suspend fun focusAndWait(meteringRect: MeteringRectangle, afMode: Int, caller: String) {
         triggerAfScan(meteringRect, afMode)
@@ -2233,7 +2233,7 @@ class Camera2RawController(
     }
 
     fun onLongPressLock(touchX: Float, touchY: Float, viewWidth: Int, viewHeight: Int) {
-        // Kalibrácia meria iba ostrenie, zámok expozície a ostrenia by ju rozhodil
+        // Calibration measures only focus; an exposure and focus lock would disturb it
         if (_uiState.value.distanceCalibration != null) return
         isManualFocusActive = false
         lastViewWidth = viewWidth
@@ -2286,7 +2286,7 @@ class Camera2RawController(
                 builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
                 markAfTriggered()
             }
-            // Biela sa premeria spolu s expozíciou a ostrením; zamkne sa až po ustálení
+            // White balance is re-measured together with exposure and focus; it is locked only after settling
             builder.set(CaptureRequest.CONTROL_AWB_LOCK, false)
             hasAwbConverged = false
             awbRemeasureUntilMs = System.currentTimeMillis() + AWB_REMEASURE_MS
@@ -2438,9 +2438,9 @@ class Camera2RawController(
     }
 
     /**
-     * Otvorenie lupy a koniec ťuknutia do lupy. Ak automatika ostrenie zamkla, šošovka sa už nepresúva:
-     * vzdialenosť, ktorú automatika hlási, poslaná späť v ručnom režime nastaví šošovku trochu inde
-     * (telefóny majú vzdialenosti kalibrované len približne). Do ručného režimu sa prejde až krúžkom.
+     * Opening the loupe and the end of a tap in the loupe. If autofocus locked the focus, the lens no longer moves:
+     * the distance autofocus reports, sent back in manual mode, would set the lens slightly elsewhere
+     * (phones have distances calibrated only roughly). Manual mode is entered only with the ring.
      */
     fun holdFocusForLoupe() {
         if (!hasAutofocus) return
@@ -2468,7 +2468,7 @@ class Camera2RawController(
         }
         try {
             if (isContinuous) {
-                // Spojité ostrenie sa zamkne tam, kde práve je; telefón pritom povie, či je zaostrené
+                // Continuous focus is locked where it is; the phone says whether it is focused
                 builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
                 markAfTriggered()
                 session.capture(builder.build(), null, backgroundHandler)
@@ -2496,7 +2496,7 @@ class Camera2RawController(
             it.copy(
                 isAfLocked = true,
                 isFocusFailed = false,
-                // Otvorením lupy sa ostrí ručne: ostane iba potvrdené zelené zaostrenie, inak oranžová
+                // Opening the loupe focuses manually: only a confirmed green focus stays, otherwise orange
                 focusRingState = if (it.focusRingState == FocusRingState.FOCUSED) FocusRingState.FOCUSED else FocusRingState.LOCKED
             )
         }
@@ -2505,7 +2505,7 @@ class Camera2RawController(
         val builder = previewRequestBuilder ?: return
         try {
             val maxLimit = getMaxFocusDistance()
-            // Poloha nájdená automatikou ostane, aj keby bola bližšie než limit
+            // The position found by autofocus stays, even if it were closer than the limit
             val dist = lastFocusDistance?.coerceAtLeast(0f) ?: (if (maxLimit > 0f) (maxLimit / 2f) else 1.0f)
             lastFocusDistance = dist
             dmfCheckTarget = dist
@@ -2528,13 +2528,13 @@ class Camera2RawController(
         }
     }
 
-    /** Najbližšie ostrenie objektívu v dioptriách: z karty Lenses, inak hodnota snímača. */
+    /** Closest focus of the lens in diopters: from the Lenses tab, otherwise the sensor value. */
     fun getMaxFocusDistance(): Float {
         if (!hasAutofocus) return 0f
         val sensorMin = currentCharacteristics?.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
         val lens = activeLens
         val realLimit = LensConfig.closeFocusDiopters(lens?.closeFocusCm, sensorMin)
-        // Vlastný limit je skutočná vzdialenosť, telefónu sa posiela jeho vlastná hodnota
+        // The own limit is a real distance, the phone gets its own value
         val calibration = lens?.distanceCalibration.orEmpty()
         val limit = if (calibration.isNotEmpty() && lens?.closeFocusCm != null) {
             LensConfig.reportedDiopters(calibration, realLimit)
@@ -2546,11 +2546,11 @@ class Camera2RawController(
 
     fun isPreviewActive(): Boolean = captureSession != null
 
-    // ---- Kalibrácia vzdialeností ----
+    // ---- Distance calibration ----
 
     /**
-     * Meranie najbližšieho ostrenia (jediný bod; nahradí doterajšiu kalibráciu objektívu). [slot] ostáva pre staršie
-     * viacbodové prekalibrovanie, appka ho už nepoužíva.
+     * Closest focus measurement (a single point; replaces the lens's existing calibration). [slot] stays for the older
+     * multi-point recalibration, the app no longer uses it.
      */
     fun startDistanceCalibration(lensKey: String, slot: Int? = null) {
         val lens = _uiState.value.availableLenses.find { it.uniqueKey == lensKey } ?: return
@@ -2561,7 +2561,7 @@ class Camera2RawController(
             val results = MutableList<CalibrationStepResult?>(DISTANCE_CALIBRATION_TARGETS_CM.size) { null }
             lens.distanceCalibration.forEach { p ->
                 if (p.slot in results.indices && p.realDpt > 0f) {
-                    // Na desatiny cm, aby sa najbližšie ostrenie po prepočte z dioptrií nezaokrúhlilo o centimeter vyššie
+                    // To tenths of a cm, so the closest focus isn't rounded a centimeter higher after conversion from diopters
                     results[p.slot] = CalibrationStepResult((1000f / p.realDpt).roundToInt() / 10f, p.reportedDpt)
                 }
             }
@@ -2619,7 +2619,7 @@ class Camera2RawController(
             return
         }
         val entry = preferences.getLensEntries()?.find { it.key == session.lensKey } ?: return
-        // Zaokrúhlenie nahor: limit nesmie byť bližšie, než sa dá naozaj zaostriť
+        // Rounding up: the limit must not be closer than it can really focus
         val closeFocusCm = session.results.firstOrNull()?.realCm?.let { ceil(it - 0.01f).toInt().coerceAtLeast(1) } ?: entry.closeFocusCm
         _uiState.update { it.copy(distanceCalibration = null) }
         CameraDiagnostics.log("CALIBRATION", "Saved ${points.size} points for ${session.lensLabel}, closest focus $closeFocusCm cm")
@@ -2638,7 +2638,7 @@ class Camera2RawController(
         if (maxDiopters <= 0f) return 0f
 
         val current = lastFocusDistance ?: (maxDiopters / 2f)
-        // Ak automatika zaostrila bližšie než limit, krúžok odtiaľ smie ísť iba ďalej
+        // If autofocus focused closer than the limit, the ring may only go further from there
         val newDist = (current + deltaDiopters).coerceIn(0.0f, maxOf(maxDiopters, current))
         lastFocusDistance = newDist
 
@@ -2813,7 +2813,7 @@ class Camera2RawController(
         val maxDiopters = getMaxFocusDistance()
         val center = lastFocusDistance ?: (maxDiopters / 2f)
         val step = currentFocusBracketStep()
-        // Krok platí v skutočných dioptriách; pri kalibrovanom objektíve sa prepočíta na hodnoty telefónu
+        // The step applies in real diopters; for a calibrated lens it is converted to phone values
         val calibration = activeLens?.distanceCalibration.orEmpty()
         val (near, mid, far) = if (calibration.isEmpty()) {
             CameraUtils.focusBracketDistances(center, step, maxDiopters)
@@ -2929,7 +2929,7 @@ class Camera2RawController(
                     "3. Over=[ISO ${over.iso}, ${CameraUtils.formatExposureSeconds(over.expTimeNs)}]"
         )
 
-        // Zamknutú automatiku netreba prepisovať číslom, posunulo by šošovku; spojité ostrenie sa pre sériu zastaví
+        // A locked autofocus needn't be overwritten with a number, it would move the lens; continuous focus is stopped for the series
         val afMode = previewRequestBuilder?.get(CaptureRequest.CONTROL_AF_MODE)
         val isAfLockHeld = !isManualFocusActive && state.isAfLocked &&
             (afMode == CaptureRequest.CONTROL_AF_MODE_AUTO || afMode == CaptureRequest.CONTROL_AF_MODE_MACRO)
@@ -2998,7 +2998,7 @@ class Camera2RawController(
         val baseExp = (state.manualExposureTimeNs ?: state.lockedExposureTimeNs ?: state.exposureTimeNs ?: lastMeasuredExpTime).coerceIn(state.minExposureTimeNs, state.maxExposureTimeNs)
         val fixedFocus = lastFocusDistance
 
-        // Rozsah zodpovedá slideru v nastaveniach: 1 s až 10 min
+        // The range matches the slider in the settings: 1 s to 10 min
         val intervalSec = state.timelapseIntervalSeconds.coerceIn(1, 600)
         val durationMin = state.timelapseDurationMinutes
         val maxShotsByDuration = if (durationMin > 0) (durationMin * 60) / intervalSec else Int.MAX_VALUE
@@ -3247,7 +3247,7 @@ class Camera2RawController(
                         set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
                         set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
                     } else if (state.isAfLocked || state.focusPoint != null) {
-                        // Zamknutá automatika: rovnaký režim bez spustenia, šošovka ostane, kde ju automatika dala
+                        // Locked autofocus: the same mode without a trigger, the lens stays where autofocus put it
                         set(CaptureRequest.CONTROL_AF_MODE, previewRequestBuilder?.get(CaptureRequest.CONTROL_AF_MODE) ?: CaptureRequest.CONTROL_AF_MODE_AUTO)
                         set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
                         set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
@@ -3571,9 +3571,9 @@ class Camera2RawController(
     }
 
     /**
-     * Ťuknutie na ikonu roztrasenia: najbližší preset (podľa poradia), ktorý pre tento objektív drží čas
-     * v bezpečnej hranici; ak taký nie je, najbližší preset bez limitov (Full Auto), inak sa limity zrušia.
-     * Ručný alebo zamknutý čas sa uvoľní iba vtedy, keď na neho upozornenie platí (voľba v nastaveniach).
+     * Tap on the shake icon: the nearest preset (by order) that keeps the time within the safe limit for this lens;
+     * if there is none, the nearest preset without limits (Full Auto), otherwise the limits are cleared.
+     * A manual or locked time is released only when the warning applies to it (option in the settings).
      */
     fun applyShakeFix() {
         val state = _uiState.value
@@ -3631,14 +3631,14 @@ class Camera2RawController(
         CameraDiagnostics.log("SETTINGS", "Dim and sleep after: $clamped s")
     }
 
-    /** Časozber, samospúšť a rozbehnuté fotenie sa nečinnosťou neprerušia. */
+    /** Timelapse, self-timer and a running capture are not interrupted by idleness. */
     private fun isIdleExempt(state: CameraUiState): Boolean =
         state.isTimelapseRunning || state.isTimerRunning || state.isCapturing ||
             state.isBurstRunning || state.exposureCountdownText != null
 
-    /** Dotyk, tlačidlo hlasitosti alebo návrat do aplikácie: zobudí obrazovku a spustí odpočet nečinnosti znova. */
+    /** Touch, volume key or return to the app: wakes the screen and restarts the idle countdown. */
     fun onUserActivity() {
-        // Pohyb prsta posiela desiatky udalostí za sekundu, odpočet stačí obnoviť raz za sekundu
+        // Finger movement sends dozens of events per second, refreshing the countdown once a second is enough
         val now = System.currentTimeMillis()
         if (_uiState.value.idleStage == IdleStage.ACTIVE && idleJob?.isActive == true && now - lastUserActivityMs < 1_000L) return
         lastUserActivityMs = now

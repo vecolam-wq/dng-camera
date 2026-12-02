@@ -83,7 +83,7 @@ object CameraDiagnostics {
         }
     }
 
-    /** Veľký log sa presunie stranou a nahradí starší, spolu teda zaberú najviac dva limity. */
+    /** A large log is moved aside and replaces the older one, so together they take at most two limits. */
     private fun rotateIfTooBig() {
         val current = logFile?.takeIf { it.length() > MAX_LOG_FILE_BYTES } ?: return
         val previous = File(current.parentFile, PREVIOUS_LOG_FILE_NAME)
@@ -107,7 +107,7 @@ object CameraDiagnostics {
         }
 
         try {
-            // Časozber môže bežať celé hodiny, kontrola iba pri štarte by nestačila
+            // A timelapse can run for hours, a check only at start would not be enough
             rotateIfTooBig()
             logFile?.let { file ->
                 FileWriter(file, true).use { writer ->

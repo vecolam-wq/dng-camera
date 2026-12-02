@@ -4,7 +4,7 @@ import android.util.Size
 import com.example.data.FocusCalPoint
 
 /**
- * Reprezentuje snímač (fyzický alebo logický) objektívu.
+ * Represents the sensor (physical or logical) of a lens.
  */
 data class CameraSensorInfo(
     val id: String,
@@ -20,12 +20,12 @@ data class CameraSensorInfo(
     val zoomRatio: Float = 1.0f,
     val details: String = "",
     val uniqueKey: String = "${id}_${physicalCameraId ?: "main"}_${zoomRatio}_${label}",
-    val equivalentMm: Float = focalLength,     // Ohnisko prepočítané na kinofilm
-    val magnification: Float = 1f,             // Zväčšenie voči hlavnému objektívu
-    val closeFocusCm: Int? = null,             // Vlastné najbližšie ostrenie z karty Lenses
-    val sensorMinFocusDpt: Float = 0f,         // Najbližšie ostrenie nahlásené snímačom
+    val equivalentMm: Float = focalLength,     // Focal length as 35 mm equivalent
+    val magnification: Float = 1f,             // Magnification relative to the main lens
+    val closeFocusCm: Int? = null,             // Own closest focus from the Lenses tab
+    val sensorMinFocusDpt: Float = 0f,         // Closest focus reported by the sensor
     val focusCalibration: Int = 0,             // LENS_INFO_FOCUS_DISTANCE_CALIBRATION
-    val distanceCalibration: List<FocusCalPoint> = emptyList(),  // Vlastná kalibrácia vzdialeností
-    val hasOis: Boolean = false,               // Optická stabilizácia (hlási telefón)
-    val exposureSimScale: Float = 1f,          // Sila simulácie expozície (1 = fyzikálne presne)
+    val distanceCalibration: List<FocusCalPoint> = emptyList(),  // Own distance calibration
+    val hasOis: Boolean = false,               // Optical stabilisation (reported by the phone)
+    val exposureSimScale: Float = 1f,          // Exposure simulation strength (1 = physically exact)
 )

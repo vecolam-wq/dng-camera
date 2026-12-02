@@ -69,7 +69,7 @@ class LimitsProfileTest {
     @Test
     fun updateRenamesInPlaceAndKeepsActive() {
         prefs.saveProfile(profile("Street", 400))
-        prefs.saveProfile(profile("Night", 800)) // posledný uložený je aktívny a prvý v zozname
+        prefs.saveProfile(profile("Night", 800)) // the last saved one is active and first in the list
         assertEquals("Night", prefs.getActiveProfileName())
 
         val ok = prefs.updateProfile("Night", profile("Night tripod", 100))

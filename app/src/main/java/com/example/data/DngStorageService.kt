@@ -64,7 +64,7 @@ class DngStorageService(private val context: Context) {
             val facing = characteristics.get(CameraCharacteristics.LENS_FACING) ?: CameraCharacteristics.LENS_FACING_BACK
             val isFront = facing == CameraCharacteristics.LENS_FACING_FRONT
 
-            // Štandardný Camera2 vzorec: pre zadnú kameru (sensor + device) % 360, pre prednú (sensor - device + 360) % 360
+            // Standard Camera2 formula: back camera (sensor + device) % 360, front camera (sensor - device + 360) % 360
             val photoRotation = if (isFront) {
                 (sensorOrientation - deviceRotationDegrees + 360) % 360
             } else {
@@ -81,8 +81,8 @@ class DngStorageService(private val context: Context) {
             CameraDiagnostics.log("ORIENTATION", "Sensor: $sensorOrientation°, Device: $deviceRotationDegrees°, Calculated: $photoRotation°, ExifTag: $exifOrientation")
             Log.d(TAG, "Writing DNG: model=${Build.MODEL}, make=${Build.MANUFACTURER}, rotation=$photoRotation°, exifTag=$exifOrientation")
 
-            // 1. Zápis surových dát pomocou DngCreator (plná matica bez orezania a As-Shot WB)
-            // Telefón môže hlásiť iný rozsah hodnôt, než aký naozaj posiela (RawLevelFix); vtedy sa dáta prepočítajú
+            // 1. Write the raw data with DngCreator (full matrix without cropping, and As-Shot WB)
+            // The phone may report a different value range than it really sends (RawLevelFix); then the data is rescaled
             val blackLevel = characteristics.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN)?.getOffsetForIndex(0, 0) ?: 0
             val whiteLevel = characteristics.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL) ?: 0
             val levelScale = try {
@@ -110,7 +110,7 @@ class DngStorageService(private val context: Context) {
                 }
             }
 
-            // 2. Nastavenie EXIF s dynamickým výrobcom a modelom zariadenia
+            // 2. EXIF with the device's manufacturer and model
             try {
                 val exif = ExifInterface(tempFile.absolutePath)
                 exif.setAttribute(ExifInterface.TAG_ORIENTATION, exifOrientation.toString())
@@ -128,7 +128,7 @@ class DngStorageService(private val context: Context) {
                 throw IllegalStateException("DngCreator wrote an empty file (0 B).")
             }
 
-            // 3. Publikovanie do DCIM/DNG Camera cez MediaStore
+            // 3. Publish to DCIM/DNG Camera via MediaStore
             val contentResolver = context.contentResolver
             val contentValues = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)

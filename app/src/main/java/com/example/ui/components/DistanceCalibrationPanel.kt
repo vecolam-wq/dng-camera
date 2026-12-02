@@ -41,7 +41,7 @@ import com.example.ui.theme.RawDarkBackground
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-/** Kalibrácia vzdialeností: stojí namiesto ovládania pod hľadáčikom, aby ostal voľný obraz aj lupa. */
+/** Distance calibration: replaces the controls below the viewfinder, so the image and the loupe stay free. */
 @Composable
 fun DistanceCalibrationPanel(
     session: DistanceCalibrationSession,
@@ -84,7 +84,7 @@ private fun CalibrationStep(
     onCancel: () -> Unit
 ) {
     val target = DISTANCE_CALIBRATION_TARGETS_CM[session.step]
-    // Pri prekalibrovaní jedného bodu sa ponúkne jeho doterajšia vzdialenosť
+    // When a single point is recalibrated, its current distance is offered
     val initialCm = session.results.getOrNull(session.step)?.realCm ?: target
     if (session.results.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         session.results.indices.forEach { i ->

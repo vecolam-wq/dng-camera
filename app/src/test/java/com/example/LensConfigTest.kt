@@ -21,7 +21,7 @@ class LensConfigTest {
         raw: Boolean = true
     ) = SensorSpec(id, parent, eq / 5f, eq, front, logical, public, 5f, if (raw) 4000 else 0, 3000)
 
-    /** Rozloženie ako na Galaxy S23: logická 0, skryté 20/21/23, fyzické 52/56/58 a stream 6 pod kamerou 0. */
+    /** Layout as on the Galaxy S23: logical 0, hidden 20/21/23, physical 52/56/58 and stream 6 under camera 0. */
     private val s23 = listOf(
         sensor("0", 23f, logical = true, public = true),
         sensor("1", 26f, front = true, public = true),
@@ -38,7 +38,7 @@ class LensConfigTest {
 
     @Test
     fun onlyUltraWideWithRawIsStillCalledUw() {
-        // Ako Huawei P30: RAW dáva iba ultraširoký objektív, hlavný (logická 0) nie
+        // As on the Huawei P30: only the ultra-wide lens gives RAW, the main one (logical 0) doesn't
         val p30 = listOf(
             sensor("0", 26f, logical = true, public = true, raw = false),
             sensor("1", 17f, front = true, public = true, raw = false),
@@ -101,7 +101,7 @@ class LensConfigTest {
         val uw = sensor("2", 13f, public = true).copy(minFocusDpt = 0f)
         val lenses = LensConfig.autoAssign(listOf(main, uw, tele))
 
-        // Hlavný objektív hlási 11,1 dpt (9 cm), bez akejkoľvek konštanty v kóde
+        // The main lens reports 11.1 dpt (9 cm), without any constant in the code
         assertEquals(9, lenses.first { it.label == "3x" }.closeFocusCm)
         assertNull(lenses.first { it.label == "1x" }.closeFocusCm)
         assertNull(lenses.first { it.label == "UW" }.closeFocusCm)
@@ -109,7 +109,7 @@ class LensConfigTest {
 
     @Test
     fun uncalibratedSensorsKeepTheirOwnRange() {
-        // Motorola: UW hlási 40 dpt, ale nekalibrované čísla sa nedajú prenášať na iné objektívy
+        // Motorola: UW reports 40 dpt, but uncalibrated numbers can't be transferred to other lenses
         val main = sensor("0", 24f, public = true).copy(minFocusDpt = 10f, hasRealDistances = false)
         val uw = sensor("2", 13f, public = true).copy(minFocusDpt = 40f, hasRealDistances = false)
         val tele = sensor("3", 72f, public = true).copy(minFocusDpt = 5f, hasRealDistances = false)
@@ -136,11 +136,11 @@ class LensConfigTest {
 
     @Test
     fun equivalentFocalUsesSensorSize() {
-        // Snímač s uhlopriečkou 10 mm a ohnisko 5 mm = kinofilmových 21,6 mm
+        // A sensor with a 10 mm diagonal and a 5 mm focal length = 21.6 mm full-frame equivalent
         assertEquals(21.6f, LensConfig.equivalentFocalMm(5f, 8f, 6f), 0.1f)
     }
 
-    // Telefón hlási o 20 % viac, než je skutočnosť: 9,5 cm, 30 cm a 1 m
+    // The phone reports 20 % more than reality: 9.5 cm, 30 cm and 1 m
     private val calibration = listOf(
         FocusCalPoint(reportedDpt = 12.6f, realDpt = 100f / 9.5f),
         FocusCalPoint(reportedDpt = 4.0f, realDpt = 100f / 30f),
@@ -151,16 +151,16 @@ class LensConfigTest {
     fun calibrationMapsPhoneValuesToRealDistances() {
         assertEquals(1f, LensConfig.calibratedDiopters(calibration, 1.2f), 0.0001f)
         assertEquals(100f / 30f, LensConfig.calibratedDiopters(calibration, 4.0f), 0.0001f)
-        // Medzi bodmi lineárne
+        // Linear between points
         assertEquals((1f + 100f / 30f) / 2f, LensConfig.calibratedDiopters(calibration, 2.6f), 0.0001f)
-        // Za najvzdialenejším bodom smerom k nekonečnu telefónu
+        // Beyond the farthest point towards the phone's infinity
         assertEquals(0f, LensConfig.calibratedDiopters(calibration, 0f), 0.0001f)
         assertEquals(0.5f, LensConfig.calibratedDiopters(calibration, 0.6f), 0.0001f)
     }
 
     @Test
     fun twoNearPointsDoNotBreakFarDistances() {
-        // Skutočná kalibrácia 1x z telefónu: 6,5 cm a 30 cm. Predĺženie blízkeho úseku dávalo pre 4 m asi 1 m.
+        // Real 1x calibration from the phone: 6.5 cm and 30 cm. Extending the near segment gave about 1 m for 4 m.
         val near = listOf(FocusCalPoint(20.02f, 100f / 6.5f), FocusCalPoint(3.268f, 100f / 30f))
         val at4m = LensConfig.calibratedDiopters(near, 0.25f)
         assertEquals(0.255f, at4m, 0.01f)
@@ -178,7 +178,7 @@ class LensConfigTest {
     @Test
     fun calibrationWithoutPointsKeepsPhoneValues() {
         assertEquals(2.5f, LensConfig.calibratedDiopters(emptyList(), 2.5f), 0.0001f)
-        // Jediný bod: pomer cez nulu
+        // A single point: ratio through zero
         val single = listOf(FocusCalPoint(reportedDpt = 4f, realDpt = 2f))
         assertEquals(1f, LensConfig.calibratedDiopters(single, 2f), 0.0001f)
     }

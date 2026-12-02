@@ -25,14 +25,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Pred prvým čítaním nastavení: presun spod pôvodného názvu aplikácie
+        // Before settings are read for the first time: move them from under the app's original name
         com.example.data.SettingsBackup.migrateLegacyPrefs(applicationContext)
         enableEdgeToEdge()
 
-        // Inicializácia ViewModelu pre spracovanie hardvérovej spúšte
+        // ViewModel for the hardware shutter keys
         cameraViewModel = ViewModelProvider(this)[CameraViewModel::class.java]
 
-        // Podpora zobrazenia a prebudenia obrazovky pri zamknutom telefóne (dvojklik bočného tlačidla)
+        // Show over the lock screen and wake the screen when the phone is locked (double press of the side key)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        // Úplný fullscreen režim bez lišty s časom a batériou
+        // Full fullscreen without the status bar with time and battery
         hideSystemBars()
 
         setContent {
@@ -83,11 +83,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Umožnenie HW tlačidiel hlasitosti (Volume Up / Down) ako spúšť fotoaparátu
+     * Volume keys (Volume Up / Down) work as the camera shutter
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
-            // Uspatú kameru tlačidlo iba zobudí, nefotí
+            // A sleeping camera is only woken by the key, no photo is taken
             if (!cameraViewModel.wakeIfAsleep()) cameraViewModel.takePicture()
             return true
         }

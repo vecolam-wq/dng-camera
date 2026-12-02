@@ -53,7 +53,7 @@ class SettingsBackupTest {
 
         val snap = SettingsBackup.snapshot(context)
 
-        // Zmeniť všetko, pridať nový kľúč, potom obnoviť
+        // Change everything, add a new key, then restore
         settings().edit().putBoolean("haptics_controls", true).putInt("timer_duration", 3).putInt("extra_key", 1).commit()
         limitsPrefs().edit().putInt("max_auto_iso_cam_52_tele_3x", 100).commit()
         SettingsBackup.apply(context, snap)
@@ -117,13 +117,13 @@ class SettingsBackupTest {
 
     @Test
     fun legacyCalibrationPointsGetNumbers() {
-        // Staré body bez čísla: 9,5 cm zodpovedá najbližšiemu ostreniu (bod 1), 1 m bodu 3, 6 m bodu 4
+        // Old points without a number: 9.5 cm matches the closest focus (point 1), 1 m point 3, 6 m point 4
         val points = listOf(FocusCalPoint(12.6f, 100f / 9.5f), FocusCalPoint(1.2f, 1f), FocusCalPoint(0.2f, 100f / 600f))
         val numbered = LensConfig.assignSlots(points, closeFocusCm = 10)
         assertEquals(listOf(0, 2, 3), numbered.map { it.slot })
-        // Bez zhody s najbližším ostrením (bod 1 bol preskočený) dostane 30 cm bod 2
+        // Without a match to the closest focus (point 1 was skipped) 30 cm gets point 2
         assertEquals(listOf(1, 2), LensConfig.assignSlots(listOf(FocusCalPoint(3.3f, 100f / 31f), FocusCalPoint(1.2f, 1f)), 7).map { it.slot })
-        // Všetky štyri body, najbližšie ostrenie medzitým zmenené na 7 cm: poradie ostane 1 až 4
+        // All four points, closest focus meanwhile changed to 7 cm: the order stays 1 to 4
         val four = listOf(500f, 10f, 100f, 30f).map { cm -> FocusCalPoint(100f / cm, 100f / cm) }
         assertEquals(listOf(10f, 30f, 100f, 500f), LensConfig.assignSlots(four, 7).sortedBy { it.slot }.map { 100f / it.realDpt })
     }

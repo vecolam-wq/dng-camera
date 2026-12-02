@@ -88,17 +88,17 @@ fun DmfLoupeView(
     focusCalibration: Int = 1,
     equivalentMm: Float = 24f,
     distanceCalibration: List<FocusCalPoint> = emptyList(),
-    /** Skutočná poloha šošovky z telefónu (aj pri automatickom ostrení); null = zatiaľ neznáma. */
+    /** Real lens position from the phone (also during autofocus); null = not known yet. */
     lensFocusDiopters: Float? = null,
-    /** Najbližšie ostrenie v tých istých jednotkách; 0 = pevné ostrenie, ukazovateľ sa neukáže. */
+    /** Closest focus in the same units; 0 = fixed focus, the indicator is not shown. */
     maxFocusDiopters: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
 
-    // pointerInput(Unit) sa nespúšťa znova: bez tohto by gestá volali funkcie z prvého vykreslenia
-    // (ťuknutie by ostrilo na pôvodnú polohu lupy, aj keď bola presunutá)
+    // pointerInput(Unit) does not restart: without this the gestures would call functions from the first composition
+    // (a tap would focus at the loupe's original position even after it was moved)
     val currentOnAdjustFocus by rememberUpdatedState(onAdjustFocus)
     val currentOnLimitReached by rememberUpdatedState(onLimitReached)
     val currentOnMoveLoupe by rememberUpdatedState(onMoveLoupe)
@@ -106,13 +106,13 @@ fun DmfLoupeView(
     val currentOnLongPressLock by rememberUpdatedState(onLongPressLock)
     val currentEquivalentMm by rememberUpdatedState(equivalentMm)
 
-    // Okno lupy a plocha na dotyk rastú spolu (pôvodne 180 a 220 dp)
+    // The loupe window and its touch area grow together (originally 180 and 220 dp)
     val visualSize = loupeSize
     val touchAreaSize = loupeSize * (220f / 180f)
     val touchRadiusPx = with(density) { (touchAreaSize / 2).toPx() }
 
     var lastAngle by remember { mutableFloatStateOf(0f) }
-    // Prstenec sa otáča podľa skutočného pohybu šošovky (ručne aj automatikou), v rovnakom pomere ako pri točení prstom
+    // The ring turns with the real lens movement (manual and autofocus), at the same ratio as turning it by finger
     var ringTargetAngle by remember { mutableFloatStateOf(0f) }
     var lastLensDpt by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(lensFocusDiopters) {
@@ -129,7 +129,7 @@ fun DmfLoupeView(
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
         label = "focusRing"
     )
-    // Poloha na stupnici: 0 = nekonečno (hory), 1 = najbližšie ostrenie (kvet)
+    // Position on the scale: 0 = infinity (mountains), 1 = closest focus (flower)
     val focusFraction = if (maxFocusDiopters > 0f && lensFocusDiopters != null) (lensFocusDiopters / maxFocusDiopters).coerceIn(0f, 1f) else null
     val shownFraction by animateFloatAsState(
         targetValue = focusFraction ?: 0f,
@@ -145,7 +145,7 @@ fun DmfLoupeView(
     }
 
     val ringColor = when {
-        // Tlačenie krúžkom za limit objektívu je červené hneď, ostatné farby sú spoločné s kruhom zaostrenia
+        // Pushing the ring past the lens limit is red at once, the other colors are shared with the focus ring
         isTryingPastNearLimit -> focusRingColor(FocusRingState.FAILED)
         else -> focusRingColor(ringState)
     }
@@ -161,7 +161,7 @@ fun DmfLoupeView(
             }
             .requiredSize(touchAreaSize)
             .zIndex(60f)
-            // Vonkajší prstenec: tangenciálne otáčanie zaostrenia zostáva 100% zachované
+            // Outer ring: tangential turning for focus is fully kept
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { startOffset ->
@@ -202,7 +202,7 @@ fun DmfLoupeView(
                                 if (hitLimit && !isAtLimit) currentOnLimitReached()
                                 isAtLimit = hitLimit
 
-                                // Červená iba ak sme na doraze a snažíme sa ostriť ešte bližšie (diopterStep > 0)
+                                // Red only when we are at the stop and try to focus even closer (diopterStep > 0)
                                 isTryingPastNearLimit = hitLimit && diopterStep > 0f
 
                                 currentDistanceDiopters = newDist
@@ -214,11 +214,11 @@ fun DmfLoupeView(
             },
         contentAlignment = Alignment.Center
     ) {
-        // Vizuálne 180 dp okno lupy
+        // The visual 180 dp loupe window
         Box(
             modifier = Modifier
                 .requiredSize(visualSize)
-                // Zjednotený detektor pre okno lupy: krátky ťuk = preostrenie, nehybné podržanie + potiahnutie = posun lupy
+                // One detector for the loupe window: short tap = refocus, still hold + drag = move the loupe
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -240,7 +240,7 @@ fun DmfLoupeView(
                                     isLongPressMode = true
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 } else if (dist > viewConfiguration.touchSlop) {
-                                    // Začal sa rýchly pohyb bez podržania -> prenechávame točeniu prstenca
+                                    // A quick move without holding started -> leave it to the ring
                                     break
                                 }
                             }
@@ -256,11 +256,11 @@ fun DmfLoupeView(
 
                             if (!change.pressed && change.previousPressed) {
                                 if (!isLongPressMode && (System.currentTimeMillis() - startTime) < longPressTimeout) {
-                                    // Bol to čistý krátky ťuk do lupy -> spustíme preostrenie na stred lupy
+                                    // It was a clean short tap in the loupe -> refocus at the loupe center
                                     change.consume()
                                     currentOnTapRefocus?.invoke()
                                 } else if (isLongPressMode && !movedLoupe) {
-                                    // Podržanie bez posunu: zámok ostrenia, expozície a bielej ako mimo lupy
+                                    // Hold without moving: lock focus, exposure and white balance like outside the loupe
                                     change.consume()
                                     currentOnLongPressLock?.invoke()
                                 }
@@ -271,7 +271,7 @@ fun DmfLoupeView(
                 },
             contentAlignment = Alignment.Center
         ) {
-            // 1. Živý 1:1 výrez zo senzora
+            // 1. Live 1:1 crop from the sensor
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -288,12 +288,12 @@ fun DmfLoupeView(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
-                            // Lupa ukazuje rovnakú expozíciu ako hľadáčik (simulácia sa dá vypnúť v nastaveniach)
+                            // The loupe shows the same exposure as the viewfinder (the simulation can be turned off in settings)
                             .exposureSimulation(exposureSimulationEv)
                     )
                 }
 
-                // Stredový optický zameriavač [ + ]
+                // Center optical crosshair [ + ]
                 Canvas(modifier = Modifier.requiredSize(visualSize)) {
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val crossSize = 7.dp.toPx()
@@ -312,7 +312,7 @@ fun DmfLoupeView(
                 }
             }
 
-            // 2. Fyzicky sa otáčajúce dieliky prstenca
+            // 2. Ring ticks that physically turn
             Canvas(
                 modifier = Modifier
                     .requiredSize(visualSize)
@@ -342,7 +342,7 @@ fun DmfLoupeView(
                 }
             }
 
-            // 3. Stupnica ostrenia: kvet = najbližšie ostrenie, hory = nekonečno (bez čísel, tie telefóny nehlásia presne)
+            // 3. Focus scale: flower = closest focus, mountains = infinity (no numbers, phones don't report them accurately)
             if (focusFraction != null) {
                 FocusScale(
                     fraction = shownFraction,
@@ -356,7 +356,7 @@ fun DmfLoupeView(
         }
     }
 }
-/** Tenká stupnica medzi kvetom (blízko) a horami (ďaleko) s bodom na aktuálnej polohe šošovky. */
+/** Thin scale between a flower (close) and mountains (far) with a dot at the current lens position. */
 @Composable
 private fun FocusScale(fraction: Float, color: Color, modifier: Modifier = Modifier) {
     Row(
@@ -370,7 +370,7 @@ private fun FocusScale(fraction: Float, color: Color, modifier: Modifier = Modif
         Canvas(modifier = Modifier.weight(1f).height(10.dp).padding(horizontal = 5.dp)) {
             val y = size.height / 2f
             drawLine(color.copy(alpha = 0.45f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-            // Kvet je vľavo: blízko = 1 -> ľavý okraj
+            // The flower is on the left: close = 1 -> left edge
             drawCircle(color, radius = 3.5.dp.toPx(), center = Offset(size.width * (1f - fraction), y))
         }
         Icon(Icons.Outlined.Landscape, contentDescription = "Far", tint = color, modifier = Modifier.size(12.dp))

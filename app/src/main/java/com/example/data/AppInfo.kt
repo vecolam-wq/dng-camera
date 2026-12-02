@@ -1,21 +1,21 @@
 package com.example.data
 
-/** Autor a kontakt pre pätičku nastavení, rovnako ako APP_INFO v BaristaFlow a ETFINSiM. */
+/** Author and contact for the settings footer, same as APP_INFO in BaristaFlow and ETFINSiM. */
 object AppInfo {
     const val NAME = "DNG Camera"
     const val AUTHOR = "Vecolam"
     const val YEAR = 2026
     const val LICENSE = "GPL-3.0"
 
-    /* E-mail nie je v kóde ako čitateľný text (zberače adries hľadajú „meno@doména“ v zdrojoch): časti sú
-       otočené a spoja sa až pri zobrazení. */
+    /* The e-mail is not readable text in the code (address harvesters look for “name@domain” in sources): the parts are
+       reversed and joined only when shown. */
     private val emailParts = listOf("malocev", "moc.liamg")
 
     val email: String get() = emailParts.joinToString("@") { it.reversed() }
 
-    /** 1.0.0 → 1.0 (nulová opravná verzia sa nepíše), 1.2.3 ostane. */
+    /** 1.0.0 → 1.0 (a zero patch version is not written), 1.2.3 stays. */
     fun shortVersion(version: String): String = version.replace(Regex("""^(\d+\.\d+)\.0$"""), "$1")
 
-    /** Verzia pre používateľa: beta (0.x.y) celá a s označením, aby sa zhodovala s hlásením chyby. */
+    /** Version for the user: a beta (0.x.y) in full and labelled, so it matches the bug report. */
     fun displayVersion(version: String): String = if (version.startsWith("0.")) "$version beta" else shortVersion(version)
 }

@@ -29,7 +29,7 @@ class ShutterFeaturesTest {
 
     @Test
     fun focusDistanceFormatting() {
-        // Kalibrácia: 0 = nekalibrovaný, 1 = odhad, 2 = kalibrovaný
+        // Calibration: 0 = uncalibrated, 1 = estimate, 2 = calibrated
         assertEquals("80 mm", CameraUtils.formatFocusDistance(12.5f, 2))
         assertEquals("~45 cm", CameraUtils.formatFocusDistance(1f / 0.45f, 1))
         assertEquals("≈85 mm", CameraUtils.formatFocusDistance(1f / 0.085f, 0))
@@ -40,7 +40,7 @@ class ShutterFeaturesTest {
 
     @Test
     fun focusBracketMainLens() {
-        // 1x: stred 1 dpt (1 m), krok 0.30 dpt, najbližšie ostrenie 10 dpt
+        // 1x: center 1 dpt (1 m), step 0.30 dpt, closest focus 10 dpt
         val (near, mid, far) = CameraUtils.focusBracketDistances(1.0f, 0.30f, 10f)
         assertEquals(1.30f, near, 0.0001f)
         assertEquals(1.00f, mid, 0.0001f)
@@ -49,7 +49,7 @@ class ShutterFeaturesTest {
 
     @Test
     fun focusBracketTeleStopsAtMinimumDistance() {
-        // 3x: stred tesne pri limite 40,1 cm (2.494 dpt) – bližšia snímka sa nesmie dostať pod limit
+        // 3x: center right at the 40.1 cm limit (2.494 dpt) – the closer shot must not go below the limit
         val max = 1f / 0.401f
         val (near, mid, far) = CameraUtils.focusBracketDistances(2.45f, 0.10f, max)
         assertEquals(max, near, 0.0001f)
@@ -67,14 +67,14 @@ class ShutterFeaturesTest {
 
     @Test
     fun manualFocusRingIsFinerOnTeleAndFarAway() {
-        // Široký objektív nablízku: pôvodný krok
+        // Wide lens up close: the original step
         assertEquals(1f, CameraUtils.manualFocusStepScale(23f, 3f), 0.0001f)
-        // Tele 66 mm nablízku: jemnejší podľa ohniska
+        // Tele 66 mm up close: finer by focal length
         assertEquals(0.603f, CameraUtils.manualFocusStepScale(66f, 3f), 0.001f)
-        // Nekonečno: 30 % kroku, tele ešte menej
+        // Infinity: 30 % of the step, tele even less
         assertEquals(0.3f, CameraUtils.manualFocusStepScale(23f, 0f), 0.0001f)
         assertEquals(0.181f, CameraUtils.manualFocusStepScale(66f, 0f), 0.001f)
-        // Ultraširoký nemá krok väčší než pôvodný
+        // Ultra-wide has no step larger than the original
         assertEquals(1f, CameraUtils.manualFocusStepScale(14f, 3f), 0.0001f)
     }
 
@@ -87,7 +87,7 @@ class ShutterFeaturesTest {
 
     @Test
     fun lowLightShortcutFollowsIsoThresholdInAuto() {
-        // Zámok expozície v Auto sa do pravidla nezapočítava, zamknuté ISO je stále v uiState.iso
+        // An exposure lock in Auto doesn't count for the rule, the locked ISO is still in uiState.iso
         assertEquals(true, shortcut(iso = 800))
         assertEquals(true, shortcut(iso = 3200))
         assertEquals(false, shortcut(iso = 640))

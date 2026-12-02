@@ -4,7 +4,7 @@ import com.example.camera.CameraUtils
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Bezpečný čas z ruky podľa ohniska a stabilizácie (hodnoty pre S23: UW 13 mm, 1x 22 mm, 3x 66 mm). */
+/** Safe handheld time by focal length and stabilisation (values for the S23: UW 13 mm, 1x 22 mm, 3x 66 mm). */
 class ShakeWarningTest {
     private fun ns(denominator: Int) = 1_000_000_000L / denominator
 

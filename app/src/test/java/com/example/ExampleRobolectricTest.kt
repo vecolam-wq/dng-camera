@@ -62,19 +62,19 @@ class ExampleRobolectricTest {
             val r = CameraUtils.calculateMeteringRectangle(x, y, w, h, active, 90, displayRotationDegrees = rotation).rect
             return Pair(r.centerX(), r.centerY())
         }
-        // Na výšku: zvislá os obrazu je dlhá os snímača
+        // Portrait: the vertical image axis is the sensor's long axis
         val upright = center(0, 270f, 300f, 1080, 1200)
         assertEquals(1000, upright.first)
         assertEquals(2250, upright.second)
-        // Na šírku (rotácia 90°): obraz je voči snímaču neotočený
+        // Landscape (rotation 90°): the image is not rotated relative to the sensor
         val landscape = center(90, 300f, 100f, 1200, 900)
         assertEquals(1000, landscape.first)
         assertEquals(333, landscape.second)
-        // Obrátená šírka (270°): ten istý bod na displeji je na opačnom konci snímača
+        // Reverse landscape (270°): the same point on the display is at the opposite end of the sensor
         val reverse = center(270, 300f, 100f, 1200, 900)
         assertEquals(3000, reverse.first)
         assertEquals(2666, reverse.second)
-        // Dolu hlavou (180°): opačný roh než na výšku
+        // Upside down (180°): the opposite corner than in portrait
         val portrait = center(0, 270f, 300f, 1080, 1200)
         val upsideDown = center(180, 270f, 300f, 1080, 1200)
         assertEquals(4000 - portrait.first, upsideDown.first)
@@ -101,13 +101,13 @@ class ExampleRobolectricTest {
 
     @Test
     fun testLandscapePhotoRotationCalculation() {
-        // Pre zadnú kameru so senzorom 90°:
-        // Portrét (0°): (90 + 0) % 360 = 90°
+        // For the back camera with a 90° sensor:
+        // Portrait (0°): (90 + 0) % 360 = 90°
         val sensorOrientation = 90
         val portrait = (sensorOrientation + 0) % 360
         assertEquals(90, portrait)
 
-        // Landscape vľavo (270°): (90 + 270) % 360 = 0° (vzpriamená fotografia, nie 180° dolu hlavou!)
+        // Landscape left (270°): (90 + 270) % 360 = 0° (upright photo, not 180° upside down!)
         val landscapeLeft = (sensorOrientation + 270) % 360
         assertEquals(0, landscapeLeft)
 
@@ -124,24 +124,24 @@ class ExampleRobolectricTest {
         assertNull(state.manualIso)
         assertNull(state.manualExposureTimeNs)
 
-        // Nastavenie manuálneho ISO (napr. 400 cez slider)
+        // Set manual ISO (e.g. 400 via the slider)
         state = state.copy(manualIso = 400)
         assertTrue(state.isIsoLocked)
         assertEquals(400, state.manualIso)
 
-        // Nastavenie dlhého expozičného času (10 sekúnd)
+        // Set a long exposure time (10 seconds)
         state = state.copy(manualExposureTimeNs = 10_000_000_000L)
         assertTrue(state.isExposureTimeLocked)
         assertEquals(10_000_000_000L, state.manualExposureTimeNs)
 
-        // Odomknutie ISO dlhým podržaním odznaku ISO LOCK
+        // Unlock ISO by long-pressing the ISO LOCK badge
         state = state.copy(manualIso = null)
         assertFalse(state.isIsoLocked)
         assertNull(state.manualIso)
-        // Čas zostáva uzamknutý
+        // The time stays locked
         assertTrue(state.isExposureTimeLocked)
 
-        // Odomknutie času dlhým podržaním odznaku času
+        // Unlock the time by long-pressing the time badge
         state = state.copy(manualExposureTimeNs = null)
         assertFalse(state.isExposureTimeLocked)
         assertNull(state.manualExposureTimeNs)
@@ -160,7 +160,7 @@ class ExampleRobolectricTest {
             physicalCameraId = "3",
             logicalParentId = "0",
             zoomRatio = 3.0f,
-            details = "ID 3 • 7.0mm • 3x Optický teleobjektív"
+            details = "ID 3 • 7.0mm • 3x Optical telephoto"
         )
 
         assertEquals("3", teleLens.id)
@@ -172,14 +172,14 @@ class ExampleRobolectricTest {
 
     @Test
     fun testAeAfLockIndependentFromIso() {
-        // Stav 0: Bez kliku - plná automatika
+        // State 0: no tap - full auto
         var state = CameraUiState(iso = 200, exposureTimeFormatted = "1/250s")
         assertFalse(state.isAeLocked)
         assertFalse(state.isAfLocked)
         assertFalse(state.showFocusRing)
         assertNull(state.focusPoint)
 
-        // Dlhý klik uzamkne AF aj AE, ale NEZAMKNE manuálne ISO (ISO lock je samostatný)
+        // A long press locks AF and AE, but does NOT lock manual ISO (the ISO lock is separate)
         state = state.copy(
             focusPoint = Offset(150f, 250f),
             showFocusRing = true,
@@ -188,9 +188,9 @@ class ExampleRobolectricTest {
         )
         assertTrue(state.isAeLocked)
         assertTrue(state.isAfLocked)
-        assertFalse(state.isIsoLocked) // ISO NIE JE naviazané na dlhý klik!
+        assertFalse(state.isIsoLocked) // ISO is NOT tied to the long press!
 
-        // Krátky klik pri uzamknutom AE preostrí
+        // A short tap with AE locked refocuses
         state = state.copy(
             focusPoint = Offset(300f, 400f),
             showFocusRing = true,
@@ -199,7 +199,7 @@ class ExampleRobolectricTest {
         assertTrue(state.isAeLocked)
         assertFalse(state.isAfLocked)
 
-        // Nové dlhé podržanie na inom mieste nahradí lock
+        // A new long press elsewhere replaces the lock
         state = state.copy(
             focusPoint = Offset(450f, 600f),
             showFocusRing = true,
@@ -225,12 +225,12 @@ class ExampleRobolectricTest {
         var state = CameraUiState()
         assertFalse(state.isFocused)
 
-        // Zaostrenie potvrdzuje zelený kruh
+        // Focus is confirmed by the green ring
         state = state.copy(showFocusRing = true, isFocused = true)
         assertTrue(state.isFocused)
         assertTrue(state.showFocusRing)
 
-        // Overenie, že ISO lock bez hodnoty správne indikuje zamknutý stav
+        // Check that an ISO lock without a value correctly indicates the locked state
         state = state.copy(manualIso = 400)
         assertTrue(state.isIsoLocked)
         // Odomknutie
@@ -246,31 +246,31 @@ class ExampleRobolectricTest {
         // Reset
         prefs.resetAllLensLimits(listOf("cam_0_wide", "cam_3_tele"))
 
-        // Nastavíme limity pre 2 objektívy
+        // Set limits for 2 lenses
         prefs.setMaxAutoIso("cam_0_wide", 800)
         prefs.setAntiBlurMinShutterSpeed("cam_0_wide", 8_000_000L) // 1/125s
         prefs.setMaxAutoIso("cam_3_tele", 1600)
         prefs.setAntiBlurMinShutterSpeed("cam_3_tele", 4_000_000L) // 1/250s
 
-        // Uložíme profil
+        // Save the profile
         val limitsMap = mapOf(
             "cam_0_wide" to com.example.data.LensLimitItem("cam_0_wide", 800, 8_000_000L),
             "cam_3_tele" to com.example.data.LensLimitItem("cam_3_tele", 1600, 4_000_000L)
         )
-        val profile = com.example.data.LimitsProfile("Nočná fotografia", System.currentTimeMillis(), limitsMap)
+        val profile = com.example.data.LimitsProfile("Night photography", System.currentTimeMillis(), limitsMap)
         prefs.saveProfile(profile)
 
         val saved = prefs.getProfiles()
         assertEquals(1, saved.size)
-        assertEquals("Nočná fotografia", saved[0].name)
-        assertEquals("Nočná fotografia", prefs.getActiveProfileName())
+        assertEquals("Night photography", saved[0].name)
+        assertEquals("Night photography", prefs.getActiveProfileName())
 
-        // Zmeníme preferencie na iné hodnoty
+        // Change the preferences to other values
         prefs.setMaxAutoIso("cam_0_wide", 3200)
         assertEquals(3200, prefs.getMaxAutoIso("cam_0_wide"))
 
-        // Načítame profil naspäť
-        val loaded = saved.find { it.name == "Nočná fotografia" }
+        // Load the profile back
+        val loaded = saved.find { it.name == "Night photography" }
         assertNotNull(loaded)
         for ((key, item) in loaded!!.limits) {
             prefs.setMaxAutoIso(key, item.maxAutoIso)
@@ -280,7 +280,7 @@ class ExampleRobolectricTest {
         assertEquals(8_000_000L, prefs.getAntiBlurMinShutterSpeed("cam_0_wide"))
 
         // Zmazanie profilu
-        prefs.deleteProfile("Nočná fotografia")
+        prefs.deleteProfile("Night photography")
         assertTrue(prefs.getProfiles().isEmpty())
         assertNull(prefs.getActiveProfileName())
     }
@@ -304,7 +304,7 @@ class ExampleRobolectricTest {
             uniqueKey = "cam_3_tele"
         )
 
-        // Nastavíme manuálne ISO 400 a expozičný čas 1/60s + AE lock na 1x
+        // Set manual ISO 400 and exposure time 1/60s + AE lock on 1x
         var state = CameraUiState(
             selectedLens = wideLens,
             manualIso = 400,
@@ -313,8 +313,8 @@ class ExampleRobolectricTest {
             isAfLocked = true
         )
 
-        // Simulácia prepnutia objektívu na 3x:
-        // AE/AF lock sa zresetuje, ale manuálne ISO a čas ostávajú zapamätané
+        // Simulate switching the lens to 3x:
+        // The AE/AF lock is reset, but manual ISO and time stay remembered
         val curManualIso = state.manualIso
         val curManualExp = state.manualExposureTimeNs
         state = state.copy(
@@ -336,15 +336,15 @@ class ExampleRobolectricTest {
 
     @Test
     fun testManualSettingsIndependentFromLimits() {
-        // Používateľ má nastavené prísne limity: Max Auto ISO 800, Anti-Blur 1/125s (8_000_000L)
+        // The user has strict limits: Max Auto ISO 800, Anti-Blur 1/125s (8_000_000L)
         val state = CameraUiState(
             maxAutoIsoLimit = 800,
             antiBlurMinShutterSpeedNs = 8_000_000L,
-            manualIso = 3200,                       // V manuále si používateľ môže nastaviť aj ISO 3200
-            manualExposureTimeNs = 10_000_000_000L  // V manuále si môže nastaviť aj 10 sekúnd
+            manualIso = 3200,                       // In manual the user can set even ISO 3200
+            manualExposureTimeNs = 10_000_000_000L  // In manual even 10 seconds can be set
         )
 
-        // Manuálne hodnoty nie sú orezané nastavenými limitmi
+        // Manual values are not clamped by the set limits
         assertEquals(3200, state.manualIso)
         assertEquals(10_000_000_000L, state.manualExposureTimeNs)
     }

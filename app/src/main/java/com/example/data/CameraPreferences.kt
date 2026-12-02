@@ -93,7 +93,7 @@ class CameraPreferences(context: Context) {
         prefs.edit().putString(KEY_CUSTOM_LABEL_PREFIX + cameraId, label).apply()
     }
 
-    // --- Zostava objektívov (karta Lenses) ---
+    // --- Lens setup (Lenses tab) ---
     fun getLensEntries(): List<LensEntry>? {
         val json = prefs.getString("lens_config_json", null) ?: return null
         return try {
@@ -108,7 +108,7 @@ class CameraPreferences(context: Context) {
         prefs.edit().putString("lens_config_json", LensConfig.toJson(entries)).apply()
     }
 
-    // --- JSON Konfiguračné Profily Limitov ---
+    // --- JSON limit profiles ---
     fun getActiveProfileName(): String? {
         return prefs.getString(KEY_ACTIVE_PROFILE_NAME, null)
     }
@@ -148,7 +148,7 @@ class CameraPreferences(context: Context) {
                 (exceptName == null || !it.name.equals(exceptName, ignoreCase = true))
         }
 
-    /** Voľný názov v tvare „Názov (2)“, „Názov (3)“… pre uloženie ako nový profil. */
+    /** A free name like “Name (2)”, “Name (3)”… for saving as a new profile. */
     fun nextFreeProfileName(baseName: String): String {
         val base = baseName.trim()
         if (!profileNameExists(base)) return base
@@ -158,8 +158,8 @@ class CameraPreferences(context: Context) {
     }
 
     /**
-     * Upraví existujúci profil (názov aj limity) na pôvodnom mieste v zozname.
-     * Vráti false, ak profil neexistuje alebo nový názov už patrí inému profilu.
+     * Updates an existing profile (name and limits) in its place in the list.
+     * Returns false if the profile doesn't exist or the new name already belongs to another profile.
      */
     fun updateProfile(oldName: String, updated: LimitsProfile): Boolean {
         val profiles = getProfiles().toMutableList()
@@ -188,12 +188,12 @@ class CameraPreferences(context: Context) {
         prefs.edit().putString(KEY_PROFILES_JSON, jsonArray.toString()).apply()
     }
 
-    /** Nahradí celú knižnicu profilov limitov (obnova zo zálohy). */
+    /** Replaces the whole limit profile library (restore from a backup). */
     fun replaceAllProfiles(profiles: List<LimitsProfile>) {
         persistProfiles(profiles)
     }
 
-    /** Zmaže údaje zrušených profilov aplikácie (ak ešte zostali z testovania). */
+    /** Deletes data of removed app profiles (if any are left from testing). */
     fun removeLegacyAppProfiles() {
         prefs.edit().remove(SettingsBackup.KEY_APP_PROFILES).remove(SettingsBackup.KEY_ACTIVE_APP_PROFILE).apply()
     }
@@ -216,7 +216,7 @@ class CameraPreferences(context: Context) {
     fun getTimelapseDuration(): Int = prefs.getInt("timelapse_duration", 0)
     fun setTimelapseDuration(minutes: Int) = prefs.edit().putInt("timelapse_duration", minutes).apply()
 
-    // --- Skratka na inú kameru pri silnej podexpozícii ---
+    // --- Shortcut to another camera on strong underexposure ---
     fun isUnderExposureShortcutEnabled(): Boolean = prefs.getBoolean("underexp_shortcut_enabled", true)
     fun setUnderExposureShortcutEnabled(enabled: Boolean) = prefs.edit().putBoolean("underexp_shortcut_enabled", enabled).apply()
 
@@ -226,13 +226,13 @@ class CameraPreferences(context: Context) {
     fun getUnderExposureDelaySeconds(): Int = prefs.getInt("underexp_delay_seconds", 2).coerceIn(1, 5)
     fun setUnderExposureDelaySeconds(seconds: Int) = prefs.edit().putInt("underexp_delay_seconds", seconds.coerceIn(1, 5)).apply()
 
-    // --- Kalibrácia expozície (EV Bias) a citlivosť lupy (DMF) ---
+    // --- Exposure calibration (EV bias) and loupe (DMF) sensitivity ---
     fun getExposureCalibrationEv(): Float = prefs.getFloat("exposure_calibration_ev", 0.0f)
     fun setExposureCalibrationEv(ev: Float) = prefs.edit().putFloat("exposure_calibration_ev", ev).apply()
 
     fun getDmfSensitivity(): Float = prefs.getFloat("dmf_sensitivity", 1.0f)
     fun setDmfSensitivity(value: Float) = prefs.edit().putFloat("dmf_sensitivity", value).apply()
-	// --- Testovacie prepínače hardvérových parametrov ---
+	// --- Test switches for hardware parameters ---
     fun isZslEnabled(): Boolean = prefs.getBoolean("test_zsl_enabled", false)
     fun setZslEnabled(enabled: Boolean) = prefs.edit().putBoolean("test_zsl_enabled", enabled).apply()
 
@@ -251,7 +251,7 @@ class CameraPreferences(context: Context) {
     fun getIdleSleepSeconds(): Int = prefs.getInt("idle_sleep_seconds", 120)
     fun getFontSizeStep(): Int = prefs.getInt("font_size_step", 0)
     fun setFontSizeStep(value: Int) = prefs.edit().putInt("font_size_step", value).apply()
-    /** Otáčanie obrazovky: 0 = podľa polohy telefónu, 1 = stále na výšku, 2 = stále na šírku. */
+    /** Screen rotation: 0 = follows the phone, 1 = always portrait, 2 = always landscape. */
     fun getScreenRotation(): Int = prefs.getInt("screen_rotation", 0)
     fun setScreenRotation(value: Int) = prefs.edit().putInt("screen_rotation", value).apply()
     fun getExposureDisplay(): com.example.camera.ExposureDisplaySettings = com.example.camera.ExposureDisplaySettings(

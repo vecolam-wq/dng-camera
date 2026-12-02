@@ -5,14 +5,14 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Niektoré telefóny (napr. Huawei P30) hlásia RAW ako 12-bitový (čierna 256, biela 4095), no posielajú 10-bitové
- * dáta (čierna ~64, maximum 1023). Editor potom odčíta čiernu 256 a fotka vyjde takmer čierna a zelená.
- * Spozná sa to bez zoznamu telefónov: skutočný snímač nemá veľa pixelov hlboko pod svojou čiernou (šum tak nízko
- * nesiaha), a zároveň nič nesiaha nad štvrtinu deklarovanej bielej. Vtedy sa dáta vynásobia 4.
+ * Some phones (e.g. Huawei P30) report RAW as 12-bit (black 256, white 4095) but send 10-bit
+ * data (black ~64, maximum 1023). An editor then subtracts black 256 and the photo comes out almost black and green.
+ * It is detected without a list of phones: a real sensor has few pixels far below its black level (noise does not
+ * reach that low), and nothing reaches above a quarter of the declared white. Then the data is multiplied by 4.
  */
 object RawLevelFix {
 
-    /** Násobok, ktorým treba dáta zväčšiť, aby sedeli k metadátam (1 = v poriadku). */
+    /** Factor the data must be scaled by to match the metadata (1 = fine). */
     fun scaleFor(sample: IntArray, blackLevel: Int, whiteLevel: Int): Int {
         if (sample.isEmpty() || blackLevel < 16 || whiteLevel < 1023) return 1
         val sorted = sample.sortedArray()
@@ -22,7 +22,7 @@ object RawLevelFix {
         return if (p1 < blackLevel / 2 && max <= (whiteLevel + 1) / scale - 1) scale else 1
     }
 
-    /** Vzorka hodnôt z RAW16 obrazu (asi 20 000 pixelov rovnomerne cez celý obraz). */
+    /** Sample of values from a RAW16 image (about 20,000 pixels spread evenly over the whole image). */
     fun sample(image: Image): IntArray {
         val plane = image.planes[0]
         val buffer = plane.buffer.duplicate().order(ByteOrder.nativeOrder())
@@ -45,7 +45,7 @@ object RawLevelFix {
         return out.toIntArray()
     }
 
-    /** Celý obraz bez medzier medzi riadkami, vynásobený [scale] a orezaný na [whiteLevel] (pre DngCreator). */
+    /** The whole image without gaps between rows, multiplied by [scale] and clipped to [whiteLevel] (for DngCreator). */
     fun scaled(image: Image, scale: Int, whiteLevel: Int): ByteBuffer {
         val plane = image.planes[0]
         val src = plane.buffer.duplicate().order(ByteOrder.nativeOrder())

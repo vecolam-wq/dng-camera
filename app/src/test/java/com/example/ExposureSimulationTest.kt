@@ -4,7 +4,7 @@ import com.example.ui.components.ExposureSimulation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Posun hľadáčika: fyzikálne presný pri sile 1, pod nulou zosilnený silou, nad nulou bez zmeny. */
+/** Viewfinder shift: physically exact at strength 1, below zero amplified by the strength, above zero unchanged. */
 class ExposureSimulationTest {
 
     @Test

@@ -47,7 +47,7 @@ import com.example.ui.theme.RawSurfaceDark
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** Ako dlho musí prst zostať na režime vo voliči, kým sa prepne. */
+/** How long the finger must stay on a mode in the selector before it switches. */
 private const val SELECT_DWELL_MS = 350L
 
 @Composable
@@ -75,14 +75,14 @@ fun ShutterButton(
 
     val activeHighlight = dragHighlightedMode ?: uiState.shutterMode
 
-    // Pevná kotva 66 dp a zIndex pre prekrytie Galérie a Blesku
+    // Fixed 66 dp anchor and zIndex to cover Gallery and Flash
     Box(
         modifier = modifier
             .zIndex(if (uiState.isShutterModeSelectorOpen) 50f else 0f)
             .size(66.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Dotyková vrstva pokrývajúca spúšť, podržanie aj ťahanie
+        // Touch layer over the shutter: tap, hold and drag
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -107,11 +107,11 @@ fun ShutterButton(
                             }
                         }
 
-                        // Čakanie na dlhé stlačenie s odovzdaním pointerId
+                        // Wait for a long press, passing the pointerId
                         val longPressChange = awaitLongPressOrCancellation(down.id)
 
                         if (longPressChange == null) {
-                            // Krátky dotyk
+                            // Short touch
                             CameraDiagnostics.logShutterGesture("TAP", "Short touch treated as a tap")
                             if (currentUiState.isShutterModeSelectorOpen) {
                                 currentOnToggleSelector(false)
@@ -120,7 +120,7 @@ fun ShutterButton(
                                 currentOnShutterClick()
                             }
                         } else {
-                            // Dlhé stlačenie potvrdené – otvoríme kruhový volič
+                            // Long press confirmed – open the round selector
                             CameraDiagnostics.logShutterGesture("LONG_PRESS", "Long press confirmed")
                             currentOnToggleSelector(true)
                             CameraDiagnostics.logShutterSelector(true, "Mode wheel opened")
@@ -131,7 +131,7 @@ fun ShutterButton(
                             var committed = false
                             dragHighlightedMode = null
 
-                            // Prst podržaný na režime: po krátkej chvíli sa režim prepne (s vibráciou) ešte pred pustením
+                            // Finger held on a mode: after a short moment the mode switches (with vibration) before release
                             fun commitTarget(target: ShutterMode, reason: String) {
                                 CameraDiagnostics.logShutterGesture("DWELL_SELECT", "$reason: $target")
                                 CameraDiagnostics.logShutterModeChange(currentUiState.shutterMode.name, target.name, reason)
@@ -165,7 +165,7 @@ fun ShutterButton(
                                 }
 
                                 if (committed) {
-                                    // Režim už je prepnutý, len počkať na pustenie prsta
+                                    // The mode is already switched, just wait for the finger to lift
                                     change.consume()
                                     if (!change.pressed) break
                                     continue
@@ -173,13 +173,13 @@ fun ShutterButton(
 
                                 if (!change.pressed) {
                                     if (hasDraggedOutside && currentTarget != null) {
-                                        // Potiahnuté k režimu -> aktivujeme a zatvoríme
+                                        // Dragged to a mode -> activate and close
                                         CameraDiagnostics.logShutterGesture("UP_DRAG", "Released after dragging to mode: $currentTarget")
                                         currentOnSetShutterMode(currentTarget)
                                         CameraDiagnostics.logShutterModeChange(currentUiState.shutterMode.name, currentTarget.name, "Drag-to-select")
                                         currentOnToggleSelector(false)
                                     } else {
-                                        // Pustené na mieste -> menu ZOSTÁVA OTVORENÉ pre ťuknutie
+                                        // Released in place -> the menu STAYS OPEN for a tap
                                         CameraDiagnostics.logShutterGesture("UP_HOLD", "Released without dragging, the wheel stays open")
                                     }
                                     dragHighlightedMode = null
@@ -203,14 +203,14 @@ fun ShutterButton(
                 }
         )
 
-        // Základné tlačidlo spúšte
+        // The shutter button itself
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.25f))
                 .border(
-                    // Počas expozície (aj celej série) hrubý oranžový okraj, inak tenký pri inom režime než Normal
+                    // During an exposure (also a whole series) a thick orange rim, otherwise a thin one in a mode other than Normal
                     width = when {
                         isExposing -> 4.dp
                         hasOrangeBorder -> 2.5.dp
@@ -321,7 +321,7 @@ fun ShutterButton(
             }
         }
 
-        // Kruhový volič (180 dp) ako vrstva nad (zIndex = 100f)
+        // Round selector (180 dp) as a layer above (zIndex = 100f)
         if (uiState.isShutterModeSelectorOpen) {
             Box(
                 modifier = Modifier
@@ -333,7 +333,7 @@ fun ShutterButton(
                     .border(1.5.dp, RawAmber, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                // 1. HORE: Časozber
+                // 1. UP: Timelapse
                 val isTlActive = activeHighlight == ShutterMode.TIMELAPSE
                 Box(
                     modifier = Modifier
@@ -357,7 +357,7 @@ fun ShutterButton(
                     )
                 }
 
-                // 2. DOLU: Séria (Burst)
+                // 2. DOWN: Burst
                 val isBurstActive = activeHighlight == ShutterMode.BURST
                 Box(
                     modifier = Modifier
@@ -381,7 +381,7 @@ fun ShutterButton(
                     )
                 }
 
-                // 3. NAĽAVO: Focus bracketing (3 roviny ostrosti)
+                // 3. LEFT: Focus bracketing (3 focus planes)
                 val isFocusActive = activeHighlight == ShutterMode.FOCUS_BRACKETING
                 Box(
                     modifier = Modifier
@@ -430,7 +430,7 @@ fun ShutterButton(
                     )
                 }
 
-                // 5. STRED: Štandardný režim
+                // 5. CENTER: Normal mode
                 val isNormActive = activeHighlight == ShutterMode.NORMAL
                 Box(
                     modifier = Modifier

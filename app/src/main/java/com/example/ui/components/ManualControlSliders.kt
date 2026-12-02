@@ -48,12 +48,12 @@ import com.example.ui.theme.RawAmber
 import com.example.ui.theme.RawDarkBackground
 import kotlin.math.roundToInt
 
-// Tmavšia jantárová farba pre pásmo prekračujúce nastavený limit
+// Darker amber for the band beyond the set limit
 private val DarkAmber = Color(0xFFB45309)
 
 private val SliderLabelStyle = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
 
-/** Šírka najdlhšieho popisu slidera (1/8000) pri zvolenej veľkosti písma. */
+/** Width of the longest slider label (1/8000) at the chosen text size. */
 @Composable
 private fun sliderLabelWidth(): Dp {
     val measurer = rememberTextMeasurer()
@@ -63,7 +63,7 @@ private fun sliderLabelWidth(): Dp {
     }
 }
 
-/** Šírka zvislého slidera na šírku: 44 dp, pri väčšom písme toľko, aby sa zmestilo 1/8000. Rovnaká pre ISO aj S. */
+/** Width of the vertical slider in landscape: 44 dp, with larger text enough to fit 1/8000. The same for ISO and S. */
 @Composable
 fun verticalSliderSlotWidth(): Dp = maxOf(44.dp, sliderLabelWidth() + 8.dp)
 
@@ -127,7 +127,7 @@ private fun IsoSliderContent(
     onSetManualIso: (Int) -> Unit,
     isVertical: Boolean
 ) {
-    // Rozsah ISO: minimum dynamicky podľa senzora (napr. 50 alebo 100), pevné maximum 3200
+    // ISO range: minimum from the sensor (e.g. 50 or 100), fixed maximum 3200
     val availableIso = remember(uiState.minIso) {
         CameraUtils.STANDARD_ISO_VALUES.filter { it >= uiState.minIso && it <= 3200 }
             .ifEmpty { listOf(50, 100, 200, 400, 800, 1600, 3200) }
@@ -142,7 +142,7 @@ private fun IsoSliderContent(
         if (it == -1) maxIndex else it
     }.toFloat()
 
-    // Výpočet zónovania stopy podľa Max Auto ISO limitu
+    // Track zones from the Max Auto ISO limit
     val limitIndex = if (uiState.maxAutoIsoLimit > 0) {
         availableIso.indexOfLast { it <= uiState.maxAutoIsoLimit }
     } else -1
@@ -151,7 +151,7 @@ private fun IsoSliderContent(
         (limitIndex.toFloat() / maxIndex.toFloat()).coerceIn(0f, 1f)
     } else null
 
-    // Indikácia prekročenia limitu: ak je ISO nad limitom, jazdec stmavne
+    // Over-limit indication: if ISO is above the limit, the thumb darkens
     val isExceedingLimit = limitIndex >= 0 && currentIndex > limitIndex
     val activeThumbColor = if (isExceedingLimit) DarkAmber else RawAmber
 
@@ -175,7 +175,7 @@ private fun IsoSliderContent(
                     .padding(top = 2.dp)
             )
 
-            // Pevný, vystredený vertikálny posuvník s nemennou dĺžkou (78 % výšky)
+            // Fixed, centered vertical slider with a constant length (78 % of the height)
             VerticalSlider(
                 value = currentIndex,
                 onValueChange = { floatVal ->
@@ -191,7 +191,7 @@ private fun IsoSliderContent(
                     .width(26.dp)
             )
 
-            // Minimum dole (dynamicky podľa senzora, napr. 50)
+            // Minimum at the bottom (from the sensor, e.g. 50)
             Text(
                 text = minLabel,
                 color = Color.White.copy(alpha = 0.65f),
@@ -208,7 +208,7 @@ private fun IsoSliderContent(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            // Minimum vľavo (posúva sa doľava podľa dĺžky)
+            // Minimum on the left (moves left with the length)
             Text(
                 text = minLabel,
                 color = Color.White.copy(alpha = 0.65f),
@@ -220,7 +220,7 @@ private fun IsoSliderContent(
                     .padding(start = 2.dp)
             )
 
-            // Pevný, vystredený posuvník s nemennou dĺžkou (78 % šírky oválu)
+            // Fixed, centered slider with a constant length (78 % of the oval's width)
             ZonedSlider(
                 value = currentIndex,
                 onValueChange = { floatVal ->
@@ -237,7 +237,7 @@ private fun IsoSliderContent(
                     .height(26.dp)
             )
 
-            // Maximum vpravo (posúva sa doprava)
+            // Maximum on the right (moves right)
             Text(
                 text = maxLabel,
                 color = Color.White.copy(alpha = 0.65f),
@@ -258,7 +258,7 @@ private fun ExposureTimeSliderContent(
     onSetManualExposureTime: (Long) -> Unit,
     isVertical: Boolean
 ) {
-    // Rozsah času: minimum dynamicky podľa senzora (napr. 1/8000), pevné maximum 30s
+    // Time range: minimum from the sensor (e.g. 1/8000), fixed maximum 30s
     val availableTimes = remember(uiState.minExposureTimeNs) {
         CameraUtils.STANDARD_EXPOSURE_TIMES_NS.filter { it >= uiState.minExposureTimeNs && it <= 30_000_000_000L }
             .ifEmpty {
@@ -280,7 +280,7 @@ private fun ExposureTimeSliderContent(
         if (it == -1) maxIndex else it
     }.toFloat()
 
-    // Výpočet zónovania stopy podľa Anti-Blur limitu času uzávierky
+    // Track zones from the anti-blur shutter limit
     val limitIndex = if (uiState.antiBlurMinShutterSpeedNs > 0L) {
         availableTimes.indexOfLast { it <= uiState.antiBlurMinShutterSpeedNs }
     } else -1
@@ -289,7 +289,7 @@ private fun ExposureTimeSliderContent(
         (limitIndex.toFloat() / maxIndex.toFloat()).coerceIn(0f, 1f)
     } else null
 
-    // Indikácia prekročenia limitu: ak je manuálny čas dlhší ako limit proti rozmazaniu, jazdec stmavne
+    // Over-limit indication: if the manual time is longer than the anti-blur limit, the thumb darkens
     val isExceedingLimit = limitIndex >= 0 && currentIndex > limitIndex
     val activeThumbColor = if (isExceedingLimit) DarkAmber else RawAmber
 
@@ -313,7 +313,7 @@ private fun ExposureTimeSliderContent(
                     .padding(top = 2.dp)
             )
 
-            // Pevný, vystredený vertikálny posuvník s nemennou dĺžkou (78 % výšky)
+            // Fixed, centered vertical slider with a constant length (78 % of the height)
             VerticalSlider(
                 value = currentIndex,
                 onValueChange = { floatVal ->
@@ -346,7 +346,7 @@ private fun ExposureTimeSliderContent(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            // Minimum vľavo (posúva sa doľava podľa dĺžky textu, napr. 1/8000)
+            // Minimum on the left (moves left with the text length, e.g. 1/8000)
             Text(
                 text = minLabel,
                 color = Color.White.copy(alpha = 0.65f),
@@ -358,7 +358,7 @@ private fun ExposureTimeSliderContent(
                     .padding(start = 2.dp)
             )
 
-            // Pevný, vystredený posuvník s nemennou dĺžkou (78 % šírky oválu)
+            // Fixed, centered slider with a constant length (78 % of the oval's width)
             ZonedSlider(
                 value = currentIndex,
                 onValueChange = { floatVal ->
@@ -375,7 +375,7 @@ private fun ExposureTimeSliderContent(
                     .height(26.dp)
             )
 
-            // Maximum vpravo (posúva sa doprava)
+            // Maximum on the right (moves right)
             Text(
                 text = maxLabel,
                 color = Color.White.copy(alpha = 0.65f),
@@ -391,7 +391,7 @@ private fun ExposureTimeSliderContent(
 }
 
 /**
- * Prevod nanosekúnd na kompaktný fotografický text minima (napr. "1/8000", "1/4000").
+ * Converts nanoseconds to a compact photographic text for the minimum (e.g. "1/8000", "1/4000").
  */
 private fun formatMinExposureLabel(nanoseconds: Long): String {
     val seconds = nanoseconds / 1_000_000_000.0
@@ -404,8 +404,8 @@ private fun formatMinExposureLabel(nanoseconds: Long): String {
 }
 
 /**
- * Posuvník s dvojfarebnou 8dp stopou (bezpečná jantárová zóna vs. tmavá výstražná zóna s čiernym predelom limitu)
- * a pôvodným štandardným jazdcom, ktorého farba sa dynamicky mení podľa aktuálnej polohy voči limitu.
+ * Slider with a two-tone 8 dp track (safe amber zone vs. dark warning zone with a black limit divider)
+ * and the original standard thumb, whose color changes with its current position relative to the limit.
  */
 @Composable
 private fun ZonedSlider(
@@ -437,7 +437,7 @@ private fun ZonedSlider(
                 if (limitFraction != null && limitFraction in 0.01f..0.99f) {
                     val limitX = trackStart + trackLength * limitFraction
 
-                    // 1. Bezpečná zóna (pod limitom) - žiarivá jantárová, presne zrezaná na hrane limitu limitX
+                    // 1. Safe zone (below the limit) - bright amber, cut exactly at the limit edge limitX
                     if (limitX > trackStart) {
                         clipRect(left = 0f, top = 0f, right = limitX, bottom = size.height) {
                             drawLine(
@@ -450,7 +450,7 @@ private fun ZonedSlider(
                         }
                     }
 
-                    // 2. Výstražná zóna (nad limitom) - tmavá jantárová, presne zrezaná zľava na hrane limitX
+                    // 2. Warning zone (above the limit) - dark amber, cut exactly from the left at limitX
                     if (trackEnd > limitX) {
                         clipRect(left = limitX, top = 0f, right = size.width, bottom = size.height) {
                             drawLine(
@@ -463,7 +463,7 @@ private fun ZonedSlider(
                         }
                     }
 
-                    // 3. Vizuálny predel na hodnote limitu (čierny ostrý predel s rovnými hranami)
+                    // 3. Visual divider at the limit value (sharp black divider with straight edges)
                     val dividerHeight = 14.dp.toPx()
                     drawLine(
                         color = Color.Black,
@@ -473,7 +473,7 @@ private fun ZonedSlider(
                         cap = StrokeCap.Butt
                     )
                 } else {
-                    // Bez nastaveného limitu: celá stopa jantárová
+                    // No limit set: the whole track is amber
                     drawLine(
                         color = RawAmber,
                         start = Offset(trackStart, centerY),
@@ -485,7 +485,7 @@ private fun ZonedSlider(
             }
         }
 
-        // Pôvodný jazdec s priehľadnou základnou stopou (aby vynikla naša dvojfarebná stopa)
+        // The original thumb with a transparent base track (so our two-tone track stands out)
         Slider(
             value = value,
             onValueChange = onValueChange,
@@ -504,8 +504,8 @@ private fun ZonedSlider(
 }
 
 /**
- * Vertikálny posuvník prispôsobený na šírku (landscape), s presným 80% roztiahnutím výšky,
- * dvojfarebnou stopou a pôvodným jazdcom.
+ * Vertical slider adapted for landscape, stretched to exactly 80 % of the height,
+ * with a two-tone track and the original thumb.
  */
 @Composable
 private fun VerticalSlider(

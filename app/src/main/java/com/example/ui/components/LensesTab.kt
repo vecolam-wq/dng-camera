@@ -65,7 +65,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Funkcie karty Lenses (spojené, aby dialóg nastavení nemal desiatky parametrov). */
+/** Functions of the Lenses tab (grouped so the settings dialog doesn't have dozens of parameters). */
 class LensIo(
     val entries: () -> List<LensEntry> = { emptyList() },
     val scan: () -> List<SensorSpec> = { emptyList() },
@@ -74,7 +74,7 @@ class LensIo(
     val add: (SensorSpec, String) -> Unit = { _, _ -> },
     val remove: (String) -> Unit = {},
     val resetToAuto: () -> Unit = {},
-    /** Kalibrácia vzdialeností objektívu: všetky body (slot = null) alebo iba jeden bod. */
+    /** Distance calibration of a lens: all points (slot = null) or just one point. */
     val calibrate: (String, Int?) -> Unit = { _, _ -> }
 )
 
@@ -84,11 +84,11 @@ private sealed interface LensAction {
     data class Name(val sensor: SensorSpec) : LensAction
     data object AddById : LensAction
     data object ConfirmReset : LensAction
-    /** Potvrdenie akcie, ktorá zmaže alebo prepíše kalibráciu (náhodné ťuknutie ju nesmie zničiť). */
+    /** Confirmation of an action that deletes or overwrites a calibration (a stray tap must not destroy it). */
     data class Confirm(val title: String, val message: String, val label: String, val danger: Boolean, val run: () -> Unit) : LensAction
 }
 
-/** Zastávky slidera najbližšieho ostrenia v centimetroch. */
+/** Stops of the closest focus slider in centimeters. */
 private val CLOSE_FOCUS_STOPS_CM = listOf(5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100)
 
 private fun cmLabel(dpt: Float): String = if (dpt > 0f) "${(100f / dpt).roundToInt()} cm" else "fixed"
@@ -104,7 +104,7 @@ internal fun LensesTab(
 ) {
     var action by remember { mutableStateOf<LensAction?>(null) }
     val entries = remember(lenses) { io.entries() }
-    // Snímač bez RAW môže zamrznúť alebo dať zlé fotky: pred pridaním sa appka opýta
+    // A sensor without RAW may freeze or give bad photos: the app asks before adding it
     fun afterRawCheck(sensor: SensorSpec, next: () -> LensAction) {
         action = if (sensor.hasRaw) next() else LensAction.Confirm(
             "Sensor ${sensor.id} doesn't report RAW",
@@ -113,7 +113,7 @@ internal fun LensesTab(
         ) { action = next() }
     }
 
-    // Hlavička a tlačidlá dole stoja, roluje iba zoznam objektívov
+    // The header and the buttons at the bottom stay put, only the lens list scrolls
     Column(modifier = modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionHeader("MY LENSES", first = true)
@@ -344,13 +344,13 @@ private fun LensCard(
 }
 
 /**
- * Sila simulácie expozície v hľadáčiku pre tento objektív: niektoré telefóny tmavý signál zobrazia svetlejší, než
- * zodpovedá fotke. Mení sa iba ťahaním (ťuknutie na lištu nič nezmení), uloží sa po pustení.
+ * Exposure simulation strength in the viewfinder for this lens: some phones show a dark signal brighter than
+ * the photo will be. It changes only by dragging (a tap on the bar changes nothing) and is saved on release.
  */
 @Composable
 private fun ExposurePreviewRow(scale: Float, onScale: (Float) -> Unit) {
     var dragScale by remember(scale) { mutableStateOf(scale) }
-    // Počet zmien počas jedného dotyku: ťuknutie na lištu dá najviac dve, ťahanie viac
+    // Number of changes during one touch: a tap on the bar gives at most two, dragging more
     var changeCount by remember { mutableIntStateOf(0) }
     val isPhysical = abs(dragScale - 1f) < 0.01f
     Spacer(modifier = Modifier.height(8.dp))
@@ -377,7 +377,7 @@ private fun ExposurePreviewRow(scale: Float, onScale: (Float) -> Unit) {
     )
 }
 
-/** Meranie najbližšieho ostrenia v lupe (hranica ručného ostrenia a kvet na stupnici lupy). */
+/** Measuring the closest focus in the loupe (the manual focus limit and the flower end of the loupe scale). */
 @Composable
 private fun DistanceCalibrationRow(
     isCalibrated: Boolean,
@@ -403,7 +403,7 @@ private fun DistanceCalibrationRow(
     }
 }
 
-/** Najbližšie ostrenie: slider so zastávkami v cm a návrat na hodnotu snímača. */
+/** Closest focus: slider with stops in cm and a way back to the sensor value. */
 @Composable
 private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange: (Int?) -> Unit) {
     val sensorLabel = cmLabel(sensorMinDpt)
@@ -412,7 +412,7 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
     val shownCm = closeFocusCm ?: (100f / sensorMinDpt).roundToInt()
     val index = CLOSE_FOCUS_STOPS_CM.indices.minBy { abs(CLOSE_FOCUS_STOPS_CM[it] - shownCm) }
     var dragIndex by remember(closeFocusCm, sensorMinDpt) { mutableStateOf(index) }
-    // Iba ťahaním: ťuknutie na lištu dá najviac dve zmeny a hodnotu nezmení
+    // Only by dragging: a tap on the bar gives at most two changes and doesn't change the value
     var changeCount by remember { mutableIntStateOf(0) }
 
     Spacer(modifier = Modifier.height(6.dp))
@@ -423,7 +423,7 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
             color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
         )
     }
-    // Rovnaký slider ako ostatné v nastaveniach
+    // The same slider as the others in the settings
     ThinCameraSlider(
         value = dragIndex.toFloat(),
         onValueChange = {
@@ -432,7 +432,7 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
             if (next != dragIndex && changeCount > 2 && SliderHaptics.enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             dragIndex = next
         },
-        // Zmena otvorí kameru znova, preto sa uloží až po pustení slidera
+        // A change reopens the camera, so it is saved only when the slider is released
         onValueChangeFinished = {
             if (changeCount > 2) onChange(CLOSE_FOCUS_STOPS_CM[dragIndex]) else dragIndex = index
             changeCount = 0

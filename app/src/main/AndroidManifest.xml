@@ -9,11 +9,11 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
     <uses-feature android:name="android.hardware.camera" android:required="true" />
-    <!-- Obchod (napr. Google Play) podľa toho skryje telefóny bez RAW; APK z GitHubu sa nainštaluje vždy, preto kontrola aj pri štarte -->
+    <!-- A store (e.g. Google Play) hides phones without RAW based on this; an APK from GitHub always installs, so the app checks at start too -->
     <uses-feature android:name="android.hardware.camera.capability.raw" android:required="true" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
-    <!-- Tlačidlo slabého svetla ponúka ostatné fotoaparáty v telefóne -->
+    <!-- The low-light shortcut offers the other camera apps on the phone -->
     <queries>
         <intent>
             <action android:name="android.media.action.STILL_IMAGE_CAMERA" />

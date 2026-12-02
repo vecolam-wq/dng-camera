@@ -20,9 +20,9 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Rýchle náhľady fotiek počas behu aplikácie. Dekódovanie DNG trvá sekundy, preto sa po odfotení
- * na pozadí uloží JPEG do cache. Beží s najnižšou prioritou a počas fotenia čaká, aby ho nespomalilo.
- * JPEG namiesto bitmapy v RAM: 12 MP bitmapa má 48 MB, séria fotiek by zaplnila pamäť.
+ * Fast photo previews while the app runs. Decoding a DNG takes seconds, so after a shot a JPEG is saved
+ * to the cache in the background. It runs at the lowest priority and waits during capture so it doesn't slow it down.
+ * JPEG instead of a bitmap in RAM: a 12 MP bitmap takes 48 MB, a series of photos would fill the memory.
  */
 object DngPreviewCache {
     private const val JPEG_QUALITY = 95
@@ -43,7 +43,7 @@ object DngPreviewCache {
     @Volatile private var decodingFile: File? = null
     private val isPaused = MutableStateFlow(false)
 
-    /** Na pozadí sa nedekóduje, práca čaká bez budenia procesora, kým sa aplikácia nevráti. */
+    /** Nothing is decoded in the background; work waits without waking the CPU until the app returns. */
     fun setPaused(paused: Boolean) {
         isPaused.value = paused
     }
@@ -53,7 +53,7 @@ object DngPreviewCache {
     private fun fileFor(context: Context, result: DngSaveResult): File =
         File(dir(context), "${result.uri.toString().hashCode()}_${result.orientationDegrees}.jpg")
 
-    /** Plné dekódovanie DNG s otočením podľa orientácie fotky. */
+    /** Full DNG decode, rotated by the photo's orientation. */
     fun decodeFull(context: Context, result: DngSaveResult): Bitmap? {
         val uri = result.uri ?: return null
         val targetDegrees = result.orientationDegrees
@@ -79,7 +79,7 @@ object DngPreviewCache {
         return rotated
     }
 
-    /** Náhľad z cache; ak ho práve pripravuje pozadie, chvíľu počká, aby sa DNG nedekódoval dvakrát. */
+    /** Preview from the cache; if the background is preparing it right now, waits a moment so the DNG isn't decoded twice. */
     suspend fun loadCached(context: Context, result: DngSaveResult): Bitmap? {
         val file = fileFor(context, result)
         val started = System.currentTimeMillis()
@@ -103,7 +103,7 @@ object DngPreviewCache {
         }
     }
 
-    /** Zaradí fotku na prípravu náhľadu. Najnovšia ide prvá; isBusy = práve sa fotí. */
+    /** Queues a photo for preview preparation. The newest goes first; isBusy = a capture is running. */
     fun enqueue(context: Context, result: DngSaveResult, isBusy: () -> Boolean) {
         if (result.uri == null) return
         val appContext = context.applicationContext
@@ -135,7 +135,7 @@ object DngPreviewCache {
             bitmap.recycle()
             CameraDiagnostics.log("PREVIEW_CACHE", "${result.fileName}: ready in ${System.currentTimeMillis() - started} ms, ${file.length() / 1024} kB")
         } catch (e: Throwable) {
-            // Vrátane OutOfMemoryError: náhľad nie je dôležitejší než fotenie
+            // Including OutOfMemoryError: a preview is not more important than taking photos
             CameraDiagnostics.log("PREVIEW_CACHE", "${result.fileName}: preparation failed: ${e.message}")
         } finally {
             decodingFile = null
@@ -152,7 +152,7 @@ object DngPreviewCache {
         }
     }
 
-    /** Zmaže všetky náhľady (štart a zatvorenie aplikácie). */
+    /** Deletes all previews (app start and close). */
     fun clear(context: Context) {
         synchronized(queue) { queue.clear() }
         CoroutineScope(Dispatchers.IO).launch {

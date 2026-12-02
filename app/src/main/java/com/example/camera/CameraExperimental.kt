@@ -4,20 +4,20 @@ import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 
 /**
- * Samostatný modul pre experimentálne funkcie a ISP filtre fotoaparátu.
- * Umožňuje aplikovať parametre (vypnutie tieňovania, ZSL)
- * priamo do živého náhľadu (hľadáčika) aj do snímky spúšte bez nafukovania hlavného kódu.
+ * Separate module for experimental camera features and ISP filters.
+ * Applies parameters (shading off, ZSL)
+ * directly to the live preview (viewfinder) and to the still capture without bloating the main code.
  */
 object CameraExperimental {
 
-    /** Aplikuje experimentálne voľby priamo do požiadavky živého náhľadu (hľadáčika). */
+    /** Applies the experimental options directly to the live preview (viewfinder) request. */
     fun applyToPreview(builder: CaptureRequest.Builder, state: CameraUiState) {
         if (state.isShadingModeOff) {
             builder.set(CaptureRequest.SHADING_MODE, CameraMetadata.SHADING_MODE_OFF)
         }
     }
 
-    /** Aplikuje experimentálne voľby do požiadavky samotnej expozície spúšte (RAW capture). */
+    /** Applies the experimental options to the still capture request itself (RAW capture). */
     fun applyToStillCapture(builder: CaptureRequest.Builder, state: CameraUiState) {
         builder.set(CaptureRequest.CONTROL_ENABLE_ZSL, state.isZslEnabled)
         builder.set(

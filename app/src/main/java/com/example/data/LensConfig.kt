@@ -7,28 +7,28 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Kalibračný bod vzdialenosti: čo hlásil telefón a skutočná vzdialenosť, oboje v dioptriách. [slot] je trvalé
- * číslo bodu (index v DISTANCE_CALIBRATION_TARGETS_CM: 0 = najbližšie ostrenie), aby sa dal prekalibrovať sám.
+ * Distance calibration point: what the phone reported and the real distance, both in diopters. [slot] is the permanent
+ * point number (index in DISTANCE_CALIBRATION_TARGETS_CM: 0 = closest focus), so it can be recalibrated on its own.
  */
 data class FocusCalPoint(val reportedDpt: Float, val realDpt: Float, val slot: Int = -1)
 
-/** Počet bodov kalibrácie vzdialeností a predvolené vzdialenosti bodov 2 až 4 (bod 1 je najbližšie ostrenie). */
+/** Number of distance calibration points and the default distances of points 2 to 4 (point 1 is the closest focus). */
 const val DISTANCE_CALIBRATION_SLOTS = 4
 private val SLOT_DEFAULT_CM = listOf(30f, 100f, 500f)
 
-/** Jeden objektív v používateľskej zostave. Ukladá sa do preferencií, a tým aj do zálohy. */
+/** One lens in the user's setup. Saved in the preferences, and so in the backup too. */
 data class LensEntry(
-    val key: String,                // Stabilný kľúč, viažu sa naň limity a predvoľby
-    val cameraId: String,           // Snímač
-    val parentId: String? = null,   // Logická kamera, cez ktorú je snímač dostupný (null = otvára sa priamo)
+    val key: String,                // Stable key; limits and presets are tied to it
+    val cameraId: String,           // Sensor
+    val parentId: String? = null,   // Logical camera through which the sensor is available (null = opened directly)
     val label: String,
     val enabled: Boolean = true,
-    val closeFocusCm: Int? = null,  // null = hodnota nahlásená snímačom
-    val distanceCalibration: List<FocusCalPoint> = emptyList(),  // prázdne = údaje telefónu
-    val exposureSimScale: Float? = null       // Sila simulácie expozície v hľadáčiku; null = 1 (fyzikálne presne)
+    val closeFocusCm: Int? = null,  // null = value reported by the sensor
+    val distanceCalibration: List<FocusCalPoint> = emptyList(),  // empty = the phone's data
+    val exposureSimScale: Float? = null       // Exposure simulation strength in the viewfinder; null = 1 (physically exact)
 )
 
-/** Údaje o snímači zistené skenovaním. */
+/** Sensor data found by the scan. */
 data class SensorSpec(
     val id: String,
     val parentId: String? = null,
@@ -40,20 +40,20 @@ data class SensorSpec(
     val minFocusDpt: Float,
     val rawWidth: Int,
     val rawHeight: Int,
-    val hasRealDistances: Boolean = true   // false = nekalibrované: hodnoty sú len poloha motorčeka
+    val hasRealDistances: Boolean = true   // false = uncalibrated: values are only the motor position
 ) {
     val hasRaw: Boolean get() = rawWidth > 0
     val hasFocus: Boolean get() = minFocusDpt > 0f
-    /** AUTO: telefón môže sám prepnúť na iný objektív. */
+    /** AUTO: the phone may switch to another lens on its own. */
     val switchesLenses: Boolean get() = isLogical
 }
 
 object LensConfig {
-    /** Snímače v tomto rozsahu ohniska sa považujú za ten istý objektív (rovnaký snímač pod rôznymi ID). */
+    /** Sensors within this focal range count as the same lens (the same sensor under different IDs). */
     private const val SAME_LENS_TOLERANCE = 0.12f
     private const val FULL_FRAME_DIAGONAL_MM = 43.27f
 
-    /** Ohnisko prepočítané na kinofilm: umožní porovnať objektívy nezávisle od veľkosti snímača. */
+    /** 35 mm equivalent focal length: lets lenses be compared regardless of sensor size. */
     fun equivalentFocalMm(focalMm: Float, sensorWidthMm: Float, sensorHeightMm: Float): Float {
         val diagonal = kotlin.math.sqrt(sensorWidthMm * sensorWidthMm + sensorHeightMm * sensorHeightMm)
         return if (diagonal > 0f) focalMm * FULL_FRAME_DIAGONAL_MM / diagonal else focalMm
@@ -68,7 +68,7 @@ object LensConfig {
         else -> "${ratio.roundToInt()}x"
     }
 
-    /** Kľúč v tvare, aký používali staršie verzie, aby limity a predvoľby ostali platné. */
+    /** Key in the form older versions used, so limits and presets stay valid. */
     fun keyFor(id: String, label: String, isFront: Boolean): String = when {
         isFront -> "cam_${id}_selfie"
         label == "UW" -> "cam_${id}_uw"
@@ -76,7 +76,7 @@ object LensConfig {
         else -> "cam_${id}_tele_$label"
     }
 
-    /** Čím menšie číslo, tým lepší kandidát: priamy verejný snímač, skrytý priamy, stream cez logickú, logická. */
+    /** The lower the number, the better the candidate: direct public sensor, hidden direct, stream via logical, logical. */
     private fun preference(s: SensorSpec): Int = when {
         s.isPublic && !s.isLogical -> 0
         s.parentId == null && !s.isLogical -> 1
@@ -85,17 +85,17 @@ object LensConfig {
     }
 
     /**
-     * Navrhne zostavu objektívov bez znalosti značky: zgrupuje snímače podľa ohniska a z každej skupiny
-     * vyberie najlepší. Hlavný objektív je prvá verejná zadná kamera (konvencia Androidu).
+     * Proposes a lens setup without knowing the brand: groups sensors by focal length and picks the best
+     * of each group. The main lens is the first public back camera (Android convention).
      */
     fun autoAssign(sensors: List<SensorSpec>, hiddenKeys: Set<String> = emptySet()): List<LensEntry> {
         val usable = sensors.filter { it.hasRaw }
         val back = usable.filter { !it.isFront }
         val main = back.firstOrNull { it.isPublic } ?: back.firstOrNull()
-        // Názvy (UW, 1x, 3x) podľa hlavného fotoaparátu telefónu, aj keď ten RAW nedáva: inak by sa jediný
-        // objektív s RAW (napr. ultraširoký) volal 1x
+        // Names (UW, 1x, 3x) follow the phone's main camera even if it gives no RAW: otherwise the only
+        // lens with RAW (e.g. ultra-wide) would be called 1x
         val phoneMain = sensors.filter { !it.isFront }.let { all -> all.firstOrNull { it.isPublic } ?: all.firstOrNull() }
-        // Pri nekalibrovaných snímačoch dioptrie nie sú vzdialenosť, nedajú sa medzi objektívmi porovnávať
+        // With uncalibrated sensors, diopters are not a distance and can't be compared between lenses
         val bestFocusDpt = back.filter { it.hasRealDistances }.maxOfOrNull { it.minFocusDpt } ?: 0f
         val entries = mutableListOf<LensEntry>()
 
@@ -120,8 +120,8 @@ object LensConfig {
 
     private fun entryFor(s: SensorSpec, label: String, hiddenKeys: Set<String>, bestFocusDpt: Float): LensEntry {
         val key = keyFor(s.id, label, s.isFront)
-        // Snímače hlásia najbližšie ostrenie často opatrne (tele 40 cm, hoci doostrí bližšie),
-        // preto sa predvolene použije najbližšia hodnota, akú hlási telefón na zadných snímačoch.
+        // Sensors often report the closest focus cautiously (tele 40 cm, although it focuses closer),
+        // so by default the closest value the phone reports on its back sensors is used.
         val closeFocus = if (s.hasFocus && s.hasRealDistances && s.minFocusDpt < bestFocusDpt) {
             (100f / bestFocusDpt).roundToInt()
         } else {
@@ -130,19 +130,19 @@ object LensConfig {
         return LensEntry(key, s.id, s.parentId, label, enabled = key !in hiddenKeys, closeFocusCm = closeFocus)
     }
 
-    /** Najbližšie ostrenie v dioptriách: vlastná hodnota má prednosť pred údajom snímača. */
+    /** Closest focus in diopters: the own value takes precedence over the sensor's. */
     fun closeFocusDiopters(closeFocusCm: Int?, sensorMinDpt: Float): Float =
         if (closeFocusCm != null && closeFocusCm > 0) 100f / closeFocusCm else sensorMinDpt
 
     /**
-     * Hodnota telefónu prepočítaná na skutočnú vzdialenosť (dpt). Za najvzdialenejším bodom smeruje prepočet
-     * k nekonečnu telefónu (0 = 0): predĺžiť blízky úsek až po nekonečno by v diaľke dalo nezmysly.
-     * Bližšie než najbližší bod pokračuje krajný úsek.
+     * The phone's value converted to the real distance (dpt). Beyond the farthest point the conversion heads
+     * to the phone's infinity (0 = 0): extending the near segment all the way to infinity would give nonsense far away.
+     * Closer than the nearest point the outer segment continues.
      */
     fun calibratedDiopters(points: List<FocusCalPoint>, reportedDpt: Float): Float =
         interpolate(withInfinity(points).map { it.reportedDpt to it.realDpt }, reportedDpt)
 
-    /** Opačný prepočet: skutočná vzdialenosť (dpt) na hodnotu, ktorú treba poslať telefónu. */
+    /** Reverse conversion: real distance (dpt) to the value that must be sent to the phone. */
     fun reportedDiopters(points: List<FocusCalPoint>, realDpt: Float): Float =
         interpolate(withInfinity(points).map { it.realDpt to it.reportedDpt }, realDpt)
 
@@ -150,7 +150,7 @@ object LensConfig {
         if (points.isEmpty() || points.any { it.realDpt <= 0f || it.reportedDpt <= 0f }) points
         else points + FocusCalPoint(reportedDpt = 0f, realDpt = 0f)
 
-    /** Bližšia skutočná vzdialenosť musí dať vyššiu hodnotu telefónu, inak body nepatria k sebe. */
+    /** A nearer real distance must give a higher phone value, otherwise the points don't belong together. */
     fun isCalibrationConsistent(points: List<FocusCalPoint>): Boolean =
         points.sortedBy { it.realDpt }.zipWithNext().all { (a, b) -> b.realDpt > a.realDpt && b.reportedDpt > a.reportedDpt }
 
@@ -197,8 +197,8 @@ object LensConfig {
     }
 
     /**
-     * Staré kalibrácie čísla bodov nemali (preskočené body sa neuložili). Body zoradené od najbližšieho dostanú
-     * rastúce čísla tak, aby čo najlepšie sedeli na predvolené vzdialenosti (bod 1 na najbližšie ostrenie).
+     * Old calibrations had no point numbers (skipped points were not saved). Points sorted from the nearest get
+     * increasing numbers so they best match the default distances (point 1 at the closest focus).
      */
     fun assignSlots(points: List<FocusCalPoint>, closeFocusCm: Int?): List<FocusCalPoint> {
         if (points.isEmpty() || points.all { it.slot in 0 until DISTANCE_CALIBRATION_SLOTS }) return points
@@ -209,7 +209,7 @@ object LensConfig {
             val wanted = if (slot == 0) (closeFocusCm ?: 10).toFloat() else SLOT_DEFAULT_CM[slot - 1]
             return abs(kotlin.math.ln(cm / wanted))
         }
-        // Všetky rastúce priradenia (najviac 4 body do 4 čísel) a z nich to s najmenšou odchýlkou
+        // All increasing assignments (at most 4 points to 4 numbers) and the one with the smallest deviation
         var best: List<Int> = sorted.indices.toList()
         var bestCost = Float.MAX_VALUE
         fun search(i: Int, from: Int, chosen: List<Int>, total: Float) {

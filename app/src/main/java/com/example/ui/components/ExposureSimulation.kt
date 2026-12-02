@@ -18,10 +18,10 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * Simulácia expozície fotky v hľadáčiku aj v lupe: posun expozície v lineárnom svetle
- * (sRGB -> lineárne × 2^EV -> sRGB). Farby sa škálujú spolu (rovnaký pomer pre R, G, B) a pri stmavení pomer
- * nikdy neprekročí 1, takže tmavé pixely sa nezosilnia (inak by šum v modrom kanáli zafarbil čiernu) a nič sa
- * neoreže. Od Androidu 13 shaderom, na starších telefónoch približne násobením jasu.
+ * Simulation of the photo's exposure in the viewfinder and the loupe: exposure shift in linear light
+ * (sRGB -> linear × 2^EV -> sRGB). Colors are scaled together (the same ratio for R, G, B) and when darkening the ratio
+ * never exceeds 1, so dark pixels are not amplified (otherwise noise in the blue channel would tint the black) and nothing is
+ * clipped. From Android 13 with a shader, on older phones approximately by multiplying brightness.
  */
 object ExposureSimulation {
     private const val SHADER = """
@@ -36,25 +36,25 @@ half4 main(float2 p) {
     float ratio = min(y0 * gain, 1.0) / y0;
     if (gain <= 1.0) ratio = min(ratio, 1.0);
     float3 o = lin * ratio;
-    // Pri zosvetlení sa farba neoreže po kanáloch (zmena odtieňa), celý pixel sa zníži na maximum
+    // When brightening, the color is not clipped per channel (hue shift); the whole pixel is lowered to the maximum
     float m = max(max(o.r, o.g), o.b);
     if (m > 1.0) o = o / m;
     return half4(half(toSrgb1(o.r)), half(toSrgb1(o.g)), half(toSrgb1(o.b)), c.a);
 }
 """
 
-    /** Rozsah sily simulácie pre slider (1 = fyzikálne presne). */
+    /** Range of the simulation strength for the slider (1 = physically exact). */
     const val MIN_SCALE = 1f
     const val MAX_SCALE = 3f
 
-    /** Posun obrazu o odchýlku [evDiff]; pod nulou zosilnený o [scale] (telefón tmavý signál zobrazí svetlejší). */
+    /** Shifts the image by the deviation [evDiff]; below zero amplified by [scale] (the phone shows a dark signal brighter). */
     fun viewfinderEv(evDiff: Float, scale: Float): Float = if (evDiff < 0f) evDiff * scale else evDiff
 
     fun shiftEv(evDiff: Float, lens: CameraSensorInfo?): Float = viewfinderEv(evDiff, lens?.exposureSimScale ?: 1f)
 
     private fun isActive(ev: Float) = abs(ev) >= 0.05f
 
-    /** Každý pohľad potrebuje vlastný shader: hodnoty sa zapisujú do inštancie. */
+    /** Each view needs its own shader: values are written into the instance. */
     @Suppress("NewApi")
     private fun effect(ev: Float): RenderEffect {
         val shader = RuntimeShader(SHADER)
@@ -67,7 +67,7 @@ half4 main(float2 p) {
         return Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(gain, gain, gain, 1f) }) }
     }
 
-    /** Hľadáčik (TextureView): posun o [ev]. */
+    /** Viewfinder (TextureView): shift by [ev]. */
     fun applyToView(view: TextureView, ev: Float) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             view.setRenderEffect(if (isActive(ev)) effect(ev) else null)
@@ -77,8 +77,8 @@ half4 main(float2 p) {
     }
 
     /**
-     * Lupa (Compose): rovnaký prepočet ako hľadáčik. Lupa sa prekresľuje každým snímkom, efekt sa preto pamätá
-     * a vytvára iba pri zmene. Na starších Androidoch sa lupa nemení.
+     * Loupe (Compose): the same conversion as the viewfinder. The loupe redraws every frame, so the effect is remembered
+     * and created only when it changes. On older Androids the loupe is unchanged.
      */
     @Composable
     fun Modifier.exposureSimulation(ev: Float): Modifier {

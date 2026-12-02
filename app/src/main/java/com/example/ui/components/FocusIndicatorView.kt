@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.example.camera.FocusRingState
 import com.example.ui.theme.RawAmber
 
-/** Rovnaké farby pre kruh zaostrenia aj lupu. */
+/** The same colors for the focus ring and the loupe. */
 fun focusRingColor(state: FocusRingState): Color = when (state) {
     FocusRingState.SEARCHING -> Color.White
     FocusRingState.FOCUSED -> Color(0xFF22C55E)
@@ -76,13 +76,13 @@ fun FocusIndicatorView(
     ) {
         Canvas(modifier = Modifier.size(boxSize)) {
             val strokeWidth = 2.5.dp.toPx()
-            // Kruhový hľadáčik
+            // Round viewfinder ring
             drawCircle(
                 color = ringColor,
                 radius = size.minDimension / 2f - strokeWidth,
                 style = Stroke(width = strokeWidth)
             )
-            // Stredový zameriavací bod
+            // Center aiming dot
             drawCircle(
                 color = ringColor,
                 radius = 3.dp.toPx()

@@ -4,46 +4,46 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Obsah súboru vybraného pri importe. */
+/** Content of the file chosen for import. */
 sealed interface ImportedFile {
     data class LimitsProfileFile(val profile: LimitsProfile) : ImportedFile
     data class BackupFile(
         val settings: JSONObject,
         val limitsProfiles: List<LimitsProfile>,
         val created: Long,
-        /** Telefón, na ktorom záloha vznikla (výrobca a model); null pri starších zálohách. */
+        /** Phone the backup was made on (manufacturer and model); null for older backups. */
         val device: String? = null
     ) : ImportedFile
     data class Invalid(val reason: String) : ImportedFile
 }
 
 /**
- * Snímky nastavení, súbory profilov a kompletná záloha.
- * Nastavenia ležia v dvoch SharedPreferences súboroch; ukladajú sa všetky kľúče okrem zoznamov profilov.
+ * Settings snapshots, profile files and the full backup.
+ * Settings live in two SharedPreferences files; all keys are saved except the profile lists.
  */
 object SettingsBackup {
     const val PREFS_LIMITS = "dng_camera_prefs"
-    /** Pôvodný názov súboru (aplikácia sa volala PureRAW Camera): presúva sa pri štarte, staré zálohy ho ešte majú. */
+    /** Original file name (the app was called PureRAW Camera): moved at start, old backups still have it. */
     const val LEGACY_PREFS_LIMITS = "pure_raw_camera_prefs"
     const val PREFS_SETTINGS = "camera_settings_prefs"
     private val PREF_FILES = listOf(PREFS_LIMITS, PREFS_SETTINGS)
 
     const val KEY_LIMITS_PROFILES = "limits_profiles_json"
-    // Kľúče zrušených profilov aplikácie: do snímky nepatria a pri štarte sa zmažú
+    // Keys of removed app profiles: they don't belong in a snapshot and are deleted at start
     const val KEY_APP_PROFILES = "app_profiles_json"
     const val KEY_ACTIVE_APP_PROFILE = "active_app_profile_name"
 
-    /** Kľúče, ktoré nie sú „nastavenie“, ale knižnica profilov – do snímky nepatria. */
+    /** Keys that are not a “setting” but the profile library – they don't belong in a snapshot. */
     private val EXCLUDED_KEYS = setOf(KEY_LIMITS_PROFILES, KEY_APP_PROFILES, KEY_ACTIVE_APP_PROFILE)
 
     private const val TYPE_LIMITS_PROFILE = "dngcamera.limitsProfile"
     private const val TYPE_BACKUP = "dngcamera.backup"
-    // Súbory uložené pod pôvodným názvom aplikácie sa dajú stále načítať
+    // Files saved under the app's original name can still be loaded
     private const val LEGACY_TYPE_LIMITS_PROFILE = "pureraw.limitsProfile"
     private const val LEGACY_TYPE_BACKUP = "pureraw.backup"
     private const val FORMAT_VERSION = 1
 
-    // ---------- Snímka nastavení ----------
+    // ---------- Settings snapshot ----------
 
     fun snapshot(context: Context): JSONObject {
         val root = JSONObject()
@@ -69,7 +69,7 @@ object SettingsBackup {
         return root
     }
 
-    /** Nahradí všetky nastavenia snímkou. Knižnica profilov zostáva nedotknutá. */
+    /** Replaces all settings with the snapshot. The profile library stays untouched. */
     fun apply(context: Context, snapshot: JSONObject) {
         for (file in PREF_FILES) {
             val prefs = context.getSharedPreferences(file, Context.MODE_PRIVATE)
@@ -100,7 +100,7 @@ object SettingsBackup {
         }
     }
 
-    /** Nastavenia spod pôvodného názvu súboru sa pri prvom štarte presunú pod nový, nič sa nestratí. */
+    /** Settings under the original file name are moved under the new one at first start, nothing is lost. */
     fun migrateLegacyPrefs(context: Context) {
         val legacy = context.getSharedPreferences(LEGACY_PREFS_LIMITS, Context.MODE_PRIVATE)
         val values = legacy.all
@@ -160,7 +160,7 @@ object SettingsBackup {
         return LimitsProfile(obj.getString("name"), obj.optLong("timestamp", System.currentTimeMillis()), limitsMap)
     }
 
-    // ---------- Súbory ----------
+    // ---------- Files ----------
 
     private fun header(type: String) = JSONObject()
         .put("type", type)
@@ -170,7 +170,7 @@ object SettingsBackup {
     fun limitsProfileFile(p: LimitsProfile): String =
         header(TYPE_LIMITS_PROFILE).put("profile", limitsProfileToJson(p)).toString(2)
 
-    /** Výrobca a model telefónu: kalibrácie objektívov platia iba pre ten istý model, aj keď sa ID snímačov zhodujú. */
+    /** Phone manufacturer and model: lens calibrations are valid only for the same model, even when sensor IDs match. */
     val currentDevice: String get() = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
 
     fun backupFile(settings: JSONObject, limitsProfiles: List<LimitsProfile>): String =

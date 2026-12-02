@@ -1,8 +1,8 @@
 package com.example.ui.components
 
 /**
- * Nápoveda k nastaveniam: ukáže sa po ťuknutí na „?“ pri sekcii a celá aj v návode (karta Settings in detail).
- * V nastaveniach samotných ostávajú iba krátke popisy, aby nerobili vizuálny šum.
+ * Help for the settings: shown after tapping “?” next to a section, and in full in the guide (Settings in detail tab).
+ * The settings themselves keep only short descriptions, so they don't add visual noise.
  */
 internal object HelpTexts {
     const val LIMITS = "In auto, the shutter stays at or faster than the slowest shutter and ISO rises only up to Max auto ISO. Limits are per lens. Reset to clean Auto is in the preset menu (⋮)."
@@ -21,7 +21,7 @@ internal object HelpTexts {
     const val LENSES = "Tap a lens to rename it, change its sensor or remove it. Measure closest focus: turn the 1:1 ring to the nearest sharp point and enter the measured distance; manual focus then stops there. The setup is part of the full backup."
     const val EXPOSURE_PREVIEW = "How strongly the viewfinder darkens when the photo will be darker than the meter. 1.0× is physically exact; raise it if the photo comes out darker than the preview shows. Drag the slider to change it."
 
-    /** Všetko spolu pre návod. */
+    /** Everything together for the guide. */
     val ALL = listOf(
         "Limits" to LIMITS,
         "Limit profiles" to PROFILES,

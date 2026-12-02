@@ -208,10 +208,10 @@ import java.util.Locale
 
 private const val BRIGHTNESS_FLOOR_APPLY_LUX = 30f
 private const val BRIGHTNESS_FLOOR_RELEASE_LUX = 80f
-/** Jas stlmenej obrazovky pri nečinnosti. */
+/** Brightness of the dimmed screen when idle. */
 private const val IDLE_DIM_BRIGHTNESS = 0.02f
 
-/** Voľba veľkosti písma platí pre celú aplikáciu, aj pre nastavenia a lupu (dialógy dedia LocalDensity). */
+/** The text size choice applies to the whole app, including the settings and the loupe (dialogs inherit LocalDensity). */
 @Composable
 fun CameraScreen(
     viewModel: CameraViewModel,
@@ -219,7 +219,7 @@ fun CameraScreen(
 ) {
     val fontStep by viewModel.uiState.collectAsStateWithLifecycle()
     val scale = FONT_SIZE_SCALES.getOrElse(fontStep.fontSizeStep) { 1f }
-    // Otáčanie obrazovky z nastavení; orientácia fotky sa ráta zvlášť zo senzora polohy, nezávisle od tohto
+    // Screen rotation from the settings; the photo orientation is computed separately from the motion sensor, independent of this
     val activity = LocalContext.current as? android.app.Activity
     LaunchedEffect(fontStep.screenRotation) {
         activity?.requestedOrientation = when (fontStep.screenRotation) {
@@ -237,7 +237,7 @@ fun CameraScreen(
     }
 }
 
-/** Objektív zo zálohy dostane náhradný snímač; kalibráciu prenesie iba na pokyn (platí len pre ten istý telefón). */
+/** A lens from a backup gets a replacement sensor; the calibration is transferred only on request (valid only for the same phone). */
 @Composable
 private fun LensRemapDialog(
     remap: LensRemap,
@@ -286,7 +286,7 @@ private fun LensRemapDialog(
     }
 }
 
-/** Telefón nedáva aplikáciám RAW: vysvetlenie namiesto prázdneho hľadáčika. */
+/** The phone gives apps no RAW: an explanation instead of an empty viewfinder. */
 @Composable
 private fun NoRawScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -341,11 +341,11 @@ private fun CameraScreenContent(
     val minBrightness = uiStateForBrightness.viewfinderMinBrightness
     val brightnessLocked = uiStateForBrightness.isViewfinderBrightnessLocked
     val idleStage = uiStateForBrightness.idleStage
-    // Snímač svetla beží iba s aplikáciou na obrazovke
+    // The light sensor runs only with the app on screen
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     DisposableEffect(minBrightness, brightnessLocked, isResumed, idleStage) {
-        // Uspatá kamera nechá obrazovku zhasnúť podľa systému
+        // A sleeping camera lets the screen turn off as the system decides
         view.keepScreenOn = idleStage != IdleStage.ASLEEP
         val noOverride = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         fun setBrightness(value: Float) {
@@ -359,8 +359,8 @@ private fun CameraScreenContent(
             }
         )
 
-        // Spodná hranica: Android nevie „minimum“ k automatickému jasu. Preto sa hodnota drží len v tme,
-        // na svetle sa vráti systémový automatický jas. Dve prahové hodnoty bránia blikaniu na rozhraní.
+        // Lower bound: Android has no "minimum" for auto brightness. So the value is held only in the dark,
+        // in light the system auto brightness returns. Two thresholds prevent flicker at the boundary.
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
         val lightSensor = sensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT)
         var floorActive = true
@@ -423,7 +423,7 @@ private fun CameraScreenContent(
         viewModel.onAppPaused()
     }
 
-    // Uspatie: kamera a snímače sa vypnú ako pri odchode z aplikácie, zobudenie ich otvorí znova
+    // Sleep: the camera and sensors turn off as when leaving the app, waking opens them again
     var wasAsleep by remember { mutableStateOf(false) }
     LaunchedEffect(idleStage) {
         val isAsleep = idleStage == IdleStage.ASLEEP
@@ -441,7 +441,7 @@ private fun CameraScreenContent(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            // Každý dotyk odloží stlmenie; udalosť sa iba sleduje, nespotrebuje
+            // Every touch postpones dimming; the event is only observed, not consumed
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -540,7 +540,7 @@ private fun CameraContent(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showSettingsDialog by remember { mutableStateOf(false) }
-    // Dotyky v nastaveniach idú do iného okna; kým sú otvorené, stlmenie sa odkladá
+    // Touches in the settings go to another window; while they are open, dimming is postponed
     LaunchedEffect(showSettingsDialog) {
         while (showSettingsDialog) {
             viewModel.controller.onUserActivity()
@@ -669,17 +669,17 @@ private fun CameraContent(
         )
     }
 
-    // movableContentOf v remember by inak navždy držal hodnoty z prvého vykreslenia
+    // movableContentOf in remember would otherwise keep the values from the first composition forever
     val latestUiState by rememberUpdatedState(uiState)
     val latestResumeTrigger by rememberUpdatedState(resumeTrigger)
-    // Tlačidlo 1:1 je mimo hľadáčika, stav lupy preto žije tu
+    // The 1:1 button is outside the viewfinder, so the loupe state lives here
     var isDmfOpen by remember { mutableStateOf(false) }
     val onToggleDmf = {
         if (!isDmfOpen) viewModel.controller.holdFocusForLoupe()
         isDmfOpen = !isDmfOpen
     }
 
-    // Kalibrácia sa robí v lupe: otvorí sa sama, keď už beží kamera, a počas kalibrácie sa nedá zavrieť
+    // Calibration is done in the loupe: it opens on its own once the camera runs, and can't be closed during calibration
     val isCalibrating = uiState.distanceCalibration != null
     LaunchedEffect(isCalibrating, uiState.selectedLens?.uniqueKey) {
         if (!isCalibrating) return@LaunchedEffect
@@ -698,7 +698,7 @@ private fun CameraContent(
             else -> CameraDiagnostics.log("CALIBRATION", "Camera not ready, loupe not opened")
         }
     }
-    // Po kalibrácii sa lupa zavrie, zaostrenie ostane
+    // After calibration the loupe closes, the focus stays
     var wasCalibrating by remember { mutableStateOf(false) }
     LaunchedEffect(isCalibrating) {
         if (wasCalibrating && !isCalibrating) isDmfOpen = false
@@ -749,7 +749,7 @@ private fun CameraContent(
             )
         }
 
-        // Eco OLED Blackout overlay počas aktívneho časozberu (s orientáciou, batériou a časom)
+        // Eco OLED blackout overlay during an active timelapse (with orientation, battery and time)
         if (uiState.isTimelapseOledDimmed) {
             val context = LocalContext.current
             val batteryManager = remember(context) { context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager }
@@ -882,7 +882,7 @@ private fun CameraContent(
             }
         }
 
-        // Interný Fullscreen prehliadač fotografií
+        // Internal fullscreen photo viewer
         if (uiState.idleStage == IdleStage.ASLEEP) {
             Box(
                 modifier = Modifier
@@ -993,7 +993,7 @@ private fun PortraitCameraLayout(
             )
         }
 
-        // Spodný ovládací blok s vrstvou nad (zIndex)
+        // Bottom control block with a layer above (zIndex)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1042,15 +1042,15 @@ private fun LandscapeCameraLayout(
             .background(Color.Black),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Tlačidlo nastavení vľavo
+        // Settings button on the left
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .width(44.dp),
             contentAlignment = Alignment.TopCenter
         ) {
-            // Pod pásom stavovej lišty aj keď je skrytá: niektoré systémy (MagicOS) tam po spustení ukážu pás,
-            // ktorý zachytí ťuknutie
+            // Below the status bar band even when it is hidden: some systems (MagicOS) show a band there after start,
+            // which catches the tap
             IconButton(
                 onClick = onOpenSettings,
                 modifier = Modifier
@@ -1068,7 +1068,7 @@ private fun LandscapeCameraLayout(
             }
         }
 
-        // Čistý hľadáčik bez akéhokoľvek susedného medziboxu
+        // Clean viewfinder without any adjacent spacer box
         Box(
             modifier = Modifier
                 .fillMaxHeight()
@@ -1092,7 +1092,7 @@ private fun LandscapeCameraLayout(
             }
         }
 
-        // Pravý ovládací blok s vrstvou nad (zIndex)
+        // Right control block with a layer above (zIndex)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1108,7 +1108,7 @@ private fun LandscapeCameraLayout(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Pevný vyhradený slot (44 dp, pri väčšom písme širší) – tlačidlá menu vpravo už nikdy neodskočia
+            // Fixed reserved slot (44 dp, wider with larger text) – the menu buttons on the right never jump
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -1134,7 +1134,7 @@ private fun LandscapeCameraLayout(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Názov presetu úplne hore v paneli (v páse stavovej lišty), expozícia pod ním ostáva na svojom mieste
+                // Preset name at the very top of the panel (in the status bar band), the exposure below it stays in place
                 val landscapePresetName = activePresetName(uiState)
                 val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -1161,13 +1161,13 @@ private fun LandscapeCameraLayout(
                     }
                     val evText = uiState.evOffsetFormatted
 
-                    // Jeden riadok, kým sa aktuálne hodnoty zmestia, inak EV pod ním.
+                    // One line while the current values fit, otherwise EV below it.
                     val exposureStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     val textMeasurer = rememberTextMeasurer()
                     val exposureColor = if (isAnyLocked) RawAmber else Color.White
                     BoxWithConstraints(contentAlignment = Alignment.Center) {
                         val oneLineText = "$isoText • $timeText • $evText"
-                        // Písmo je neproporcionálne, šírka závisí iba od počtu znakov
+                        // The font is monospaced, the width depends only on the number of characters
                         val oneLineWidth = remember(textMeasurer, exposureStyle, oneLineText.length) {
                             textMeasurer.measure(oneLineText, exposureStyle, maxLines = 1, softWrap = false).size.width
                         }
@@ -1294,7 +1294,7 @@ private fun ViewfinderSurface(
     var customLoupeOffset by remember { mutableStateOf<Offset?>(null) }
     var surfaceGeneration by remember { mutableIntStateOf(0) }
 
-    // Otočenie o 180° nepošle zmenu konfigurácie (rozmery ostávajú), rotáciu preto sleduje DisplayListener
+    // A 180° turn sends no configuration change (dimensions stay), so rotation is tracked by a DisplayListener
     val viewfinderContext = LocalContext.current
     val displayManager = remember(viewfinderContext) {
         viewfinderContext.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -1326,8 +1326,8 @@ private fun ViewfinderSurface(
         if (!isDmfOpen) customLoupeOffset = null
     }
 
-    // Po návrate do aplikácie nemusí byť TextureView hneď dostupný (Honor) a bez nového kreslenia by sa
-    // kamera už neotvorila. Skúšame opakovane; ak nepríde, vytvoríme nový TextureView ako pri otočení.
+    // After returning to the app the TextureView may not be available at once (Honor), and without a new draw
+    // the camera would not open again. We retry; if it doesn't come, we create a new TextureView as on rotation.
     LaunchedEffect(resumeTrigger) {
         if (resumeTrigger <= 0) return@LaunchedEffect
         repeat(30) { attempt ->
@@ -1380,8 +1380,8 @@ private fun ViewfinderSurface(
         val showShakeWarning = rememberShakeWarning(uiState, isDmfOpen)
 
         val activeFocusPoint = uiState.focusPoint ?: Offset(viewWidthInt / 2f, viewHeightInt / 2f)
-        // Lupa zaberá rovnaký diel hľadáčika na každom telefóne (na S23 180 dp), na jemnejšom displeji je preto väčšia;
-        // výrez rastie spolu s ňou, takže zväčšenie ostáva rovnaké
+        // The loupe takes the same share of the viewfinder on every phone (180 dp on the S23), so it is larger on a finer display;
+        // the crop grows with it, so the magnification stays the same
         val loupeDiameterPx = maxOf(with(density) { 180.dp.toPx() }, LOUPE_VIEWFINDER_FRACTION * minOf(viewWidthInt, viewHeightInt))
         val loupeRadiusPx = loupeDiameterPx / 2f
         val loupeCropPx = (loupeDiameterPx / density.density).roundToInt()
@@ -1393,10 +1393,10 @@ private fun ViewfinderSurface(
             )
         }
 
-        // Aktuálny stred lupy (buď bod po zaostrení, alebo pozícia ručne posunutá dlhým podržaním)
+        // Current loupe center (either the point after focusing, or the position moved manually by a long press)
         val effectiveLoupePoint = customLoupeOffset ?: clampedFocusPoint
 
-        // Živý odber pre lupu naviazaný na skutočné natočenie a presúvaný stred
+        // Live feed for the loupe tied to the real rotation and the moved center
         LaunchedEffect(isDmfOpen, effectiveLoupePoint, loupeCropPx) {
             while (isDmfOpen) {
                 val tv = boundTextureView
@@ -1470,7 +1470,7 @@ private fun ViewfinderSurface(
                 },
                 update = { textureView ->
                     boundTextureView = textureView
-                    // Čítanie stavu zaručí nový prepočet pri každej zmene rotácie displeja
+                    // Reading the state guarantees a recalculation on every display rotation change
                     @Suppress("UNUSED_VARIABLE") val rotationForTransform = displayRotation
                     val optimalSize = viewModel.getOptimalPreviewSize(isLandscape)
                     configureTransform(textureView, viewWidthInt, viewHeightInt, optimalSize, isLandscape)
@@ -1479,21 +1479,21 @@ private fun ViewfinderSurface(
             )
             }
 
-            // Simulácia expozície: v automatike je náhľad vždy „správne“ svetlý, fotka však môže byť pre limity tmavšia
-            // (alebo pri ručnej hodnote svetlejšia). Obraz hľadáčika sa prepočíta o odchýlku fotky v lineárnom svetle
-            // (sRGB -> lineárne × 2^EV -> sRGB), svetlá sa pri zosvetlení prepália. Lupa ostáva bez úpravy na ostrenie.
+            // Exposure simulation: in auto the preview is always "correctly" bright, but the photo may be darker due to limits
+            // (or brighter with a manual value). The viewfinder image is shifted by the photo's deviation in linear light
+            // (sRGB -> linear × 2^EV -> sRGB), highlights clip when brightening. The loupe stays unchanged for focusing.
             val previewIsAuto = !uiState.isAeLocked && !(uiState.manualIso != null && uiState.manualExposureTimeNs != null)
             val simulationEv = if (uiState.exposureDisplay.simulateInViewfinder && previewIsAuto) {
                 ExposureSimulation.shiftEv(uiState.evDiffValue.toFloat(), uiState.selectedLens)
             } else 0f
 
-            // Kým automatika telefónu hľadá expozíciu, mení sa jas náhľadu aj odchýlka; simulácia drží poslednú
-            // ustálenú hodnotu, inak by obraz preblikával
+            // While the phone's auto exposure is searching, both preview brightness and deviation change; the simulation keeps the last
+            // settled value, otherwise the image would flicker
             var steadySimulationEv by remember { mutableStateOf(simulationEv) }
             if (!uiState.isAeSearching || simulationEv == 0f) steadySimulationEv = simulationEv
             val animatedEv by animateFloatAsState(targetValue = steadySimulationEv, animationSpec = tween(400), label = "exposureSimulation")
-            // Hodnoty animácie sa sledujú cez snapshotFlow: čítanie iba vnútri SideEffect Compose nesleduje a efekt by
-            // ostal visieť (napr. pri zámku, keď sa nič iné neprekresľuje)
+            // Animation values are observed via snapshotFlow: Compose doesn't track reads inside SideEffect only, and the effect would
+            // get stuck (e.g. on a lock, when nothing else redraws)
             val currentTextureView = boundTextureView
             LaunchedEffect(currentTextureView) {
                 val tv = currentTextureView ?: return@LaunchedEffect
@@ -1502,7 +1502,7 @@ private fun ViewfinderSurface(
                     .collect { ev -> ExposureSimulation.applyToView(tv, ev) }
             }
 
-            // Keď je lupa zatvorená: bežné zaostrovanie a zámok AE/AF
+            // When the loupe is closed: normal focusing and the AE/AF lock
             if (!isDmfOpen) {
                 Box(
                     modifier = Modifier
@@ -1519,7 +1519,7 @@ private fun ViewfinderSurface(
                         }
                 )
             } else {
-                // Keď je lupa otvorená: vrstva zachytí ťuknutie mimo lupy a zatvorí ju
+                // When the loupe is open: a layer catches a tap outside the loupe and closes it
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1530,7 +1530,7 @@ private fun ViewfinderSurface(
                 )
             }
 
-            // Štandardný kruh zaostrenia (zobrazuje sa iba ak nie je otvorená lupa)
+            // Standard focus ring (shown only when the loupe is not open)
             if (uiState.showFocusRing && uiState.focusPoint != null && !isDmfOpen) {
                 FocusIndicatorView(
                     point = uiState.focusPoint,
@@ -1539,7 +1539,7 @@ private fun ViewfinderSurface(
                 )
             }
 
-            // 180 dp kruhová lupa s podporou plynulého presúvania dlhým podržaním
+            // 180 dp round loupe, moved smoothly by a long press
             if (isDmfOpen) {
                 DmfLoupeView(
                     loupeSize = with(density) { loupeDiameterPx.toDp() },
@@ -1573,14 +1573,14 @@ private fun ViewfinderSurface(
                 )
             }
 
-            // Výnimka z čistého hľadáčika: v šere si ju treba všimnúť a v nastaveniach sa dá vypnúť
+            // Exception to the clean viewfinder: in dim light it must be noticed, and it can be turned off in the settings
             LowLightShortcutButton(
                 visible = showLowLightShortcut,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .zIndex(58f)
             )
-            // Pod ikonou slabého svetla: čas je dlhší, než sa dá bezpečne udržať v ruke
+            // Below the low-light icon: the time is longer than can be safely held by hand
             ShakeWarningButton(
                 visible = showShakeWarning,
                 onClick = { viewModel.controller.applyShakeFix() },
@@ -1590,7 +1590,7 @@ private fun ViewfinderSurface(
                     .zIndex(58f)
             )
 
-            // Po zmene režimu spúšte krátko jeho názov dole v hľadáčiku (vypína sa v nastaveniach, karta Modes)
+            // After a shutter mode change, briefly its name at the bottom of the viewfinder (turned off in settings, Modes tab)
             ModeNameFlash(
                 mode = uiState.shutterMode,
                 enabled = uiState.isModeNameOverlayEnabled,
@@ -1708,7 +1708,7 @@ private fun TopCameraHud(
     ) {
         CameraExposureInfoBadge(uiState = uiState)
 
-        // Bez miesta nad riadkom (široký výrez): názov presetu v strede medzi ISO a EV
+        // No room above the row (wide cutout): the preset name in the middle between ISO and EV
         if (presetNameInRow) {
             ActivePresetLabel(uiState, onSelectPreset = onSelectPreset, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = TextAlign.Center)
         }
@@ -1738,7 +1738,7 @@ private fun TopCameraHud(
     }
 }
 
-/** Výška stavovej lišty aj vtedy, keď je skrytá (z okna; bez experimentálneho API Compose). */
+/** Height of the status bar even when it is hidden (from the window; without the experimental Compose API). */
 @Composable
 private fun statusBarHeightIgnoringVisibility(): Dp {
     val view = LocalView.current
@@ -1748,16 +1748,16 @@ private fun statusBarHeightIgnoringVisibility(): Dp {
     return with(density) { px.toDp() }
 }
 
-/** Fotka bude od merania tmavšia alebo svetlejšia viac, ako dovoľuje hranica z nastavení. */
+/** The photo will be darker or brighter than the metering by more than the threshold from the settings allows. */
 private fun isEvOutOfRange(uiState: CameraUiState): Boolean =
     abs(uiState.evDiffValue) > uiState.exposureDisplay.warningThresholdEv + 0.05
 
 private val EvWarningRed = Color(0xFFFF3B30)
 
-/** Priemer lupy ako diel kratšej strany hľadáčika: na S23 presne pôvodných 180 dp z 384 dp. */
+/** Loupe diameter as a share of the viewfinder's shorter side: exactly the original 180 dp of 384 dp on the S23. */
 private const val LOUPE_VIEWFINDER_FRACTION = 0.469f
 
-/** Názov aktívneho presetu, alebo null, keď žiadny nie je aktívny. */
+/** Name of the active preset, or null when none is active. */
 private fun activePresetName(uiState: CameraUiState): String? =
     uiState.activeQuickPresetSlot?.let { slot -> uiState.quickPresets.find { it.slot == slot }?.name }?.takeIf { it.isNotBlank() }
 
@@ -1769,7 +1769,7 @@ private fun shutterModeLabel(mode: ShutterMode): String = when (mode) {
     ShutterMode.TIMELAPSE -> "Timelapse"
 }
 
-/** Názov režimu spúšte na 1,5 s po jeho zmene (nie pri štarte aplikácie ani pri otočení). */
+/** Shutter mode name for 1.5 s after it changes (not at app start or on rotation). */
 @Composable
 private fun ModeNameFlash(mode: ShutterMode, enabled: Boolean, modifier: Modifier = Modifier) {
     var shownMode by remember { mutableStateOf<ShutterMode?>(null) }
@@ -1806,8 +1806,8 @@ private val PRESET_TOUCH_EXPAND_H = 14.dp
 private val PRESET_TOUCH_EXPAND_V = 12.dp
 
 /**
- * Plocha pre dotyk presahuje prvok o [horizontal]/[vertical] na každú stranu, rozmer a poloha prvku
- * v rozložení ostávajú rovnaké. Vnútri zväčšenej plochy treba obsah odsadiť rovnakým `padding`.
+ * The touch area extends beyond the element by [horizontal]/[vertical] on each side; the element's size and position
+ * in the layout stay the same. Inside the enlarged area the content must be inset by the same `padding`.
  */
 private fun Modifier.expandedTouchArea(horizontal: Dp, vertical: Dp, touch: Modifier): Modifier =
     this
@@ -1823,8 +1823,8 @@ private fun Modifier.expandedTouchArea(horizontal: Dp, vertical: Dp, touch: Modi
         .padding(horizontal = horizontal, vertical = vertical)
 
 /**
- * Jantárový názov presetu; sivý, keď ručné ISO alebo čas S preset nahrádzajú.
- * Ťuknutie (aj dlhé podržanie) otvorí bublinu s uloženými (neprázdnymi) presetmi; výber preset prepne a bublinu zavrie.
+ * Amber preset name; grey when manual ISO or time S override the preset.
+ * A tap (also a long press) opens a bubble with the saved (non-empty) presets; choosing one switches the preset and closes the bubble.
  */
 @Composable
 private fun ActivePresetLabel(
@@ -1910,8 +1910,8 @@ private enum class PresetStripPlacement { NONE, LEFT, RIGHT, IN_ROW }
 private val PRESET_STRIP_RIGHT_GAP = 48.dp
 
 /**
- * Kde na výšku ukázať názov presetu bez posunu hľadáčika: v páse nad riadkom ISO (miesto stavovej lišty a výrezu
- * kamery) na strane, kde telefón nehlási výrez. Ak sa tam nezmestí (široký výrez, nízky pás), v strede riadku ISO.
+ * Where to show the preset name in portrait without shifting the viewfinder: in the band above the ISO row (the place of the status bar
+ * and camera cutout) on the side where the phone reports no cutout. If it doesn't fit there (wide cutout, low band), in the middle of the ISO row.
  */
 @Composable
 private fun rememberPresetStripPlacement(name: String?): PresetStripPlacement {
@@ -1931,7 +1931,7 @@ private fun rememberPresetStripPlacement(name: String?): PresetStripPlacement {
     } else emptyList()
     val marginPx = with(density) { 16.dp.toPx() }
     val leftFree = (cutouts.minOfOrNull { it.left } ?: screenWidthPx) - marginPx * 2
-    // Vpravo hore kreslí Android zelenú bodku „kamera sa používa“, preto vpravo väčší odstup
+    // Android draws the green "camera in use" dot at the top right, so a larger gap on the right
     val rightFree = screenWidthPx - (cutouts.maxOfOrNull { it.right } ?: 0) - marginPx - with(density) { PRESET_STRIP_RIGHT_GAP.toPx() }
     return when {
         leftFree >= textWidthPx -> PresetStripPlacement.LEFT
@@ -2132,10 +2132,10 @@ private fun CalibrationPanelFor(
     )
 }
 
-/** V šere ukáže skratku až po nastavenom čase a nikdy nie pri otvorenej lupe. */
+/** In dim light shows the shortcut only after the set time, and never with the loupe open. */
 @Composable
 private fun rememberLowLightShortcut(uiState: CameraUiState, isDmfOpen: Boolean): Boolean {
-    // V čistom Auto je EV stále okolo nuly, šero sa tam spozná podľa vysokého ISO
+    // In pure Auto the EV stays around zero, so dim light is recognised by high ISO
     val isSevereUnderExposed = CameraUtils.isLowLightShortcutNeeded(
         isEnabled = uiState.isUnderExposureShortcutEnabled,
         evDiff = uiState.rawEvDiff,
@@ -2158,8 +2158,8 @@ private fun rememberLowLightShortcut(uiState: CameraUiState, isDmfOpen: Boolean)
 }
 
 /**
- * Ikona roztrasenia: čas fotky je dlhší než bezpečný čas z ruky pre tento objektív. Ručný alebo zamknutý čas
- * sa berie do úvahy iba so zapnutou voľbou v nastaveniach. Ukáže sa po krátkej chvíli, aby neblikala.
+ * Shake icon: the photo's time is longer than the safe handheld time for this lens. A manual or locked time
+ * is taken into account only with the option enabled in the settings. Shown after a short moment so it doesn't flicker.
  */
 @Composable
 private fun rememberShakeWarning(uiState: CameraUiState, isDmfOpen: Boolean): Boolean {
@@ -2223,8 +2223,8 @@ private fun ShakeWarningButton(visible: Boolean, onClick: () -> Unit, modifier: 
 private val ShakeRed = Color(0xFFFF3B30)
 
 /**
- * Ponúkne ostatné fotoaparáty v telefóne a spustí vybraný ako z plochy (posledný objektív a režim).
- * Požiadavka „odfoť fotku“ by napr. GCam otvorila s prednou kamerou alebo otočeným hľadáčikom.
+ * Offers the other cameras on the phone and launches the chosen one as from the home screen (last lens and mode).
+ * A "take a photo" request would e.g. open GCam with the front camera or a rotated viewfinder.
  */
 private fun openOtherCameraApp(context: Context) {
     try {
@@ -2250,7 +2250,7 @@ private fun openOtherCameraApp(context: Context) {
     } catch (_: Exception) {}
 }
 
-/** Diskrétne tlačidlo inej kamery pri silnej podexpozícii. */
+/** Discreet other-camera button on strong underexposure. */
 @Composable
 private fun LowLightShortcutButton(visible: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -2291,7 +2291,7 @@ private fun LowLightShortcutButton(visible: Boolean, modifier: Modifier = Modifi
     }
 }
 
-/** Lupa 1:1 pri spúšti. Objektív bez ostrenia ju nemá, miesto však ostáva, aby sa rad neposúval. */
+/** 1:1 loupe by the shutter. A lens without focusing doesn't have it, but the space stays so the row doesn't shift. */
 @Composable
 private fun LoupeButton(
     isAvailable: Boolean,
@@ -2303,7 +2303,7 @@ private fun LoupeButton(
         Spacer(modifier = modifier.size(46.dp))
         return
     }
-    // Dotyková plocha je väčšia než viditeľný krúžok
+    // The touch area is larger than the visible ring
     Box(
         modifier = modifier
             .size(46.dp)
@@ -2331,7 +2331,7 @@ private fun LoupeButton(
     }
 }
 
-/** Samospúšť: ťuknutie OFF → custom → 2s → 5s → 10s → OFF, dlhé podržanie OFF. */
+/** Self-timer: tap OFF → custom → 2s → 5s → 10s → OFF, long press OFF. */
 @Composable
 private fun SelfTimerButton(
     uiState: CameraUiState,
@@ -2550,7 +2550,7 @@ private fun GalleryThumbnailButton(
                                 val matrix = Matrix().apply { postRotate(targetDegrees.toFloat()) }
                                 Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
                             } else if (targetDegrees == 180) {
-                                // Systém miniatúru DNG podľa EXIF neotáča; pri 180° sa podľa tvaru rozlíšiť nedá, otáča sa vždy
+                                // The system doesn't rotate a DNG thumbnail by EXIF; at 180° the shape can't tell, so it is always rotated
                                 val matrix = Matrix().apply { postRotate(180f) }
                                 Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
                             } else {
@@ -2596,7 +2596,7 @@ private fun GalleryThumbnailButton(
 }
 
 // ==========================================
-// INTERNÝ FULLSCREEN PREHLIADAČ: 100% OSTRÝ OBRAZ NA KLIK / DVOJKLIK (BEZ ROZMAZANIA)
+// INTERNAL FULLSCREEN VIEWER: 100% SHARP IMAGE ON TAP / DOUBLE TAP (NO BLUR)
 // ==========================================
 @Composable
 private fun FullscreenPhotoViewer(
@@ -2607,7 +2607,7 @@ private fun FullscreenPhotoViewer(
 ) {
     if (saveResult?.uri == null) return
     val context = LocalContext.current
-    // Zoznam sa zafixuje pri otvorení, nová fotka by inak posunula strany pod prstom
+    // The list is fixed on opening, otherwise a new photo would shift the pages under the finger
     val photos = remember { sessionPhotos.filter { it.uri != null }.ifEmpty { listOf(saveResult) } }
     val pagerState = rememberPagerState(
         initialPage = photos.indexOfFirst { it.uri == saveResult.uri }.coerceAtLeast(0)
@@ -2616,7 +2616,7 @@ private fun FullscreenPhotoViewer(
     val current = photos[pagerState.currentPage.coerceIn(photos.indices)]
     val pageLabel = if (photos.size > 1) " · ${pagerState.currentPage + 1}/${photos.size}" else ""
 
-    // Zatvorenie gestom späť z okraja obrazovky
+    // Closing with the back gesture from the screen edge
     BackHandler(onBack = onClose)
 
     Box(
@@ -2626,7 +2626,7 @@ private fun FullscreenPhotoViewer(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center
     ) {
-        // Prvá strana je najnovšia fotka, potiahnutím doľava sa ide na staršie
+        // The first page is the newest photo, swiping left goes to older ones
         HorizontalPager(
             state = pagerState,
             userScrollEnabled = !isZoomed,
@@ -2643,7 +2643,7 @@ private fun FullscreenPhotoViewer(
             )
         }
 
-        // Horná lišta s detailmi expozície a tlačidlami
+        // Top bar with exposure details and buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2733,7 +2733,7 @@ private fun FullscreenPhotoViewer(
     }
 }
 
-/** Okrúhle tlačidlo prehliadača: kruh má presne svoju veľkosť, susedné kruhy sa neprekrývajú. */
+/** Round viewer button: the circle has exactly its size, adjacent circles don't overlap. */
 @Composable
 private fun ViewerRoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
@@ -2746,7 +2746,7 @@ private fun ViewerRoundButton(onClick: () -> Unit, content: @Composable () -> Un
     ) { content() }
 }
 
-/** Jedna fotka prehliadača. Pri pôvodnej veľkosti necháva pohyb jedným prstom na prechod medzi fotkami. */
+/** One viewer photo. At the original size, one-finger movement is left for switching between photos. */
 @Composable
 private fun FullscreenPhotoPage(
     photo: DngSaveResult,
@@ -2757,7 +2757,7 @@ private fun FullscreenPhotoPage(
     var fullBitmap by remember(photo.uri) { mutableStateOf<Bitmap?>(null) }
     var isMissing by remember(photo.uri) { mutableStateOf(false) }
 
-    // Najprv rýchly náhľad z cache, inak plné dekódovanie DNG (a uloženie pre ďalšie otvorenie)
+    // First a quick preview from the cache, otherwise a full DNG decode (and saving it for the next opening)
     LaunchedEffect(photo.uri) {
         withContext(Dispatchers.IO) {
             val startTotal = System.currentTimeMillis()
@@ -2795,7 +2795,7 @@ private fun FullscreenPhotoPage(
         val containerWidth = constraints.maxWidth.toFloat()
         val containerHeight = constraints.maxHeight.toFloat()
 
-        // 100% natívna mierka: 1 pixel snímača = presne 1 pixel displeja (čistá ostrosť)
+        // 100% native scale: 1 sensor pixel = exactly 1 display pixel (pure sharpness)
         val fullResolutionScale = remember(fullBitmap, containerWidth, containerHeight) {
             val bmp = fullBitmap
             if (bmp != null && containerWidth > 0f && containerHeight > 0f) {
@@ -2808,7 +2808,7 @@ private fun FullscreenPhotoPage(
             }
         }
 
-        // Maximálny zoom je zastavený presne na 100% ostrosti (žiadne digitálne rozmazanie)
+        // Maximum zoom is stopped exactly at 100% sharpness (no digital blur)
         val maxScale = fullResolutionScale
         val targetScale = fullResolutionScale
 
@@ -2825,8 +2825,8 @@ private fun FullscreenPhotoPage(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    // Jedno spracovanie dotyku: ťuknutie hneď prepne zväčšenie (bez čakania na dvojklik),
-                    // posun jedným prstom pri zväčšení posúva fotku, inak patrí prechodu na ďalšiu fotku
+                    // One touch handler: a tap switches the zoom at once (without waiting for a double tap),
+                    // one-finger movement when zoomed pans the photo, otherwise it belongs to switching to the next photo
                     .pointerInput(targetScale, maxScale, containerWidth, containerHeight) {
                         fun clampOffset(value: Offset, forScale: Float): Offset {
                             val maxOffsetX = (containerWidth * (forScale - 1f)) / 2f
@@ -2886,7 +2886,7 @@ private fun FullscreenPhotoPage(
     }
 }
 
-/** Priame zopnutie hardvérového motorčeka, ktoré funguje aj na Motorole a čistom Androide. */
+/** Direct activation of the hardware vibration motor, which works on Motorola and stock Android too. */
 private fun performDeviceHaptic(context: Context, isEnabled: Boolean) {
     if (!isEnabled) return
     try {

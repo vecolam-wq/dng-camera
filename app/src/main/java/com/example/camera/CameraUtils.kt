@@ -40,18 +40,18 @@ object CameraUtils {
     )
 
     /**
-     * Prepočíta súradnice dotyku z obrazovky (View) na aktívnu maticu snímača (Active Array),
-     * berúc do úvahy rotáciu snímača v portrétnom režime telefónu.
+     * Converts touch coordinates from the screen (View) to the sensor's active array,
+     * taking the sensor rotation in the phone's portrait mode into account.
      */
-    /** Časy po tretinách clony od 1/1000 s po 1 s, na zaokrúhlenie bezpečného času z ruky. */
+    /** Shutter speeds in third stops from 1/1000 s to 1 s, for rounding the safe handheld time. */
     private val THIRD_STOP_TIMES_NS: List<Long> =
         listOf(1000, 800, 640, 500, 400, 320, 250, 200, 160, 125, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4, 3)
             .map { 1_000_000_000L / it } + listOf(400_000_000L, 500_000_000L, 600_000_000L, 800_000_000L, 1_000_000_000L)
 
     /**
-     * Najdlhší čas, ktorý sa dá bezpečne udržať v ruke: pravidlo 1/ohnisko (prepočítané na kinofilm),
-     * s optickou stabilizáciou o 1,5 EV dlhší, bez nej o 0,5 EV (telefón sa drží ľahšie než ťažký fotoaparát).
-     * Tolerancia posúva čas po pol EV (záporná = prísnejšie). Výsledok je zaokrúhlený na bežný čas.
+     * The longest time that can be safely held by hand: the 1/focal length rule (35 mm equivalent),
+     * 1.5 EV longer with optical stabilisation, 0.5 EV without (a phone is easier to hold than a heavy camera).
+     * The tolerance shifts the time by half stops (negative = stricter). The result is rounded to a common speed.
      */
     fun safeHandheldNs(equivalentMm: Float, hasOis: Boolean, toleranceHalfStops: Int = 0): Long {
         if (equivalentMm <= 0f) return 0L
@@ -60,10 +60,10 @@ object CameraUtils {
         return THIRD_STOP_TIMES_NS.minBy { abs(ln(it.toDouble()) - ln(ns)) }
     }
 
-    /** Najvyššie ISO v celej aplikácii: v automatike, ručne, v sériách aj v náhľade. Vyššie ISO snímača sa nepoužije. */
+    /** The highest ISO in the whole app: in auto, manual, series and the preview. A higher sensor ISO is not used. */
     const val MAX_ISO = 3200
 
-    /** Strop ISO v automatike, platí aj bez nastaveného limitu. */
+    /** ISO ceiling in auto, applies even without a set limit. */
     const val AUTO_ISO_CEILING = MAX_ISO
 
     fun autoIsoLimit(userLimit: Int, sensorMaxIso: Int): Int {
@@ -71,7 +71,7 @@ object CameraUtils {
         return minOf(limit, sensorMaxIso)
     }
 
-    /** Hranica ISO platí, kým sú ISO aj čas automatické, teda aj po zámku expozície v Auto. */
+    /** The ISO limit applies while both ISO and time are automatic, so also after an exposure lock in Auto. */
     fun isLowLightShortcutNeeded(
         isEnabled: Boolean,
         evDiff: Double,
@@ -85,8 +85,8 @@ object CameraUtils {
     }
 
     /**
-     * Vzdialenosť ostrenia: pod 10 cm v mm (tam sa ostrí pomaly a jemne), inak cm a m.
-     * Odhad výrobcu má znak ~, nekalibrovaný snímač ≈ (len orientačný údaj).
+     * Focus distance: below 10 cm in mm (focusing there is slow and fine), otherwise cm and m.
+     * A manufacturer estimate has the ~ sign, an uncalibrated sensor ≈ (only a rough value).
      */
     fun formatFocusDistance(diopters: Float, calibration: Int): String {
         if (diopters <= 0.05f) return "∞"
@@ -104,7 +104,7 @@ object CameraUtils {
         return prefix + text
     }
 
-    /** Polovica ostriaceho poľa ako zlomok snímača: ťuknutie cca 8 % záberu, lupa cca 3 % (jej stred). */
+    /** Half of the focus area as a fraction of the sensor: a tap about 8 % of the frame, the loupe about 3 % (its center). */
     const val TAP_AF_DIVISOR = 24
     const val LOUPE_AF_DIVISOR = 64
 
@@ -123,11 +123,11 @@ object CameraUtils {
             return MeteringRectangle(activeArray, MeteringRectangle.METERING_WEIGHT_MAX)
         }
 
-        // Normalizované súradnice (0.0 .. 1.0)
+        // Normalized coordinates (0.0 .. 1.0)
         val normX = (touchX / viewWidth).coerceIn(0f, 1f)
         val normY = (touchY / viewHeight).coerceIn(0f, 1f)
 
-        // Otočenie snímača voči obrazu na displeji (závisí aj od toho, ako držíš telefón)
+        // Sensor rotation relative to the image on the display (also depends on how you hold the phone)
         val relativeRotation = if (isFrontFacing) {
             (sensorOrientation + displayRotationDegrees) % 360
         } else {
@@ -156,17 +156,17 @@ object CameraUtils {
     }
 
     /**
-     * Sformátuje expozičný čas v sekundách do fotografického formátu (napr. 1/250s, 1/30s, 0.7s, 2s alebo 10s).
+     * Formats an exposure time in seconds the photographic way (e.g. 1/250s, 1/30s, 0.7s, 2s or 10s).
      */
-    /** Krok krúžku 1:1: dioptrie na 30° otočenia pri širokom objektíve a blízkom ostrení. */
+    /** 1:1 ring step: diopters per 30° of rotation with a wide lens and close focus. */
     const val MANUAL_FOCUS_STEP_DPT = 0.18f
     private const val MANUAL_FOCUS_REF_MM = 24f
     private const val MANUAL_FOCUS_FAR_DPT = 0.5f
     private const val MANUAL_FOCUS_FAR_MIN_SCALE = 0.3f
 
     /**
-     * Zjemnenie krúžku: dlhé ohnisko má užšiu hĺbku ostrosti a v diaľke (za 2 m) by krok
-     * preskočil celý rozsah po nekonečno príliš rýchlo.
+     * Ring damping: a long focal length has a narrower depth of field, and far away (beyond 2 m) the step
+     * would skip the whole range to infinity too fast.
      */
     fun manualFocusStepScale(equivalentMm: Float, currentDiopters: Float): Float {
         val lens = sqrt(MANUAL_FOCUS_REF_MM / equivalentMm.coerceAtLeast(1f)).coerceIn(0.5f, 1f)
@@ -175,13 +175,13 @@ object CameraUtils {
         return lens * far
     }
 
-    /** Základný krok Focus bracketingu v dioptriách (teleobjektív má užšiu hĺbku ostrosti). */
+    /** Base Focus bracketing step in diopters (a tele lens has a narrower depth of field). */
     const val FOCUS_STEP_TELE_DPT = 0.10f
     const val FOCUS_STEP_DEFAULT_DPT = 0.30f
 
     /**
-     * Tri vzdialenosti ostrenia pre Focus bracketing: bližšie, stred, ďalej (v dioptriách).
-     * Bližšia je obmedzená najbližším ostrením objektívu, ďalšia nekonečnom (0 dpt).
+     * Three focus distances for Focus bracketing: closer, middle, farther (in diopters).
+     * The closer one is limited by the lens's closest focus, the farther one by infinity (0 dpt).
      */
     fun focusBracketDistances(center: Float, step: Float, maxDiopters: Float): Triple<Float, Float, Float> {
         val c = center.coerceIn(0f, maxDiopters)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dočasné súbory na zdieľanie profilov a záloh (cache/shared) -->
+<!-- Temporary files for sharing profiles and backups (cache/shared) -->
 <paths>
     <cache-path name="shared" path="shared/" />
 </paths>

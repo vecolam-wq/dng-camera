@@ -141,7 +141,7 @@ import kotlin.math.roundToInt
 
 internal val DimText = Color.White.copy(alpha = 0.55f)
 
-/** Násobok písma z voľby Text size. Dialóg má vlastné okno, ktoré nastavenie písma prepíše, preto ho AppDialog vráti. */
+/** Font multiplier from the Text size choice. The dialog has its own window, which overrides the font setting, so AppDialog restores it. */
 val LocalAppFontScale = staticCompositionLocalOf { 1f }
 
 @Composable
@@ -155,7 +155,7 @@ internal fun AppDialog(
         val density = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density.density, density.fontScale * scale),
-            // Zalomený text bez veľkých medzier medzi riadkami (predvolený štýl má výšku riadku 24 sp)
+            // Wrapped text without large gaps between lines (the default style has a 24 sp line height)
             LocalTextStyle provides LocalTextStyle.current.merge(TextStyle(lineHeight = 1.3.em)),
             content = content
         )
@@ -170,7 +170,7 @@ private enum class SettingsTab(val title: String, val icon: ImageVector, val def
     GENERAL("General", Icons.Default.Settings)
 }
 
-/** Na karte je otvorená najviac jedna sekcia, prázdne id znamená žiadnu. */
+/** At most one section is open on a tab; an empty id means none. */
 internal class OpenSection(val id: String, val onToggle: (String) -> Unit)
 
 private enum class ProfilesPart { LIST, BACKUP }
@@ -311,7 +311,7 @@ fun CameraSettingsDialog(
                 .padding(vertical = 16.dp)
         ) {
             val header: @Composable (Modifier) -> Unit = { headerModifier ->
-                // ===== Pripnutá hlavička =====
+                // ===== Pinned header =====
                 Column(modifier = headerModifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -341,7 +341,7 @@ fun CameraSettingsDialog(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Mriežka 2 stĺpce x 3 riadky s podporou preusporiadania podržaním (drag & drop)
+                    // 2 columns x 3 rows grid, reorderable by hold and drag (drag & drop)
                     presets.chunked(2).forEachIndexed { rowIndex, rowPresets ->
                         if (rowIndex > 0) Spacer(modifier = Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -541,7 +541,7 @@ fun CameraSettingsDialog(
 
             val divider = Color.White.copy(alpha = 0.08f)
             if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                // Na šírku by hlavička nad obsahom nenechala miesto, stoja preto vedľa seba
+                // In landscape a header above the content would leave no room, so they sit side by side
                 Row(modifier = Modifier.fillMaxSize()) {
                     header(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState()))
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(divider))
@@ -570,7 +570,7 @@ fun CameraSettingsDialog(
 }
 
 // =====================================================================
-// Predvoľby: dlaždica a editor
+// Presets: tile and editor
 // =====================================================================
 
 @Composable
@@ -873,7 +873,7 @@ private fun LimitsTab(
     )
 }
 
-/** Prepínač Control haptics pre všetky slidery v nastaveniach. */
+/** Control haptics switch for all sliders in the settings. */
 internal object SliderHaptics {
     var enabled = true
 }
@@ -1139,7 +1139,7 @@ private fun ProfilesTab(
     } else {
         SettingsCard(verticalPadding = 10.dp) {
             Spacer(modifier = Modifier.height(8.dp))
-            // Tri rovnako veľké tlačidlá, uloženie zálohy je jantárové
+            // Three equal buttons, saving a backup is amber
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 SettingsButton(
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
@@ -1610,7 +1610,7 @@ private fun ModesTab(
             onIndexChange = { onChangeTimelapseInterval(intervalSteps[it]) }
         )
         Spacer(modifier = Modifier.height(8.dp))
-        // Začína na 1 minúte vľavo a končí na ∞ (0) vpravo
+        // Starts at 1 minute on the left and ends at ∞ (0) on the right
         val durationSteps = listOf(1, 2, 5, 10, 15, 30, 45, 60, 90, 120, 180, 240, 0)
         val curDurationIndex = durationSteps.indexOf(timelapseDurationMinutes).let {
             if (it < 0) durationSteps.lastIndex else it
@@ -1901,7 +1901,7 @@ private fun ColumnScope.GeneralTab(
         backupContent()
     }
 
-    // Prepínač je kladný (zapnutý = telefón opravuje), aby nebol dvojitý zápor „vypnúť vypnutie“
+    // The switch is positive (on = the phone corrects), to avoid a double negative "turn off disabling"
     ExpandableSection(sections, "experimental", "Vignetting", if (isShadingModeOff) "Off" else "On", help = HelpTexts.VIGNETTING) {
         SettingsCard {
             SwitchRow(
@@ -1926,7 +1926,7 @@ private fun ColumnScope.GeneralTab(
     AppInfoFooter(modifier = Modifier.align(Alignment.CenterHorizontally))
 }
 
-/** Verzia, autor a kontakt, ako v pätičke menu BaristaFlow a ETFINSiM. */
+/** Version, author and contact, as in the menu footer of BaristaFlow and ETFINSiM. */
 @Composable
 private fun AppInfoFooter(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -2179,7 +2179,7 @@ private fun LogsTab() {
 }
 
 // =====================================================================
-// Spoločné stavebné prvky
+// Shared building blocks
 // =====================================================================
 
 @Composable
@@ -2196,7 +2196,7 @@ internal fun SectionHeader(text: String, first: Boolean = false) {
     Spacer(modifier = Modifier.height(6.dp))
 }
 
-/** Červené EV za hranicou a voliteľná simulácia expozície fotky v hľadáčiku. */
+/** Red EV beyond the threshold and an optional simulation of the photo's exposure in the viewfinder. */
 @Composable
 private fun ExposureDisplaySection(
     sections: OpenSection,
@@ -2237,7 +2237,7 @@ private fun ExposureDisplaySection(
 
 private val SHAKE_TOLERANCE_LABELS = mapOf(-2 to "Strict −1 EV", -1 to "−½ EV", 0 to "Normal", 1 to "+½ EV", 2 to "Lenient +1 EV")
 
-/** Upozornenie na roztrasenie: zapnutie, tolerancia s výslednými časmi pre objektívy a ručný čas. */
+/** Shake warning: on/off, tolerance with the resulting times for the lenses, and manual time. */
 @Composable
 private fun ShakeWarningSection(
     sections: OpenSection,
@@ -2305,8 +2305,8 @@ private fun ShakeWarningSection(
 }
 
 /**
- * Tlačidlo v nastaveniach: menší vnútorný okraj ako predvolené tlačidlo Materialu (24 dp po stranách, výška 40 dp),
- * aby sa popis zmestil do jedného riadku aj pri väčšom písme a tlačidlá neboli zbytočne veľké.
+ * Settings button: smaller padding than the default Material button (24 dp on the sides, 40 dp height),
+ * so the label fits on one line even with larger text and the buttons aren't needlessly big.
  */
 @Composable
 internal fun SettingsButton(
@@ -2328,7 +2328,7 @@ internal fun SettingsButton(
     )
 }
 
-/** „?“ s nápovedou: ťuknutie ukáže vysvetlenie v okne (to isté je v návode). */
+/** "?" with help: a tap shows the explanation in a window (the same is in the guide). */
 @Composable
 internal fun HelpHint(title: String, text: String) {
     var open by remember { mutableStateOf(false) }
@@ -2360,7 +2360,7 @@ internal fun HelpHint(title: String, text: String) {
     }
 }
 
-/** Riadok s názvom a aktuálnou hodnotou, po ťuknutí ukáže obsah sekcie. */
+/** Row with a name and the current value; a tap shows the section's content. */
 @Composable
 private fun ExpandableSection(
     sections: OpenSection,
@@ -2389,7 +2389,7 @@ private fun ExpandableSection(
                 modifier = Modifier.size(20.dp).rotate(if (isOpen) 0f else -90f)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            // Pri väčšom písme sa dlhý názov zalomí, neoreže
+            // With larger text a long name wraps instead of being cut off
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 16.sp, modifier = Modifier.weight(1f, fill = false))
                 if (help != null) HelpHint(title, help)

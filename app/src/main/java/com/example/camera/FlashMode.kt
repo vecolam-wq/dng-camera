@@ -1,8 +1,8 @@
 package com.example.camera
 
 enum class FlashMode {
-    OFF,    // 4. Vypnutý (východiskový stav)
-    ON,     // 1. Krátky záblesk pri expozícii
-    AUTO,   // 2. Automatický záblesk podľa svetla (ak je podporovaný)
-    TORCH   // 3. Trvalé svetlo (stále svieti)
+    OFF,    // 4. Off (default)
+    ON,     // 1. Short flash during the exposure
+    AUTO,   // 2. Automatic flash depending on light (if supported)
+    TORCH   // 3. Continuous light (always on)
 }

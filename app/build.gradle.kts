@@ -8,7 +8,7 @@ plugins {
   // alias(libs.plugins.google.services)
 }
 
-// Heslá k vlastnému kľúču (mimo gitu). Bez tohto súboru, napr. v AI Studiu, ostáva pôvodné podpisovanie.
+// Passwords for our own key (outside git). Without this file, e.g. in AI Studio, the original signing stays.
 val keystoreEnv: Map<String, String> = rootProject.file("keystore.env").takeIf { it.exists() }
   ?.readLines()
   ?.mapNotNull { line -> line.split("=", limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }
@@ -19,14 +19,14 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    // com.samsung.android.ruler je zámerne: Samsung otvára skryté snímače iba povoleným balíkom.
-    // Neutrálne ID (verejná verzia „DNG Camera“): gradlew.bat installDebug -PneutralId. Samsung ID má názov „DNG Camera S“.
+    // com.samsung.android.ruler is intentional: Samsung opens hidden sensors only to allow-listed packages.
+    // Neutral ID (public build “DNG Camera”): gradlew.bat installDebug -PneutralId. The Samsung ID is labelled “DNG Camera S”.
     val neutralId = project.hasProperty("neutralId")
     applicationId = if (neutralId) "com.vecolam.dngcamera" else "com.samsung.android.ruler"
     manifestPlaceholders["appLabel"] = if (neutralId) "@string/app_name" else "DNG Camera S"
     minSdk = 24
     targetSdk = 36
-    // Verzia sa mení iba tu (major.minor.patch); versionCode sa z nej vypočíta: 1.2.3 -> 10203.
+    // The version is changed only here (major.minor.patch); versionCode is computed from it: 1.2.3 -> 10203.
     // On release: raise versionName, fill in CHANGELOG.md, run Release.bat.
     versionName = "0.10.0"
     versionCode = versionName!!.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }

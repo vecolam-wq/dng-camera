@@ -49,7 +49,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.onUserActivity()
     }
 
-    /** Vráti true, ak kamera spala: udalosť ju iba zobudila a nemá sa vykonať. */
+    /** Returns true if the camera was asleep: the event only woke it and must not be carried out. */
     fun wakeIfAsleep(): Boolean {
         val wasAsleep = uiState.value.idleStage == IdleStage.ASLEEP
         controller.onUserActivity()
@@ -170,7 +170,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.resetAllLimitsToDefault()
     }
 
-    // Rýchle predvoľby (Slot 1, 2, 3) pre všetky objektívy
+    // Quick presets (slots 1, 2, 3) for all lenses
     fun loadQuickPreset(slot: Int) {
         performHapticClick()
         controller.loadQuickPreset(slot)
@@ -191,7 +191,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.swapQuickPresets(slotA, slotB)
     }
 
-    // Prepínače vibrácie a bieleho záblesku displeja
+    // Switches for vibration and the white screen flash
     fun setModeNameOverlayEnabled(enabled: Boolean) {
         controller.setModeNameOverlayEnabled(enabled)
     }
@@ -227,7 +227,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setShutterMode(mode: ShutterMode) {
-        // Prepnutie režimu spúšte: výraznejšia odozva než bežné tlačidlá
+        // Switching the shutter mode: stronger feedback than ordinary buttons
         performHapticHeavyClick()
         controller.setShutterMode(mode)
     }
@@ -243,7 +243,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun takePicture() {
-        // Spätná väzba spúšte: zvuk uzávierky (prepínač Shutter sound). Vibrácia by mohla rozochvieť záber.
+        // Shutter feedback: shutter sound (Shutter sound switch). Vibration could shake the shot.
         controller.takeRawPicture {
             playShutterSound()
         }
@@ -292,7 +292,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         } catch (_: Exception) {}
     }
 
-    /** Jemné ťuknutie pre slidery (krok hodnoty), slabšie než klik tlačidla. */
+    /** Light tick for sliders (value step), weaker than a button click. */
     private fun performHapticTick() {
         if (!controller.uiState.value.isControlHapticsEnabled) return
         try {
@@ -310,7 +310,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         vibrateHeavy()
     }
 
-    /** Jemné ťuknutie, keď krúžok ostrenia v lupe narazí na hranicu rozsahu. */
+    /** Light tick when the focus ring in the loupe hits the end of its range. */
     fun performFocusLimitTick() {
         if (!controller.uiState.value.isFocusRingHapticsEnabled) return
         try {
@@ -335,7 +335,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     init {
-        // Náhľady platia len počas behu aplikácie (po páde mohli ostať staré)
+        // Previews are valid only while the app runs (old ones may be left after a crash)
         DngPreviewCache.clear(application)
     }
 
