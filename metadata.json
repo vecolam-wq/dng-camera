@@ -1,6 +1,6 @@
 {
   "name": "DNG Camera",
-  "description": "Čisté snímanie do formátu DNG RAW cez Camera2 API bez dodatočnej kompresie pre Android zariadenia",
+  "description": "Android camera app that saves single-frame DNG RAW photos via the Camera2 API, without extra processing or compression",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
