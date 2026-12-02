@@ -158,6 +158,28 @@ object CameraUtils {
     /**
      * Formats an exposure time in seconds the photographic way (e.g. 1/250s, 1/30s, 0.7s, 2s or 10s).
      */
+    /** Middle of the loupe focus scale (2 m, where "near" turns into "far") and its far end (20 m, mountains). */
+    const val FOCUS_SCALE_MIDDLE_DPT = 0.5f
+    const val FOCUS_SCALE_FAR_DPT = 0.05f
+
+    /**
+     * Position on the loupe focus scale: 0 = mountains (20 m and farther), 1 = flower (the lens's closest focus).
+     * Distances are spread by how people perceive them: 2 m is always in the middle, the near half covers the closest
+     * focus to 2 m and the far half 2 m to 20 m, on a logarithmic scale. Both values are real distances in diopters.
+     */
+    fun focusScalePosition(realDpt: Float, closestRealDpt: Float): Float {
+        if (closestRealDpt <= 0f) return 0f
+        if (realDpt >= closestRealDpt) return 1f
+        if (realDpt <= FOCUS_SCALE_FAR_DPT) return 0f
+        // A lens that can't focus closer than 2 m: plain proportion
+        if (closestRealDpt <= FOCUS_SCALE_MIDDLE_DPT) return realDpt / closestRealDpt
+        return if (realDpt >= FOCUS_SCALE_MIDDLE_DPT) {
+            0.5f + 0.5f * ln(realDpt / FOCUS_SCALE_MIDDLE_DPT) / ln(closestRealDpt / FOCUS_SCALE_MIDDLE_DPT)
+        } else {
+            0.5f * ln(realDpt / FOCUS_SCALE_FAR_DPT) / ln(FOCUS_SCALE_MIDDLE_DPT / FOCUS_SCALE_FAR_DPT)
+        }
+    }
+
     /** 1:1 ring step: diopters per 30° of rotation with a wide lens and close focus. */
     const val MANUAL_FOCUS_STEP_DPT = 0.18f
     private const val MANUAL_FOCUS_REF_MM = 24f

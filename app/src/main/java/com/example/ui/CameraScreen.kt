@@ -167,6 +167,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.camera.LoupeSharpness
+import com.example.data.LensConfig
 import com.example.camera.FocusRingState
 import com.example.camera.ShutterMode
 import com.example.camera.CameraUiState
@@ -1587,7 +1588,9 @@ private fun ViewfinderSurface(
                     equivalentMm = uiState.selectedLens?.equivalentMm ?: 24f,
                     distanceCalibration = uiState.selectedLens?.distanceCalibration.orEmpty(),
                     lensFocusDiopters = uiState.lensFocusDiopters,
-                    maxFocusDiopters = viewModel.controller.getMaxFocusDistance(),
+                    closestFocusRealDpt = if (viewModel.controller.getMaxFocusDistance() > 0f) {
+                        uiState.selectedLens?.let { LensConfig.closeFocusDiopters(it.closeFocusCm, it.sensorMinFocusDpt) } ?: 0f
+                    } else 0f,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
             }

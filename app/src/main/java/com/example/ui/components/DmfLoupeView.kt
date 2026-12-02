@@ -90,8 +90,8 @@ fun DmfLoupeView(
     distanceCalibration: List<FocusCalPoint> = emptyList(),
     /** Real lens position from the phone (also during autofocus); null = not known yet. */
     lensFocusDiopters: Float? = null,
-    /** Closest focus in the same units; 0 = fixed focus, the indicator is not shown. */
-    maxFocusDiopters: Float = 0f,
+    /** Closest focus of the lens as a real distance (own calibration first); 0 = fixed focus, no scale. */
+    closestFocusRealDpt: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -136,7 +136,11 @@ fun DmfLoupeView(
     val ringRotationAngle = ringAngle.value
     // Position on the scale: 0 = infinity (mountains), 1 = closest focus (flower)
     val shownDiopters = if (isTurningRing) currentDistanceDiopters else lensFocusDiopters
-    val focusFraction = if (maxFocusDiopters > 0f && shownDiopters != null) (shownDiopters / maxFocusDiopters).coerceIn(0f, 1f) else null
+    val focusFraction = if (closestFocusRealDpt > 0f && shownDiopters != null) {
+        // The phone's value converted to a real distance by the lens calibration
+        val realDpt = if (distanceCalibration.isNotEmpty()) LensConfig.calibratedDiopters(distanceCalibration, shownDiopters) else shownDiopters
+        CameraUtils.focusScalePosition(realDpt, closestFocusRealDpt)
+    } else null
     val scaleFraction = remember { Animatable(0f) }
     LaunchedEffect(focusFraction) {
         val target = focusFraction ?: 0f
