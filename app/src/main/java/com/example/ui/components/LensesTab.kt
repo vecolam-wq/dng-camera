@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -91,7 +97,10 @@ private fun cmLabel(dpt: Float): String = if (dpt > 0f) "${(100f / dpt).roundToI
 internal fun LensesTab(
     lenses: List<CameraSensorInfo>,
     onToggleVisibility: (String, Boolean) -> Unit,
-    io: LensIo
+    io: LensIo,
+    sections: OpenSection,
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier
 ) {
     var action by remember { mutableStateOf<LensAction?>(null) }
     val entries = remember(lenses) { io.entries() }
@@ -104,15 +113,23 @@ internal fun LensesTab(
         ) { action = next() }
     }
 
+    // Hlavička a tlačidlá dole stoja, roluje iba zoznam objektívov
+    Column(modifier = modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionHeader("MY LENSES", first = true)
         HelpHint("Lenses", HelpTexts.LENSES)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = Modifier.weight(1f, fill = false).verticalScroll(scrollState),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         lenses.forEach { lens ->
             val entry = entries.find { it.key == lens.uniqueKey } ?: return@forEach
+            val sectionId = "lens_${lens.uniqueKey}"
             LensCard(
                 lens = lens,
+                isOpen = sections.id == sectionId,
+                onOpenToggle = { sections.onToggle(sectionId) },
                 onToggle = { onToggleVisibility(lens.uniqueKey, it) },
                 onEdit = { action = LensAction.Edit(entry) },
                 onCloseFocusChange = { cm -> io.update(entry.copy(closeFocusCm = cm)) },
@@ -167,6 +184,7 @@ internal fun LensesTab(
             .clickable { action = LensAction.ConfirmReset }
             .padding(vertical = 8.dp)
     )
+    }
 
     when (val a = action) {
         null -> Unit
@@ -247,6 +265,8 @@ internal fun LensesTab(
 @Composable
 private fun LensCard(
     lens: CameraSensorInfo,
+    isOpen: Boolean,
+    onOpenToggle: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onCloseFocusChange: (Int?) -> Unit,
@@ -263,9 +283,16 @@ private fun LensCard(
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenToggle),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = DimText,
+                modifier = Modifier.size(20.dp).rotate(if (isOpen) 0f else -90f)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Box(
                 modifier = Modifier
                     .heightIn(min = 30.dp)
@@ -293,6 +320,20 @@ private fun LensCard(
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = RawAmber)
             )
+        }
+        if (!isOpen) return@Column
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(RawDarkBackground)
+                .clickable(onClick = onEdit)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Name and sensor", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("Edit", color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         if (lens.sensorMinFocusDpt > 0f) {
             CloseFocusControl(

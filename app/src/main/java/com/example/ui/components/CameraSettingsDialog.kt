@@ -171,7 +171,7 @@ private enum class SettingsTab(val title: String, val icon: ImageVector, val def
 }
 
 /** Na karte je otvorená najviac jedna sekcia, prázdne id znamená žiadnu. */
-private class OpenSection(val id: String, val onToggle: (String) -> Unit)
+internal class OpenSection(val id: String, val onToggle: (String) -> Unit)
 
 private enum class ProfilesPart { LIST, BACKUP }
 
@@ -432,7 +432,7 @@ fun CameraSettingsDialog(
                 // ===== Obsah karty =====
                 Column(
                     modifier = bodyModifier
-                        .verticalScroll(tabScrollState)
+                        .then(if (selectedTab == SettingsTab.LENSES) Modifier else Modifier.verticalScroll(tabScrollState))
                         .padding(14.dp)
                 ) {
                     when (selectedTab) {
@@ -490,7 +490,7 @@ fun CameraSettingsDialog(
                             isModeNameOverlayEnabled = isModeNameOverlayEnabled,
                             onToggleModeNameOverlay = onToggleModeNameOverlay
                         )
-                        SettingsTab.LENSES -> LensesTab(lenses, onToggleVisibility, lensIo)
+                        SettingsTab.LENSES -> LensesTab(lenses, onToggleVisibility, lensIo, sections, tabScrollState, Modifier.fillMaxSize())
                         SettingsTab.GENERAL -> GeneralTab(
                             sections = sections,
                             isControlHapticsEnabled = isControlHapticsEnabled,
