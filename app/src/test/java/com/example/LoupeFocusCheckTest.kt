@@ -64,9 +64,10 @@ class LoupeFocusCheckTest {
     }
 
     @Test
-    fun almostNoDetailIsUnknownEvenIfItChanges() {
-        val search = listOf(0.012f, 0.016f, 0.019f)
-        assertEquals(LoupeFocusVerdict.UNKNOWN, LoupeFocusCheck.evaluate(search, listOf(0.019f, 0.019f)).verdict)
+    fun lowDetailWithAClearPeakIsSharp() {
+        // A distant wall: tiny values, but the sharpness still rose clearly (Honor log, 0.3 dpt)
+        val search = listOf(0.0004f, 0.0008f, 0.0013f, 0.0015f)
+        assertEquals(LoupeFocusVerdict.SHARP, LoupeFocusCheck.evaluate(search, listOf(0.0014f, 0.0015f)).verdict)
     }
 
     @Test

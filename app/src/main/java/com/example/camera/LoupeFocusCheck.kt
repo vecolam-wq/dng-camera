@@ -107,8 +107,6 @@ class LoupeFocusCheck(private val clock: () -> Long = System::currentTimeMillis)
          * A short search near the right distance changes the sharpness only a little, so the bar is low.
          */
         const val MIN_CONTRAST_CHANGE = 1.08f
-        /** Below this the area has no detail (or only noise in the dark): it can't be judged. */
-        const val MIN_DETAIL = 0.03f
         const val MIN_FINAL_SAMPLES = 2
 
         fun evaluate(search: List<Float>, final: List<Float>): Evaluation {
@@ -120,7 +118,8 @@ class LoupeFocusCheck(private val clock: () -> Long = System::currentTimeMillis)
             val peak = max(smoothed.max(), finalValue)
             val low = min(smoothed.min(), finalValue)
             val verdict = when {
-                peak < MIN_CONTRAST_CHANGE * low || peak < MIN_DETAIL -> LoupeFocusVerdict.UNKNOWN
+                // Only the change counts: a distant, low-detail area has tiny values but still a clear peak
+                peak < MIN_CONTRAST_CHANGE * low -> LoupeFocusVerdict.UNKNOWN
                 finalValue < SHARP_SHARE * peak -> LoupeFocusVerdict.BLURRED
                 else -> LoupeFocusVerdict.SHARP
             }

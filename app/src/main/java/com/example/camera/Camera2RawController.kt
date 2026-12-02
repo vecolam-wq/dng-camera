@@ -1695,10 +1695,10 @@ class Camera2RawController(
                     afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_SCAN -> FocusRingState.SEARCHING
                     afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED ||
                         afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ->
-                        // Continuous focus picks its own spot in the frame: never green, red at the lens limit
+                        // Continuous focus finished: green, red at the lens limit
                         if (focusDist != null && isAtClosestFocusLimit(focusDist)) FocusRingState.FAILED
-                        else if (ring == FocusRingState.FAILED || ring == FocusRingState.FOCUSED) FocusRingState.SEARCHING
-                        else ring
+                        else if (ring == FocusRingState.LOCKED) ring
+                        else FocusRingState.FOCUSED
                     else -> ring
                 }
                 if (newRing != ring) _uiState.update { it.copy(focusRingState = newRing) }
