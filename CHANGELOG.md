@@ -4,6 +4,8 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+- The burst count and the exposure offset are kept after restarting the app.
+- Settings > Lenses shows the calibrated closest focus exactly (e.g. 4 cm or 14 cm) and the slider now starts at 2 cm.
 - Changing a limit with the sliders is saved into the active preset and the active limit profile, so switching presets no longer brings the old values back.
 - Focus colors, in the viewfinder and the loupe alike: white while focusing or unsure, green only when the tapped spot is really sharp (the app checks the image itself), orange for a lock or manual focus, red when focus fails or the lens hits its closest focus limit.
 - Turning the loupe ring by finger moves the ring and the focus scale exactly with the finger; smooth movement only when autofocus moves the lens.

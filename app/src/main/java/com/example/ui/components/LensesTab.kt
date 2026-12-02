@@ -89,7 +89,7 @@ private sealed interface LensAction {
 }
 
 /** Stops of the closest focus slider in centimeters. */
-private val CLOSE_FOCUS_STOPS_CM = listOf(5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100)
+private val CLOSE_FOCUS_STOPS_CM = listOf(2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 20, 25, 30, 40, 50, 60, 80, 100)
 
 private fun cmLabel(dpt: Float): String = if (dpt > 0f) "${(100f / dpt).roundToInt()} cm" else "fixed"
 
@@ -419,7 +419,12 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Closest focus", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
         Text(
-            text = if (usesSensor) "Sensor: $sensorLabel" else "${CLOSE_FOCUS_STOPS_CM[dragIndex]} cm",
+            // A calibrated value between two stops is shown exactly until the slider is moved
+            text = when {
+                usesSensor -> "Sensor: $sensorLabel"
+                dragIndex == index -> "$closeFocusCm cm"
+                else -> "${CLOSE_FOCUS_STOPS_CM[dragIndex]} cm"
+            },
             color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
         )
     }
@@ -441,7 +446,7 @@ private fun CloseFocusControl(closeFocusCm: Int?, sensorMinDpt: Float, onChange:
         modifier = Modifier.fillMaxWidth().height(28.dp)
     )
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("5 cm", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        Text("${CLOSE_FOCUS_STOPS_CM.first()} cm", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         Spacer(modifier = Modifier.weight(1f))
         if (!usesSensor) {
             Text(

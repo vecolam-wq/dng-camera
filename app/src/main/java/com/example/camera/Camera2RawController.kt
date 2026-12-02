@@ -266,6 +266,7 @@ class Camera2RawController(
         val flashScreenEnabled = prefs.getBoolean("shutter_flash_screen", false)
         val controlHaptics = prefs.getBoolean("haptics_controls", true)
         val focusRingHaptics = prefs.getBoolean("haptics_focus_ring", true)
+        val burstCount = prefs.getInt("burst_count", 5).coerceIn(2, 5)
         val timerDuration = prefs.getInt("timer_duration", 1).coerceIn(1, 60)
         val timerBeep = prefs.getBoolean("timer_beep", true)
         val timerFlash = prefs.getBoolean("timer_flash", true)
@@ -304,6 +305,7 @@ class Camera2RawController(
                 isShutterFlashScreenEnabled = flashScreenEnabled,
                 isControlHapticsEnabled = controlHaptics,
                 isFocusRingHapticsEnabled = focusRingHaptics,
+                burstCount = burstCount,
                 timerDurationSeconds = timerDuration,
                 isTimerBeepEnabled = timerBeep,
                 isTimerFlashBlinkEnabled = timerFlash,
@@ -324,7 +326,9 @@ class Camera2RawController(
                 shakeWarning = preferences.getShakeWarning(),
                 exposureDisplay = preferences.getExposureDisplay(),
                 isViewfinderBrightnessLocked = preferences.isViewfinderBrightnessLocked(),
-                underExposureAutoIso = preferences.getUnderExposureAutoIso()
+                underExposureAutoIso = preferences.getUnderExposureAutoIso(),
+                exposureCalibrationEv = preferences.getExposureCalibrationEv(),
+                dmfSensitivity = preferences.getDmfSensitivity()
             )
         }
     }
