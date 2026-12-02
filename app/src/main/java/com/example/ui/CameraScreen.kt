@@ -122,6 +122,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -923,13 +930,14 @@ private fun PortraitCameraLayout(
             TopCameraHud(
                 uiState = uiState,
                 onOpenSettings = onOpenSettings,
+                onSelectPreset = { viewModel.loadQuickPreset(it) },
                 presetNameInRow = presetPlacement == PresetStripPlacement.IN_ROW,
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 16.dp, vertical = 4.dp)
             )
-            PresetNameStrip(uiState, presetPlacement)
+            PresetNameStrip(uiState, presetPlacement, onSelectPreset = { viewModel.loadQuickPreset(it) })
         }
 
         if (uiState.errorMessage != null) {
@@ -1126,7 +1134,7 @@ private fun LandscapeCameraLayout(
                 val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 Box(modifier = Modifier.fillMaxWidth()) {
                 if (landscapePresetName != null) {
-                    ActivePresetLabel(uiState, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter))
+                    ActivePresetLabel(uiState, onSelectPreset = { viewModel.loadQuickPreset(it) }, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter))
                 }
                 Row(
                     modifier = Modifier
@@ -1672,6 +1680,7 @@ private fun ErrorBanner(
 private fun TopCameraHud(
     uiState: CameraUiState,
     onOpenSettings: () -> Unit,
+    onSelectPreset: (Int) -> Unit,
     presetNameInRow: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -1684,7 +1693,7 @@ private fun TopCameraHud(
 
         // Bez miesta nad riadkom (široký výrez): názov presetu v strede medzi ISO a EV
         if (presetNameInRow) {
-            ActivePresetLabel(uiState, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = TextAlign.Center)
+            ActivePresetLabel(uiState, onSelectPreset = onSelectPreset, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = TextAlign.Center)
         }
 
         Row(
@@ -1735,22 +1744,88 @@ private const val LOUPE_VIEWFINDER_FRACTION = 0.469f
 private fun activePresetName(uiState: CameraUiState): String? =
     uiState.activeQuickPresetSlot?.let { slot -> uiState.quickPresets.find { it.slot == slot }?.name }?.takeIf { it.isNotBlank() }
 
-/** Jantárový názov presetu; sivý, keď ručné ISO alebo čas S preset nahrádzajú. */
+/**
+ * Jantárový názov presetu; sivý, keď ručné ISO alebo čas S preset nahrádzajú.
+ * Ťuknutie (aj dlhé podržanie) otvorí bublinu s uloženými (neprázdnymi) presetmi; výber preset prepne a bublinu zavrie.
+ */
 @Composable
-private fun ActivePresetLabel(uiState: CameraUiState, modifier: Modifier = Modifier, textAlign: TextAlign? = null, fontSize: TextUnit = 12.sp) {
+private fun ActivePresetLabel(
+    uiState: CameraUiState,
+    onSelectPreset: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign? = null,
+    fontSize: TextUnit = 12.sp
+) {
     val name = activePresetName(uiState) ?: return
     val overridden = uiState.manualIso != null || uiState.manualExposureTimeNs != null
-    Text(
-        text = name,
-        color = if (overridden) Color.White.copy(alpha = 0.45f) else RawAmber,
-        fontSize = fontSize,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = textAlign,
+    val filled = uiState.quickPresets.filter { it.limits.isNotEmpty() }.sortedBy { it.slot }
+    val haptic = LocalHapticFeedback.current
+    var pickerOpen by remember { mutableStateOf(false) }
+    var labelHeight by remember { mutableIntStateOf(0) }
+    val hasChoices = filled.isNotEmpty()
+    Box(
         modifier = modifier
-    )
+            .onSizeChanged { labelHeight = it.height }
+            .pointerInput(hasChoices) {
+                detectTapGestures(
+                    onTap = { if (hasChoices) pickerOpen = true },
+                    onLongPress = {
+                        if (hasChoices) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            pickerOpen = true
+                        }
+                    }
+                )
+            }
+    ) {
+        Text(
+            text = name,
+            color = if (overridden) Color.White.copy(alpha = 0.45f) else RawAmber,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = textAlign,
+            modifier = if (textAlign != null) Modifier.fillMaxWidth() else Modifier
+        )
+        if (pickerOpen) {
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(0, labelHeight + with(LocalDensity.current) { 6.dp.roundToPx() }),
+                onDismissRequest = { pickerOpen = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xF01C1C1E))
+                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+                        .width(IntrinsicSize.Max)
+                        .padding(vertical = 4.dp)
+                ) {
+                    filled.forEach { preset ->
+                        val isActive = preset.slot == uiState.activeQuickPresetSlot
+                        Text(
+                            text = preset.name.ifBlank { "Preset ${preset.slot}" },
+                            color = if (isActive) RawAmber else Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    pickerOpen = false
+                                    if (!isActive) onSelectPreset(preset.slot)
+                                }
+                                .padding(horizontal = 18.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 private enum class PresetStripPlacement { NONE, LEFT, RIGHT, IN_ROW }
@@ -1789,7 +1864,7 @@ private fun rememberPresetStripPlacement(name: String?): PresetStripPlacement {
 }
 
 @Composable
-private fun BoxScope.PresetNameStrip(uiState: CameraUiState, placement: PresetStripPlacement) {
+private fun BoxScope.PresetNameStrip(uiState: CameraUiState, placement: PresetStripPlacement, onSelectPreset: (Int) -> Unit) {
     if (placement != PresetStripPlacement.LEFT && placement != PresetStripPlacement.RIGHT) return
     val density = LocalDensity.current
     val stripHeight = with(density) { WindowInsets.safeDrawing.getTop(density).toDp() }
@@ -1800,7 +1875,7 @@ private fun BoxScope.PresetNameStrip(uiState: CameraUiState, placement: PresetSt
             .padding(start = 16.dp, end = if (placement == PresetStripPlacement.RIGHT) PRESET_STRIP_RIGHT_GAP else 16.dp),
         contentAlignment = Alignment.BottomStart
     ) {
-        ActivePresetLabel(uiState)
+        ActivePresetLabel(uiState, onSelectPreset = onSelectPreset)
     }
 }
 

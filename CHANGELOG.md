@@ -4,6 +4,8 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+- Tap the active preset name to switch to another saved preset without opening Settings.
+
 ## [0.9.0]
 
 First public beta. DNG Camera has been tested on only a few phones so far; please report how it works on yours.
