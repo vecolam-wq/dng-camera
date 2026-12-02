@@ -57,6 +57,19 @@ class LoupeFocusCheckTest {
     }
 
     @Test
+    fun aShortSearchNearFocusIsStillSharp() {
+        // The lens was almost in focus: the sharpness changed only by about 10 %
+        val search = listOf(0.218f, 0.230f, 0.250f, 0.262f)
+        assertEquals(LoupeFocusVerdict.SHARP, LoupeFocusCheck.evaluate(search, listOf(0.249f, 0.250f)).verdict)
+    }
+
+    @Test
+    fun almostNoDetailIsUnknownEvenIfItChanges() {
+        val search = listOf(0.012f, 0.016f, 0.019f)
+        assertEquals(LoupeFocusVerdict.UNKNOWN, LoupeFocusCheck.evaluate(search, listOf(0.019f, 0.019f)).verdict)
+    }
+
+    @Test
     fun tooFewFinalFramesIsUnknown() {
         assertEquals(LoupeFocusVerdict.UNKNOWN, LoupeFocusCheck.evaluate(listOf(0.1f, 0.9f), listOf(0.9f)).verdict)
     }

@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Landscape
@@ -112,6 +112,9 @@ fun DmfLoupeView(
     val touchRadiusPx = with(density) { (touchAreaSize / 2).toPx() }
 
     var lastAngle by remember { mutableFloatStateOf(0f) }
+    var currentDistanceDiopters by remember(initialFocusDistance) { mutableFloatStateOf(initialFocusDistance) }
+    // Turning the ring by finger: the ring and the scale follow the finger exactly; smoothing only when autofocus moves the lens
+    var isTurningRing by remember { mutableStateOf(false) }
     // The ring turns with the real lens movement (manual and autofocus), at the same ratio as turning it by finger
     var ringTargetAngle by remember { mutableFloatStateOf(0f) }
     var lastLensDpt by remember { mutableStateOf<Float?>(null) }
@@ -119,24 +122,28 @@ fun DmfLoupeView(
         val now = lensFocusDiopters ?: return@LaunchedEffect
         val prev = lastLensDpt
         lastLensDpt = now
-        if (prev != null) {
+        // While the finger turns the ring, the angle comes from the finger; the lens reports arrive later
+        if (prev != null && !isTurningRing) {
             val dptPer30Deg = CameraUtils.MANUAL_FOCUS_STEP_DPT * CameraUtils.manualFocusStepScale(currentEquivalentMm, now)
             if (dptPer30Deg > 0f) ringTargetAngle += (now - prev) / dptPer30Deg * 30f
         }
     }
-    val ringRotationAngle by animateFloatAsState(
-        targetValue = ringTargetAngle,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
-        label = "focusRing"
-    )
+    val ringAngle = remember { Animatable(0f) }
+    LaunchedEffect(ringTargetAngle) {
+        if (isTurningRing) ringAngle.snapTo(ringTargetAngle)
+        else ringAngle.animateTo(ringTargetAngle, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow))
+    }
+    val ringRotationAngle = ringAngle.value
     // Position on the scale: 0 = infinity (mountains), 1 = closest focus (flower)
-    val focusFraction = if (maxFocusDiopters > 0f && lensFocusDiopters != null) (lensFocusDiopters / maxFocusDiopters).coerceIn(0f, 1f) else null
-    val shownFraction by animateFloatAsState(
-        targetValue = focusFraction ?: 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
-        label = "focusScale"
-    )
-    var currentDistanceDiopters by remember(initialFocusDistance) { mutableFloatStateOf(initialFocusDistance) }
+    val shownDiopters = if (isTurningRing) currentDistanceDiopters else lensFocusDiopters
+    val focusFraction = if (maxFocusDiopters > 0f && shownDiopters != null) (shownDiopters / maxFocusDiopters).coerceIn(0f, 1f) else null
+    val scaleFraction = remember { Animatable(0f) }
+    LaunchedEffect(focusFraction) {
+        val target = focusFraction ?: 0f
+        if (isTurningRing) scaleFraction.snapTo(target)
+        else scaleFraction.animateTo(target, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow))
+    }
+    val shownFraction = scaleFraction.value
     var isAtLimit by remember { mutableStateOf(false) }
     var isTryingPastNearLimit by remember { mutableStateOf(false) }
 
@@ -170,13 +177,16 @@ fun DmfLoupeView(
                         val dist = sqrt(dx * dx + dy * dy)
                         if (dist > touchRadiusPx * 0.35f) {
                             lastAngle = atan2(dy, dx)
+                            isTurningRing = true
                         }
                     },
                     onDragEnd = {
                         isTryingPastNearLimit = false
+                        isTurningRing = false
                     },
                     onDragCancel = {
                         isTryingPastNearLimit = false
+                        isTurningRing = false
                     },
                     onDrag = { change, _ ->
                         change.consume()
@@ -205,6 +215,10 @@ fun DmfLoupeView(
                                 // Red only when we are at the stop and try to focus even closer (diopterStep > 0)
                                 isTryingPastNearLimit = hitLimit && diopterStep > 0f
 
+                                // The ring turns exactly by what the lens was given (stops at the limit)
+                                val dptPer30Deg = CameraUtils.MANUAL_FOCUS_STEP_DPT *
+                                    CameraUtils.manualFocusStepScale(currentEquivalentMm, currentDistanceDiopters)
+                                if (dptPer30Deg > 0f) ringTargetAngle += applied / dptPer30Deg * 30f
                                 currentDistanceDiopters = newDist
                                 lastAngle = currentAngle
                             }

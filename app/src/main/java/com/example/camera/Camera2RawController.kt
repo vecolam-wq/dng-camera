@@ -2529,8 +2529,9 @@ class Camera2RawController(
                 isAfLocked = true,
                 isFocusFailed = false,
                 isFocused = if (isContinuous) false else it.isFocused,
-                focusRingState = if (isContinuous || it.focusRingState == FocusRingState.FOCUSED) FocusRingState.SEARCHING
-                    else FocusRingState.LOCKED
+                // Orange only stays for a real lock or manual focus
+                focusRingState = if (!isContinuous && it.focusRingState == FocusRingState.LOCKED) FocusRingState.LOCKED
+                    else FocusRingState.SEARCHING
             )
         }
         try {
