@@ -152,6 +152,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -164,6 +166,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.camera.ShutterMode
 import com.example.camera.CameraUiState
 import com.example.camera.IdleStage
 import com.example.camera.FONT_SIZE_SCALES
@@ -570,6 +573,8 @@ private fun CameraContent(
             quickPresets = uiState.quickPresets,
             activeQuickPresetSlot = uiState.activeQuickPresetSlot,
             isShutterSoundEnabled = uiState.isShutterSoundEnabled,
+            isModeNameOverlayEnabled = uiState.isModeNameOverlayEnabled,
+            onToggleModeNameOverlay = { viewModel.setModeNameOverlayEnabled(it) },
             isShutterFlashScreenEnabled = uiState.isShutterFlashScreenEnabled,
             isControlHapticsEnabled = uiState.isControlHapticsEnabled,
             isFocusRingHapticsEnabled = uiState.isFocusRingHapticsEnabled,
@@ -1583,6 +1588,16 @@ private fun ViewfinderSurface(
                     .zIndex(58f)
             )
 
+            // Po zmene režimu spúšte krátko jeho názov dole v hľadáčiku (vypína sa v nastaveniach, karta Modes)
+            ModeNameFlash(
+                mode = uiState.shutterMode,
+                enabled = uiState.isModeNameOverlayEnabled,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp)
+                    .zIndex(57f)
+            )
+
             if (uiState.exposureCountdownText != null) {
                 Box(
                     modifier = Modifier
@@ -1744,6 +1759,67 @@ private const val LOUPE_VIEWFINDER_FRACTION = 0.469f
 private fun activePresetName(uiState: CameraUiState): String? =
     uiState.activeQuickPresetSlot?.let { slot -> uiState.quickPresets.find { it.slot == slot }?.name }?.takeIf { it.isNotBlank() }
 
+private fun shutterModeLabel(mode: ShutterMode): String = when (mode) {
+    ShutterMode.NORMAL -> "Single shot"
+    ShutterMode.BURST -> "Burst"
+    ShutterMode.BRACKETING -> "Exposure bracketing"
+    ShutterMode.FOCUS_BRACKETING -> "Focus bracketing"
+    ShutterMode.TIMELAPSE -> "Timelapse"
+}
+
+/** Názov režimu spúšte na 1,5 s po jeho zmene (nie pri štarte aplikácie ani pri otočení). */
+@Composable
+private fun ModeNameFlash(mode: ShutterMode, enabled: Boolean, modifier: Modifier = Modifier) {
+    var shownMode by remember { mutableStateOf<ShutterMode?>(null) }
+    var lastMode by remember { mutableStateOf(mode) }
+    LaunchedEffect(mode) {
+        if (mode == lastMode) return@LaunchedEffect
+        lastMode = mode
+        if (!enabled) return@LaunchedEffect
+        shownMode = mode
+        delay(1500)
+        shownMode = null
+    }
+    AnimatedVisibility(
+        visible = shownMode != null,
+        enter = fadeIn(tween(150)),
+        exit = fadeOut(tween(400)),
+        modifier = modifier
+    ) {
+        Text(
+            text = shutterModeLabel(shownMode ?: lastMode),
+            color = RawAmber,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.6f))
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        )
+    }
+}
+
+private val PRESET_TOUCH_EXPAND_H = 14.dp
+private val PRESET_TOUCH_EXPAND_V = 12.dp
+
+/**
+ * Plocha pre dotyk presahuje prvok o [horizontal]/[vertical] na každú stranu, rozmer a poloha prvku
+ * v rozložení ostávajú rovnaké. Vnútri zväčšenej plochy treba obsah odsadiť rovnakým `padding`.
+ */
+private fun Modifier.expandedTouchArea(horizontal: Dp, vertical: Dp, touch: Modifier): Modifier =
+    this
+        .layout { measurable, constraints ->
+            val h = horizontal.roundToPx()
+            val v = vertical.roundToPx()
+            val placeable = measurable.measure(constraints.offset(2 * h, 2 * v))
+            layout((placeable.width - 2 * h).coerceAtLeast(0), (placeable.height - 2 * v).coerceAtLeast(0)) {
+                placeable.place(-h, -v)
+            }
+        }
+        .then(touch)
+        .padding(horizontal = horizontal, vertical = vertical)
+
 /**
  * Jantárový názov presetu; sivý, keď ručné ISO alebo čas S preset nahrádzajú.
  * Ťuknutie (aj dlhé podržanie) otvorí bublinu s uloženými (neprázdnymi) presetmi; výber preset prepne a bublinu zavrie.
@@ -1766,7 +1842,7 @@ private fun ActivePresetLabel(
     Box(
         modifier = modifier
             .onSizeChanged { labelHeight = it.height }
-            .pointerInput(hasChoices) {
+            .expandedTouchArea(PRESET_TOUCH_EXPAND_H, PRESET_TOUCH_EXPAND_V, touch = Modifier.pointerInput(hasChoices) {
                 detectTapGestures(
                     onTap = { if (hasChoices) pickerOpen = true },
                     onLongPress = {
@@ -1776,7 +1852,7 @@ private fun ActivePresetLabel(
                         }
                     }
                 )
-            }
+            })
     ) {
         Text(
             text = name,

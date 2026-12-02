@@ -5,6 +5,7 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 ## [Unreleased]
 
 - Tap the active preset name to switch to another saved preset without opening Settings.
+- After switching the shutter mode, its name briefly shows at the bottom of the viewfinder (can be turned off in Settings > Modes).
 
 ## [0.9.0]
 

@@ -192,6 +192,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Prepínače vibrácie a bieleho záblesku displeja
+    fun setModeNameOverlayEnabled(enabled: Boolean) {
+        controller.setModeNameOverlayEnabled(enabled)
+    }
+
     fun setShutterSoundEnabled(enabled: Boolean) {
         controller.setShutterSoundEnabled(enabled)
     }

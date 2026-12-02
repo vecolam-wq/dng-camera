@@ -175,6 +175,7 @@ data class CameraUiState(
 
     // Nastavenia správania spúšte
     val isShutterSoundEnabled: Boolean = true,      // Zvuk uzávierky (nahrádza vibráciu, ktorá mohla rozochvieť záber)
+    val isModeNameOverlayEnabled: Boolean = true,   // Po zvolení režimu spúšte krátko ukázať jeho názov v hľadáčiku
     val isShutterFlashScreenEnabled: Boolean = false,   // Predvolene vypnuté bez rušivého blikania
 
     // Haptika: ovládacie prvky (slidery, tlačidlá) a krúžok ostrenia v lupe zvlášť

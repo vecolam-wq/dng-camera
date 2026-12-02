@@ -194,6 +194,8 @@ fun CameraSettingsDialog(
     quickPresets: List<QuickPreset> = emptyList(),
     activeQuickPresetSlot: Int? = null,
     isShutterSoundEnabled: Boolean = false,
+    isModeNameOverlayEnabled: Boolean = true,
+    onToggleModeNameOverlay: (Boolean) -> Unit = {},
     isShutterFlashScreenEnabled: Boolean = false,
     isControlHapticsEnabled: Boolean = true,
     isFocusRingHapticsEnabled: Boolean = true,
@@ -484,7 +486,9 @@ fun CameraSettingsDialog(
                             currentFocusStepProvider = currentFocusStepProvider,
                             lensLabel = selectedLens?.label ?: "1x",
                             burstCount = burstCount,
-                            onChangeBurstCount = onChangeBurstCount
+                            onChangeBurstCount = onChangeBurstCount,
+                            isModeNameOverlayEnabled = isModeNameOverlayEnabled,
+                            onToggleModeNameOverlay = onToggleModeNameOverlay
                         )
                         SettingsTab.LENSES -> LensesTab(lenses, onToggleVisibility, lensIo)
                         SettingsTab.GENERAL -> GeneralTab(
@@ -1424,9 +1428,16 @@ private fun ModesTab(
     currentFocusStepProvider: () -> Float,
     lensLabel: String,
     burstCount: Int,
-    onChangeBurstCount: (Int) -> Unit
+    onChangeBurstCount: (Int) -> Unit,
+    isModeNameOverlayEnabled: Boolean,
+    onToggleModeNameOverlay: (Boolean) -> Unit
 ) {
     var timerInput by remember(timerDurationSeconds) { mutableStateOf(timerDurationSeconds.toString()) }
+
+    SettingsCard {
+        SwitchRow("Show mode name", "Briefly shows the shutter mode in the viewfinder when you switch it", isModeNameOverlayEnabled, onToggleModeNameOverlay, divider = false)
+    }
+    Spacer(modifier = Modifier.height(4.dp))
 
     ExpandableSection(sections, "timer", "Self-timer", "${timerDurationSeconds}s", help = HelpTexts.TIMER) {
         Spacer(modifier = Modifier.height(6.dp))

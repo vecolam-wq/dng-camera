@@ -253,6 +253,7 @@ class Camera2RawController(
         val presets = (1..QUICK_PRESET_COUNT).map { loadPresetFromPrefs(prefs, it, "Preset $it") }
         val savedActiveSlot = if (prefs.contains("active_slot")) prefs.getInt("active_slot", -1).takeIf { it in 1..QUICK_PRESET_COUNT } else null
         val shutterSoundEnabled = prefs.getBoolean("shutter_sound", true)
+        val modeNameOverlay = prefs.getBoolean("mode_name_overlay", true)
         val flashScreenEnabled = prefs.getBoolean("shutter_flash_screen", false)
         val controlHaptics = prefs.getBoolean("haptics_controls", true)
         val focusRingHaptics = prefs.getBoolean("haptics_focus_ring", true)
@@ -290,6 +291,7 @@ class Camera2RawController(
                 quickPresets = presets,
                 activeQuickPresetSlot = savedActiveSlot,
                 isShutterSoundEnabled = shutterSoundEnabled,
+                isModeNameOverlayEnabled = modeNameOverlay,
                 isShutterFlashScreenEnabled = flashScreenEnabled,
                 isControlHapticsEnabled = controlHaptics,
                 isFocusRingHapticsEnabled = focusRingHaptics,
@@ -641,6 +643,12 @@ class Camera2RawController(
         context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
             .edit().putFloat("bracketing_ev", step).apply()
         _uiState.update { it.copy(bracketingEvStep = step) }
+    }
+
+    fun setModeNameOverlayEnabled(enabled: Boolean) {
+        context.getSharedPreferences(PREFS_SETTINGS, Context.MODE_PRIVATE)
+            .edit().putBoolean("mode_name_overlay", enabled).apply()
+        _uiState.update { it.copy(isModeNameOverlayEnabled = enabled) }
     }
 
     fun setShutterSoundEnabled(enabled: Boolean) {
