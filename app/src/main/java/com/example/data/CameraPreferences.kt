@@ -136,8 +136,10 @@ class CameraPreferences(context: Context) {
 
     fun saveProfile(profile: LimitsProfile) {
         val currentProfiles = getProfiles().toMutableList()
+        // Overwriting keeps the profile in its place in the list, a new one goes first
+        val index = currentProfiles.indexOfFirst { it.name.equals(profile.name, ignoreCase = true) }
         currentProfiles.removeAll { it.name.equals(profile.name, ignoreCase = true) }
-        currentProfiles.add(0, profile)
+        currentProfiles.add(if (index >= 0) index else 0, profile)
         persistProfiles(currentProfiles)
         setActiveProfileName(profile.name)
     }

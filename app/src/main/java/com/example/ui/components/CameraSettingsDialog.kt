@@ -1007,6 +1007,7 @@ private sealed interface ProfileAction {
     data class Edit(val profile: LimitsProfile) : ProfileAction
     data class LimitsMenu(val profile: LimitsProfile) : ProfileAction
     data class ConfirmDelete(val name: String) : ProfileAction
+    data class ConfirmOverwrite(val name: String) : ProfileAction
     data class ImportLimits(val profile: LimitsProfile) : ProfileAction
     data class ConfirmRestore(val backup: ImportedFile.BackupFile) : ProfileAction
     data class Message(val title: String, val text: String) : ProfileAction
@@ -1195,6 +1196,9 @@ private fun ProfilesTab(
             Text(a.profile.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text("Limit profile", color = DimText, fontSize = 10.sp)
             Spacer(modifier = Modifier.height(6.dp))
+            SheetAction(Icons.Default.Save, "Save current limits here", "Overwrite this profile with the limits now set") {
+                action = ProfileAction.ConfirmOverwrite(a.profile.name)
+            }
             SheetAction(Icons.Default.Edit, "Edit", "Name and limits of every lens") { action = ProfileAction.Edit(a.profile) }
             SheetAction(Icons.Default.Share, "Share", "Send as a .json file (mail, Drive, chat…)") {
                 action = null
@@ -1212,6 +1216,14 @@ private fun ProfilesTab(
             confirmLabel = "Delete",
             danger = true,
             onConfirm = { onDeleteProfile(a.name); action = null },
+            onDismiss = { action = null }
+        )
+        is ProfileAction.ConfirmOverwrite -> ConfirmDialog(
+            title = "Overwrite “${a.name}”?",
+            message = "The profile gets the limits now set for every lens and becomes the loaded one.",
+            confirmLabel = "Overwrite",
+            danger = true,
+            onConfirm = { onSaveProfile(a.name); statusText = "Saved to “${a.name}”."; action = null },
             onDismiss = { action = null }
         )
         is ProfileAction.Edit -> ProfileEditorDialog(

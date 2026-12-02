@@ -96,4 +96,20 @@ class LimitsProfileTest {
     fun updateMissingProfileFails() {
         assertFalse(prefs.updateProfile("Ghost", profile("Ghost", 100)))
     }
+
+    @Test
+    fun savingUnderAnExistingNameOverwritesInPlace() {
+        // "Save current limits here" in the profile menu: same name, new limits, same place in the list
+        prefs.saveProfile(profile("Day", 200))
+        prefs.saveProfile(profile("Night", 800))
+        prefs.saveProfile(profile("Street", 400))
+        prefs.setActiveProfileName("Street")
+
+        prefs.saveProfile(profile("night", 1600))
+
+        val profiles = prefs.getProfiles()
+        assertEquals(listOf("Street", "night", "Day"), profiles.map { it.name })
+        assertEquals(1600, profiles[1].limits["cam_0_wide_1x"]?.maxAutoIso)
+        assertEquals("night", prefs.getActiveProfileName())
+    }
 }

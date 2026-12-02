@@ -4,6 +4,7 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+- A limit profile can be overwritten with the current limits from its ⋮ menu ("Save current limits here"); it keeps its place in the list.
 - The burst count and the exposure offset are kept after restarting the app.
 - Settings > Lenses shows the calibrated closest focus exactly (e.g. 4 cm or 14 cm) and the slider now starts at 2 cm.
 - Changing a limit with the sliders is saved into the active preset and the active limit profile, so switching presets no longer brings the old values back.
