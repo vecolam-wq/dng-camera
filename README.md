@@ -23,6 +23,15 @@ Photos are saved to `DCIM/DNG Camera`.
 - **Settings.** Full backup and restore of all settings, and a larger text option.
 - **Privacy.** The app has no internet permission, no ads and no tracking.
 
+## What it doesn't do
+
+DNG Camera does one thing: RAW photos. Compared with the camera app on your phone, it has none of these:
+
+- Video, panorama, portrait (background blur), night mode or HDR. They all merge or process several frames.
+- JPEG or HEIF photos, filters, beauty mode or editing inside the app. Photos open in your RAW editor.
+- Location in photos. The app doesn't ask for location access.
+- QR code scanning, lens search or other AI features.
+
 ## Requirements
 
 - Android 7.0 or newer.
@@ -70,11 +79,11 @@ Package name: `com.vecolam.dngcamera`. On a phone you can use [AppVerifier](http
 You need Android Studio or the Android SDK with JDK 17 or newer.
 
 ```bash
-./gradlew assembleDebug -PneutralId     # the app as published in Releases
-./gradlew testDebugUnitTest             # unit tests (Robolectric)
+./gradlew assembleDebug        # debug APK in app/build/outputs/apk/debug
+./gradlew testDebugUnitTest    # unit tests (Robolectric)
 ```
 
-Builds are signed with `debug.keystore`, unless a `keystore.env` file with your own key passwords is present (see `app/build.gradle.kts`).
+Debug builds are signed with the standard Android debug key. The `scripts` folder holds the maintainer's Windows scripts for installing on connected phones, running the tests and publishing a release.
 
 ## How it was made
 
