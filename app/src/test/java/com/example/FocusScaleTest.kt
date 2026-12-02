@@ -2,37 +2,37 @@ package com.example
 
 import com.example.camera.CameraUtils
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Loupe focus scale: 2 m in the middle, the closest focus at the flower, 20 m and farther at the mountains. */
+/** Loupe focus scale: one smooth curve from the mountains (infinity) to the flower (closest focus). */
 class FocusScaleTest {
     private fun pos(cm: Float, closestCm: Float) = CameraUtils.focusScalePosition(100f / cm, 100f / closestCm)
 
     @Test
-    fun twoMetresIsTheMiddleForEveryLens() {
-        assertEquals(0.5f, pos(200f, 9f), 0.001f)
-        assertEquals(0.5f, pos(200f, 16f), 0.001f)
-        assertEquals(0.5f, pos(200f, 40f), 0.001f)
-    }
-
-    @Test
-    fun endsAreTheClosestFocusAndTwentyMetres() {
+    fun endsAreTheClosestFocusAndInfinity() {
         assertEquals(1f, pos(16f, 16f), 0.001f)
         assertEquals(1f, pos(10f, 16f), 0.001f)
-        assertEquals(0f, pos(2000f, 16f), 0.001f)
         assertEquals(0f, CameraUtils.focusScalePosition(0f, 6.25f), 0.001f)
     }
 
     @Test
-    fun valuesFromTheTable() {
-        // 1x with closest focus 9 cm: 50 cm at 72 %, 1 m at 61 %, 5 m at 30 %
-        assertEquals(0.72f, pos(50f, 9f), 0.01f)
-        assertEquals(0.61f, pos(100f, 9f), 0.01f)
-        assertEquals(0.30f, pos(500f, 9f), 0.01f)
+    fun nearDistancesGetRoom() {
+        // 1x with closest focus 9 cm: 1 m about in the middle, 50 cm well away from the mountains
+        assertEquals(0.51f, pos(100f, 9f), 0.02f)
+        assertEquals(0.65f, pos(50f, 9f), 0.02f)
+        // Tele with a calibrated 16 cm: 2 m about in the middle
+        assertEquals(0.43f, pos(200f, 16f), 0.02f)
     }
 
     @Test
-    fun aLensFocusingNoCloserThanTwoMetresIsProportional() {
-        assertEquals(0.5f, pos(600f, 300f), 0.001f)
+    fun noJumpTowardsInfinity() {
+        // Neighbouring distances far away stay close on the scale
+        var previous = pos(5000f, 9f)
+        for (cm in listOf(3000f, 2000f, 1500f, 1000f, 700f, 500f)) {
+            val p = pos(cm, 9f)
+            assertTrue("$cm cm", p > previous && p - previous < 0.06f)
+            previous = p
+        }
     }
 }
