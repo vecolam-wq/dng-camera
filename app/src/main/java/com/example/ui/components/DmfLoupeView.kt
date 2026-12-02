@@ -349,8 +349,8 @@ fun DmfLoupeView(
                     color = ringColor,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 12.dp)
-                        .width(visualSize * 0.62f)
+                        .padding(top = 20.dp)
+                        .width(visualSize * 0.5f)
                 )
             }
         }
