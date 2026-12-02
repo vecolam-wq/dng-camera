@@ -4,6 +4,8 @@ An Android camera app that saves every photo as a single-frame RAW image (DNG) s
 
 Photos are saved to `DCIM/DNG Camera`.
 
+**[⬇ Download the APK](../../releases)** — the newest version is at the top of Releases (open *Assets* and tap the `.apk` file). See [Install](#install).
+
 > **Beta.** DNG Camera works well on the phones it was tested on (see [Tested phones](#tested-phones)), but Android phones differ a lot in what their cameras allow. If something doesn't work on yours, please [tell us which phone it is](../../issues/new/choose). Reports that it works are welcome too.
 
 ## Features
