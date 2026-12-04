@@ -3301,6 +3301,14 @@ class Camera2RawController(
             pendingCustomFileName = customFileName
         }
 
+        // A locked autofocus becomes a fixed lens position in the preview too before the shot: after a still
+        // request with AF off, some phones (S23) reset the preview's AF AUTO lens to infinity
+        if (hasAutofocus && forceFixedFocus == null && !isManualFocusActive && lastFocusDistance != null &&
+            (state.isAfLocked || state.focusPoint != null)
+        ) {
+            lockFocusForManualDmf()
+        }
+
         try {
             val stillBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(readerSurface)
