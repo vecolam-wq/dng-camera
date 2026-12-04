@@ -3345,8 +3345,17 @@ class Camera2RawController(
                         set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
                         set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
                     } else if (state.isAfLocked || state.focusPoint != null) {
-                        // Locked autofocus: the same mode without a trigger, the lens stays where autofocus put it
-                        set(CaptureRequest.CONTROL_AF_MODE, previewRequestBuilder?.get(CaptureRequest.CONTROL_AF_MODE) ?: CaptureRequest.CONTROL_AF_MODE_AUTO)
+                        // Locked autofocus (tap, loupe, long press): the lens is held exactly where the last preview
+                        // frame reported it. A new still request in AF mode AUTO without a distance let some phones
+                        // (Samsung S23) move the lens to their default position (~2 dpt) at the shot.
+                        val heldDistance = lastFocusDistance
+                        if (heldDistance != null) {
+                            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                            set(CaptureRequest.LENS_FOCUS_DISTANCE, heldDistance)
+                            CameraDiagnostics.log("SHUTTER_FOCUS", "[camera ${camera.id}] Focus held for the shot at $heldDistance dpt")
+                        } else {
+                            set(CaptureRequest.CONTROL_AF_MODE, previewRequestBuilder?.get(CaptureRequest.CONTROL_AF_MODE) ?: CaptureRequest.CONTROL_AF_MODE_AUTO)
+                        }
                         set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
                         set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CaptureRequest.STATISTICS_FACE_DETECT_MODE_OFF)
                     } else {
@@ -3390,6 +3399,10 @@ class Camera2RawController(
                     _uiState.update { it.copy(exposureCountdownText = null) }
 
                     CameraDiagnostics.verifyStillCaptureExposure(result)
+                    CameraDiagnostics.log(
+                        "SHUTTER_FOCUS",
+                        "Photo taken at ${result.get(CaptureResult.LENS_FOCUS_DISTANCE)} dpt, AF mode ${result.get(CaptureResult.CONTROL_AF_MODE)}, AF state ${result.get(CaptureResult.CONTROL_AF_STATE)}"
+                    )
                     currentCharacteristics?.let { chars ->
                         CameraDiagnostics.checkDngMetadata(chars, result)
                     }

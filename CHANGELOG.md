@@ -4,6 +4,7 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+- A focus set by a tap, in the 1:1 loupe or by a long press stays exactly where it is when the photo is taken; some phones used to refocus at the shot.
 - Long-pressing the flash button switches the torch on directly (or off when it is lit).
 - Clearer texts throughout the app; all texts are now ready for translation.
 - Settings > General > Language: English (default) or Slovak; the app is translated to Slovak.
