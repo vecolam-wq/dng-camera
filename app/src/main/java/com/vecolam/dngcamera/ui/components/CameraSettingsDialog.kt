@@ -118,6 +118,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import com.vecolam.dngcamera.R
 import com.vecolam.dngcamera.camera.CameraDiagnostics
 import com.vecolam.dngcamera.camera.CameraUtils
 import com.vecolam.dngcamera.camera.FONT_SIZE_SCALES
@@ -163,11 +166,11 @@ internal fun AppDialog(
 }
 internal val DangerText = Color(0xFFFF6B6B)
 
-private enum class SettingsTab(val title: String, val icon: ImageVector, val defaultSection: String = "") {
-    EXPOSURE("Exposure", Icons.Default.Tune, "limits"),
-    MODES("Modes", Icons.Default.Timer),
-    LENSES("Lenses", Icons.Default.CameraAlt),
-    GENERAL("General", Icons.Default.Settings)
+private enum class SettingsTab(@StringRes val titleRes: Int, val icon: ImageVector, val defaultSection: String = "") {
+    EXPOSURE(R.string.settings_tab_exposure, Icons.Default.Tune, "limits"),
+    MODES(R.string.settings_tab_modes, Icons.Default.Timer),
+    LENSES(R.string.settings_tab_lenses, Icons.Default.CameraAlt),
+    GENERAL(R.string.settings_tab_general, Icons.Default.Settings)
 }
 
 /** At most one section is open on a tab; an empty id means none. */
@@ -319,9 +322,9 @@ fun CameraSettingsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Settings", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.settings_title), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "Lens ${selectedLens?.label ?: "1x"} · sensor ${selectedLens?.id ?: "-"}",
+                                text = stringResource(R.string.settings_lens_subtitle, selectedLens?.label ?: "1x", selectedLens?.id ?: "-"),
                                 color = RawAmber,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace
@@ -335,7 +338,7 @@ fun CameraSettingsDialog(
                                 .background(RawSurfaceVariant)
                                 .testTag("close_settings_button")
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close), tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                     }
 
@@ -416,7 +419,7 @@ fun CameraSettingsDialog(
                             ) {
                                 Icon(tab.icon, contentDescription = null, tint = if (isOn) Color.Black else DimText, modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = tab.title,
+                                    text = stringResource(tab.titleRes),
                                     color = if (isOn) Color.Black else DimText,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
@@ -438,9 +441,9 @@ fun CameraSettingsDialog(
                     when (selectedTab) {
                         SettingsTab.EXPOSURE -> {
                             ExpandableSection(
-                                sections, "limits", "Limits",
+                                sections, "limits", stringResource(R.string.exposure_limits_title),
                                 "${selectedLens?.label ?: "1x"} · ${formatIsoLimit(currentMaxIso)} · ${formatShutterLimit(currentAntiBlurShutterNs)}",
-                                help = HelpTexts.LIMITS
+                                helpRes = HelpTexts.LIMITS
                             ) {
                                 LimitsTab(
                                     lenses = lenses,
@@ -454,7 +457,13 @@ fun CameraSettingsDialog(
                                     minExposureTimeNs = minExposureTimeNs
                                 )
                             }
-                            ExpandableSection(sections, "profiles", "Limit profiles", activeProfileName ?: "${savedProfiles.size} saved", help = HelpTexts.PROFILES) {
+                            ExpandableSection(
+                                sections,
+                                "profiles",
+                                stringResource(R.string.exposure_profiles_title),
+                                activeProfileName ?: stringResource(R.string.exposure_profiles_saved_count, savedProfiles.size),
+                                helpRes = HelpTexts.PROFILES
+                            ) {
                                 ProfilesTab(
                                     savedProfiles, activeProfileName, lenses,
                                     onSaveProfile, onLoadProfile, onDeleteProfile,
@@ -462,7 +471,13 @@ fun CameraSettingsDialog(
                                     profileIo, ProfilesPart.LIST
                                 )
                             }
-                            ExpandableSection(sections, "offset", "Exposure offset", String.format(Locale.US, "%+.1f EV", exposureCalibrationEv), help = HelpTexts.EXPOSURE_OFFSET) {
+                            ExpandableSection(
+                                sections,
+                                "offset",
+                                stringResource(R.string.exposure_offset_title),
+                                String.format(Locale.US, "%+.1f EV", exposureCalibrationEv),
+                                helpRes = HelpTexts.EXPOSURE_OFFSET
+                            ) {
                                 ExposureOffsetCard(exposureCalibrationEv, onChangeExposureCalibrationEv)
                             }
                         }
@@ -641,7 +656,7 @@ private fun PresetTile(
         ) {
             if (!hasCustomName) {
                 Text(
-                    text = "SLOT ${preset.slot}",
+                    text = stringResource(R.string.preset_slot_label, preset.slot),
                     color = if (isActive) Color.Black.copy(alpha = 0.65f) else RawAmber,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
@@ -649,7 +664,7 @@ private fun PresetTile(
                 )
             }
             Text(
-                text = if (isEmpty) "Empty" else preset.name,
+                text = if (isEmpty) stringResource(R.string.preset_empty) else preset.name,
                 color = when {
                     isActive -> Color.Black
                     isEmpty -> DimText
@@ -669,7 +684,7 @@ private fun PresetTile(
         ) {
             Icon(
                 Icons.Default.MoreVert,
-                contentDescription = "Preset options",
+                contentDescription = stringResource(R.string.preset_options_desc),
                 tint = if (isActive) Color.Black else Color.White.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp)
             )
@@ -695,27 +710,29 @@ private fun PresetActionDialogs(
             val isEmpty = preset.limits.isEmpty()
             BottomSheetDialog(onDismiss = { onAction(null) }) {
                 Text(
-                    text = if (isEmpty) "Preset ${preset.slot} · Empty" else "Preset ${preset.slot} · ${preset.name}",
+                    text = if (isEmpty) stringResource(R.string.preset_sheet_empty_title, preset.slot)
+                    else stringResource(R.string.preset_sheet_named_title, preset.slot, preset.name),
                     color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Tap a preset to load it. Nothing here is overwritten without a confirmation.",
+                    stringResource(R.string.preset_sheet_hint),
                     color = DimText, fontSize = 10.sp
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 if (!isEmpty) {
-                    SheetAction(Icons.Default.Edit, "Rename", "Changes only the name, the limits stay") {
+                    SheetAction(Icons.Default.Edit, stringResource(R.string.action_rename), stringResource(R.string.preset_rename_subtitle)) {
                         onAction(PresetAction.Rename(preset.slot))
                     }
                 }
                 SheetAction(
                     Icons.Default.Save,
-                    "Save current limits here",
-                    if (isEmpty) "Stores the limits of all lenses in this slot" else "Asks before overwriting “${preset.name}”"
+                    stringResource(R.string.preset_save_here_title),
+                    if (isEmpty) stringResource(R.string.preset_save_empty_subtitle)
+                    else stringResource(R.string.preset_save_overwrite_subtitle, preset.name)
                 ) {
                     onAction(PresetAction.ConfirmSave(preset.slot))
                 }
-                SheetAction(Icons.Default.RestartAlt, "Reset all limits to clean Auto", "Asks for confirmation", danger = true) {
+                SheetAction(Icons.Default.RestartAlt, stringResource(R.string.preset_reset_all_title), stringResource(R.string.preset_reset_all_subtitle), danger = true) {
                     onAction(PresetAction.ConfirmReset)
                 }
             }
@@ -724,16 +741,16 @@ private fun PresetActionDialogs(
             val preset = presets.find { it.slot == action.slot } ?: return
             var name by remember(action) { mutableStateOf(preset.name) }
             ConfirmDialog(
-                title = "Rename preset ${preset.slot}",
-                message = "Only the name changes. The stored limits stay as they are.",
-                confirmLabel = "Rename",
+                title = stringResource(R.string.preset_rename_dialog_title, preset.slot),
+                message = stringResource(R.string.preset_rename_dialog_message),
+                confirmLabel = stringResource(R.string.action_rename),
                 onConfirm = {
                     onRename(preset.slot, name)
                     onAction(null)
                 },
                 onDismiss = { onAction(null) }
             ) {
-                AppTextField(value = name, onValueChange = { name = it.take(PRESET_NAME_MAX_LENGTH) }, placeholder = "Preset name (max $PRESET_NAME_MAX_LENGTH)")
+                AppTextField(value = name, onValueChange = { name = it.take(PRESET_NAME_MAX_LENGTH) }, placeholder = stringResource(R.string.preset_rename_placeholder, PRESET_NAME_MAX_LENGTH))
             }
         }
         is PresetAction.ConfirmSave -> {
@@ -742,10 +759,10 @@ private fun PresetActionDialogs(
             var name by remember(action) { mutableStateOf(if (isEmpty) "" else preset.name) }
             val current = remember(action) { currentLimitsProvider() }
             ConfirmDialog(
-                title = if (isEmpty) "Save to preset ${preset.slot}" else "Overwrite “${preset.name}”?",
-                message = if (isEmpty) "The current limits of all lenses will be stored in this slot."
-                else "The stored limits will be replaced by the current ones:",
-                confirmLabel = if (isEmpty) "Save" else "Overwrite",
+                title = if (isEmpty) stringResource(R.string.preset_save_dialog_title, preset.slot)
+                else stringResource(R.string.preset_overwrite_dialog_title, preset.name),
+                message = stringResource(if (isEmpty) R.string.preset_save_dialog_message else R.string.preset_overwrite_dialog_message),
+                confirmLabel = stringResource(if (isEmpty) R.string.action_save else R.string.action_overwrite),
                 danger = !isEmpty,
                 onConfirm = {
                     onSave(preset.slot, name)
@@ -757,13 +774,13 @@ private fun PresetActionDialogs(
                     LimitsDiff(lenses = lenses, old = preset.limits, new = current)
                     Spacer(modifier = Modifier.height(10.dp))
                 }
-                AppTextField(value = name, onValueChange = { name = it.take(PRESET_NAME_MAX_LENGTH) }, placeholder = "Preset name (e.g. Night, Street)")
+                AppTextField(value = name, onValueChange = { name = it.take(PRESET_NAME_MAX_LENGTH) }, placeholder = stringResource(R.string.preset_name_placeholder))
             }
         }
         PresetAction.ConfirmReset -> ConfirmDialog(
-            title = "Reset all limits?",
-            message = "Max auto ISO and the anti-blur shutter limit of every lens go back to Auto (no limit). Saved presets and profiles are not changed.",
-            confirmLabel = "Reset",
+            title = stringResource(R.string.preset_reset_dialog_title),
+            message = stringResource(R.string.preset_reset_dialog_message),
+            confirmLabel = stringResource(R.string.action_reset),
             danger = true,
             onConfirm = {
                 onReset()
@@ -774,8 +791,11 @@ private fun PresetActionDialogs(
     }
 }
 
-private fun formatIsoLimit(iso: Int): String = if (iso <= 0) "Auto" else "ISO $iso"
-private fun formatShutterLimit(ns: Long): String = if (ns <= 0L) "Auto" else CameraUtils.formatExposureSeconds(ns)
+@Composable
+private fun formatIsoLimit(iso: Int): String = if (iso <= 0) stringResource(R.string.state_auto) else "ISO $iso"
+
+@Composable
+private fun formatShutterLimit(ns: Long): String = if (ns <= 0L) stringResource(R.string.state_auto) else CameraUtils.formatExposureSeconds(ns)
 
 @Composable
 private fun LimitsDiff(lenses: List<CameraSensorInfo>, old: Map<String, LensLimitItem>, new: Map<String, LensLimitItem>) {
@@ -799,7 +819,7 @@ private fun LimitsDiff(lenses: List<CameraSensorInfo>, old: Map<String, LensLimi
                         Text("→ ${formatIsoLimit(n.maxAutoIso)} · ${formatShutterLimit(n.antiBlurMinShutterNs)}", color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                 } else {
-                    Text("no change", color = DimText, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    Text(stringResource(R.string.preset_diff_no_change), color = DimText, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 }
             }
         }
@@ -840,8 +860,8 @@ private fun LimitsTab(
     val isoIndex = if (isAutoIso) isoSteps.indexOf(1600).let { if (it < 0) 0 else it }
     else isoSteps.indexOfLast { it <= currentMaxIso }.let { if (it == -1) 0 else it }
     LimitSliderCard(
-        title = "Max auto ISO",
-        valueLabel = if (isAutoIso) "Auto" else "ISO $currentMaxIso",
+        title = stringResource(R.string.exposure_max_auto_iso),
+        valueLabel = formatIsoLimit(currentMaxIso),
         isAuto = isAutoIso,
         onToggleAuto = { if (isAutoIso) onSelectMaxIso(1600) else onSelectMaxIso(0) },
         value = isoIndex.toFloat(),
@@ -861,8 +881,8 @@ private fun LimitsTab(
     val shutterIndex = if (isAutoShutter) shutterSteps.indexOf(125_000_000L).let { if (it < 0) 0 else it }
     else shutterSteps.indexOfFirst { it >= currentAntiBlurShutterNs }.let { if (it == -1) 0 else it }
     LimitSliderCard(
-        title = "Slowest shutter (anti-blur)",
-        valueLabel = if (isAutoShutter) "Auto" else CameraUtils.formatExposureSeconds(currentAntiBlurShutterNs),
+        title = stringResource(R.string.exposure_slowest_shutter),
+        valueLabel = formatShutterLimit(currentAntiBlurShutterNs),
         isAuto = isAutoShutter,
         onToggleAuto = { if (isAutoShutter) onSelectAntiBlurShutter(125_000_000L) else onSelectAntiBlurShutter(0L) },
         value = shutterIndex.toFloat(),
@@ -980,7 +1000,7 @@ private fun LimitSliderCard(
             Text(minLabel, color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = if (isAuto) "AUTO ● (Reset)" else "AUTO ○ (Reset)",
+                text = stringResource(if (isAuto) R.string.exposure_auto_on else R.string.exposure_auto_reset),
                 color = if (isAuto) RawAmber else DimText,
                 fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                 modifier = Modifier
@@ -1042,9 +1062,9 @@ private fun ProfilesTab(
         if (uri != null && text != null) {
             statusText = try {
                 context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-                "Saved to file."
+                context.getString(R.string.backup_saved_status)
             } catch (e: Exception) {
-                "Export failed: ${e.message}"
+                context.getString(R.string.backup_export_failed, e.message ?: "")
             }
         }
     }
@@ -1067,9 +1087,9 @@ private fun ProfilesTab(
                 putExtra(Intent.EXTRA_SUBJECT, fileName)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(send, "Share $fileName"))
+            context.startActivity(Intent.createChooser(send, context.getString(R.string.backup_share_chooser, fileName)))
         } catch (e: Exception) {
-            statusText = "Sharing failed: ${e.message}"
+            statusText = context.getString(R.string.backup_share_failed, e.message ?: "")
         }
     }
 
@@ -1081,7 +1101,10 @@ private fun ProfilesTab(
             null
         }
         if (text == null) {
-            action = ProfileAction.Message("Import failed", "The file can't be opened.")
+            action = ProfileAction.Message(
+                context.getString(R.string.backup_import_failed_title),
+                context.getString(R.string.backup_import_unreadable)
+            )
             return@rememberLauncherForActivityResult
         }
         when (val parsed = io.parseImport(text)) {
@@ -1089,16 +1112,17 @@ private fun ProfilesTab(
                 if (profileNameExists(parsed.profile.name)) action = ProfileAction.ImportLimits(parsed.profile)
                 else {
                     io.addImportedLimitsProfile(parsed.profile, parsed.profile.name)
-                    statusText = "Imported limit profile “${parsed.profile.name}”."
+                    statusText = context.getString(R.string.profile_imported_status, parsed.profile.name)
                 }
             }
             is ImportedFile.BackupFile -> action = ProfileAction.ConfirmRestore(parsed)
-            is ImportedFile.Invalid -> action = ProfileAction.Message("Import failed", parsed.reason)
+            is ImportedFile.Invalid -> action = ProfileAction.Message(context.getString(R.string.backup_import_failed_title), parsed.reason)
         }
     }
 
     fun trySaveLimits() {
-        val name = profileNameInput.trim().ifEmpty { "Profile ${SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())}" }
+        val prefix = context.getString(R.string.profile_default_prefix)
+        val name = profileNameInput.trim().ifEmpty { "$prefix ${SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())}" }
         if (profileNameExists(name)) action = ProfileAction.NameTaken(name)
         else {
             onSaveProfile(name)
@@ -1108,9 +1132,9 @@ private fun ProfilesTab(
 
     if (part == ProfilesPart.LIST) {
         Spacer(modifier = Modifier.height(6.dp))
-        SaveNameRow(value = profileNameInput, onValueChange = { profileNameInput = it }, placeholder = "New limit profile name", onSave = { trySaveLimits() })
+        SaveNameRow(value = profileNameInput, onValueChange = { profileNameInput = it }, placeholder = stringResource(R.string.profile_name_placeholder), onSave = { trySaveLimits() })
         Spacer(modifier = Modifier.height(6.dp))
-        if (savedProfiles.isEmpty()) Text("No limit profiles yet.", color = DimText, fontSize = 11.sp)
+        if (savedProfiles.isEmpty()) Text(stringResource(R.string.profile_none_saved), color = DimText, fontSize = 11.sp)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             savedProfiles.forEach { profile ->
                 ProfileRow(
@@ -1131,7 +1155,7 @@ private fun ProfilesTab(
         ) {
             Icon(Icons.Default.FileOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Import file", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.profile_import_file), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         statusText?.let {
             Spacer(modifier = Modifier.height(6.dp))
@@ -1149,7 +1173,7 @@ private fun ProfilesTab(
                 ) {
                     Icon(Icons.Default.FileOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Import", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(stringResource(R.string.backup_import), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 SettingsButton(
                     onClick = { export("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
@@ -1158,7 +1182,7 @@ private fun ProfilesTab(
                 ) {
                     Icon(Icons.Default.Save, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Back up", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(stringResource(R.string.backup_export), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 SettingsButton(
                     onClick = { share("dngcamera-backup-${fileStamp()}.json", io.exportBackup()) },
@@ -1167,7 +1191,7 @@ private fun ProfilesTab(
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Share", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(stringResource(R.string.backup_share), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
             statusText?.let {
@@ -1182,48 +1206,52 @@ private fun ProfilesTab(
         is ProfileAction.NameTaken -> {
             val newName = remember(a) { nextFreeProfileName(a.name) }
             ConfirmDialog(
-                title = "“${a.name}” already exists",
-                message = "Overwrite the saved profile with the current limits, or keep it and save a new one as “$newName”?",
-                confirmLabel = "Overwrite",
+                title = stringResource(R.string.profile_exists_title, a.name),
+                message = stringResource(R.string.profile_exists_message, newName),
+                confirmLabel = stringResource(R.string.action_overwrite),
                 danger = true,
                 onConfirm = { onSaveProfile(a.name); profileNameInput = ""; action = null },
                 onDismiss = { action = null },
-                secondaryLabel = "Save as new",
+                secondaryLabel = stringResource(R.string.profile_save_as_new),
                 onSecondary = { onSaveProfile(newName); profileNameInput = ""; action = null }
             )
         }
         is ProfileAction.LimitsMenu -> BottomSheetDialog(onDismiss = { action = null }) {
             Text(a.profile.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Limit profile", color = DimText, fontSize = 10.sp)
+            Text(stringResource(R.string.profile_sheet_subtitle), color = DimText, fontSize = 10.sp)
             Spacer(modifier = Modifier.height(6.dp))
-            SheetAction(Icons.Default.Save, "Save current limits here", "Overwrite this profile with the limits now set") {
+            SheetAction(Icons.Default.Save, stringResource(R.string.profile_save_current_title), stringResource(R.string.profile_save_current_subtitle)) {
                 action = ProfileAction.ConfirmOverwrite(a.profile.name)
             }
-            SheetAction(Icons.Default.Edit, "Edit", "Name and limits of every lens") { action = ProfileAction.Edit(a.profile) }
-            SheetAction(Icons.Default.Share, "Share", "Send as a .json file (mail, Drive, chat…)") {
+            SheetAction(Icons.Default.Edit, stringResource(R.string.action_edit), stringResource(R.string.profile_edit_subtitle)) { action = ProfileAction.Edit(a.profile) }
+            SheetAction(Icons.Default.Share, stringResource(R.string.profile_share_title), stringResource(R.string.profile_share_subtitle)) {
                 action = null
                 share("dngcamera-limits-${safeFileName(a.profile.name)}.json", io.exportLimitsProfile(a.profile.name))
             }
-            SheetAction(Icons.Default.Save, "Export to file", "Save as a .json file on this phone") {
+            SheetAction(Icons.Default.Save, stringResource(R.string.profile_export_title), stringResource(R.string.profile_export_subtitle)) {
                 action = null
                 export("dngcamera-limits-${safeFileName(a.profile.name)}.json", io.exportLimitsProfile(a.profile.name))
             }
-            SheetAction(Icons.Default.Delete, "Delete", "Asks for confirmation", danger = true) { action = ProfileAction.ConfirmDelete(a.profile.name) }
+            SheetAction(Icons.Default.Delete, stringResource(R.string.action_delete), stringResource(R.string.profile_delete_subtitle), danger = true) { action = ProfileAction.ConfirmDelete(a.profile.name) }
         }
         is ProfileAction.ConfirmDelete -> ConfirmDialog(
-            title = "Delete “${a.name}”?",
-            message = "The profile is removed. Current limits and presets are not changed.",
-            confirmLabel = "Delete",
+            title = stringResource(R.string.profile_delete_title, a.name),
+            message = stringResource(R.string.profile_delete_message),
+            confirmLabel = stringResource(R.string.action_delete),
             danger = true,
             onConfirm = { onDeleteProfile(a.name); action = null },
             onDismiss = { action = null }
         )
         is ProfileAction.ConfirmOverwrite -> ConfirmDialog(
-            title = "Overwrite “${a.name}”?",
-            message = "The profile gets the limits now set for every lens and becomes the loaded one.",
-            confirmLabel = "Overwrite",
+            title = stringResource(R.string.profile_overwrite_title, a.name),
+            message = stringResource(R.string.profile_overwrite_message),
+            confirmLabel = stringResource(R.string.action_overwrite),
             danger = true,
-            onConfirm = { onSaveProfile(a.name); statusText = "Saved to “${a.name}”."; action = null },
+            onConfirm = {
+                onSaveProfile(a.name)
+                statusText = context.getString(R.string.profile_overwrite_status, a.name)
+                action = null
+            },
             onDismiss = { action = null }
         )
         is ProfileAction.Edit -> ProfileEditorDialog(
@@ -1236,26 +1264,35 @@ private fun ProfilesTab(
         is ProfileAction.ImportLimits -> {
             val newName = remember(a) { nextFreeProfileName(a.profile.name) }
             ConfirmDialog(
-                title = "“${a.profile.name}” already exists",
-                message = "Replace your limit profile with the one from the file, or import it as “$newName”?",
-                confirmLabel = "Replace",
+                title = stringResource(R.string.profile_exists_title, a.profile.name),
+                message = stringResource(R.string.profile_import_exists_message, newName),
+                confirmLabel = stringResource(R.string.action_replace),
                 danger = true,
-                onConfirm = { io.addImportedLimitsProfile(a.profile, a.profile.name); statusText = "Imported limit profile “${a.profile.name}”."; action = null },
+                onConfirm = {
+                    io.addImportedLimitsProfile(a.profile, a.profile.name)
+                    statusText = context.getString(R.string.profile_imported_status, a.profile.name)
+                    action = null
+                },
                 onDismiss = { action = null },
-                secondaryLabel = "Import as new",
-                onSecondary = { io.addImportedLimitsProfile(a.profile, newName); statusText = "Imported limit profile “$newName”."; action = null }
+                secondaryLabel = stringResource(R.string.profile_import_as_new),
+                onSecondary = {
+                    io.addImportedLimitsProfile(a.profile, newName)
+                    statusText = context.getString(R.string.profile_imported_status, newName)
+                    action = null
+                }
             )
         }
         is ProfileAction.ConfirmRestore -> {
-            val created = if (a.backup.created > 0) SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(a.backup.created)) else "unknown date"
+            val created = if (a.backup.created > 0) SimpleDateFormat("MMM d, yyyy HH:mm", Locale.US).format(Date(a.backup.created)) else stringResource(R.string.backup_unknown_date)
             val otherPhone = a.backup.device != null && !a.backup.device.equals(SettingsBackup.currentDevice, ignoreCase = true)
+            val deviceSuffix = a.backup.device?.let { " ($it)" } ?: ""
+            val message = stringResource(R.string.backup_restore_summary, created, a.backup.limitsProfiles.size, deviceSuffix) +
+                (if (otherPhone) stringResource(R.string.backup_restore_other_phone) else "") +
+                stringResource(R.string.backup_restore_warning)
             ConfirmDialog(
-                title = "Restore full backup?",
-                message = "Backup from $created with ${a.backup.limitsProfiles.size} limit profiles" +
-                    (a.backup.device?.let { " ($it)" } ?: "") + ". " +
-                    (if (otherPhone) "It comes from another phone model, so lens calibrations will not be restored. " else "") +
-                    "It replaces ALL current settings, presets and profiles. Export a backup of the current state first if you may need it.",
-                confirmLabel = "Restore",
+                title = stringResource(R.string.backup_restore_title),
+                message = message,
+                confirmLabel = stringResource(R.string.backup_restore_action),
                 danger = true,
                 onConfirm = { statusText = io.restoreBackup(a.backup); action = null },
                 onDismiss = { action = null }
@@ -1264,7 +1301,7 @@ private fun ProfilesTab(
         is ProfileAction.Message -> ConfirmDialog(
             title = a.title,
             message = a.text,
-            confirmLabel = "OK",
+            confirmLabel = stringResource(R.string.action_ok),
             onConfirm = { action = null },
             onDismiss = { action = null }
         )
@@ -1281,9 +1318,9 @@ private fun SaveNameRow(value: String, onValueChange: (String) -> Unit, placehol
             colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
             shape = RoundedCornerShape(8.dp)
         ) {
-            Icon(Icons.Default.Save, contentDescription = "Save", tint = Color.Black, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.Save, contentDescription = stringResource(R.string.action_save), tint = Color.Black, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Save", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.action_save), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1309,10 +1346,10 @@ private fun ProfileRow(name: String, timestamp: Long, isActive: Boolean, onLoad:
             colors = ButtonDefaults.buttonColors(containerColor = if (isActive) RawDarkBackground else RawAmber),
             shape = RoundedCornerShape(6.dp)
         ) {
-            Text(if (isActive) "Loaded" else "Load", color = if (isActive) RawAmber else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(if (isActive) R.string.action_loaded else R.string.action_load), color = if (isActive) RawAmber else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Default.MoreVert, contentDescription = "Profile options", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.profile_options_desc), tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -1325,6 +1362,7 @@ private fun ProfileEditorDialog(
     onSave: (String, Map<String, LensLimitItem>) -> Boolean,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     var name by remember(profile) { mutableStateOf(profile.name) }
     var limits by remember(profile) {
         mutableStateOf(lenses.associate { lens ->
@@ -1343,12 +1381,12 @@ private fun ProfileEditorDialog(
             modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 720.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Edit profile", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.profile_editor_title), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 if (isLoaded) {
-                    Text("This profile is loaded – saved changes apply right away.", color = RawAmber, fontSize = 10.sp)
+                    Text(stringResource(R.string.profile_editor_loaded_hint), color = RawAmber, fontSize = 10.sp)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                AppTextField(value = name, onValueChange = { name = it; nameError = null }, placeholder = "Profile name")
+                AppTextField(value = name, onValueChange = { name = it; nameError = null }, placeholder = stringResource(R.string.profile_name_placeholder))
                 nameError?.let { Text(it, color = DangerText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
 
                 Column(
@@ -1360,12 +1398,12 @@ private fun ProfileEditorDialog(
                         val item = limits[lens.uniqueKey] ?: LensLimitItem(lens.uniqueKey)
                         fun update(newItem: LensLimitItem) { limits = limits + (lens.uniqueKey to newItem) }
 
-                        SectionHeader("${lens.label.uppercase()} LENS")
+                        SectionHeader(stringResource(R.string.profile_editor_lens_header, lens.label.uppercase()))
                         val isAutoIso = item.maxAutoIso <= 0
                         val isoIndex = if (isAutoIso) isoSteps.indexOf(1600).let { if (it < 0) 0 else it }
                         else isoSteps.indexOfLast { it <= item.maxAutoIso }.let { if (it == -1) 0 else it }
                         LimitSliderCard(
-                            title = "Max auto ISO",
+                            title = stringResource(R.string.exposure_max_auto_iso),
                             valueLabel = formatIsoLimit(item.maxAutoIso),
                             isAuto = isAutoIso,
                             onToggleAuto = { update(item.copy(maxAutoIso = if (isAutoIso) 1600 else 0)) },
@@ -1380,7 +1418,7 @@ private fun ProfileEditorDialog(
                         val shutterIndex = if (isAutoShutter) shutterSteps.indexOf(125_000_000L).let { if (it < 0) 0 else it }
                         else shutterSteps.indexOfFirst { it >= item.antiBlurMinShutterNs }.let { if (it == -1) 0 else it }
                         LimitSliderCard(
-                            title = "Slowest shutter",
+                            title = stringResource(R.string.exposure_slowest_shutter),
                             valueLabel = formatShutterLimit(item.antiBlurMinShutterNs),
                             isAuto = isAutoShutter,
                             onToggleAuto = { update(item.copy(antiBlurMinShutterNs = if (isAutoShutter) 125_000_000L else 0L)) },
@@ -1399,21 +1437,21 @@ private fun ProfileEditorDialog(
                         onClick = onClose,
                         colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
                         shape = RoundedCornerShape(8.dp)
-                    ) { Text("Cancel", color = Color.White, fontSize = 12.sp) }
+                    ) { Text(stringResource(R.string.action_cancel), color = Color.White, fontSize = 12.sp) }
                     Spacer(modifier = Modifier.width(8.dp))
                     SettingsButton(
                         onClick = {
                             if (name.isBlank()) {
-                                nameError = "The name can't be empty."
+                                nameError = context.getString(R.string.profile_editor_empty_name)
                             } else if (onSave(name.trim(), limits)) {
                                 onClose()
                             } else {
-                                nameError = "Another profile is already called “${name.trim()}”."
+                                nameError = context.getString(R.string.profile_editor_duplicate_name, name.trim())
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
                         shape = RoundedCornerShape(8.dp)
-                    ) { Text("Save changes", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    ) { Text(stringResource(R.string.action_save_changes), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -1444,20 +1482,27 @@ private fun ModesTab(
     isModeNameOverlayEnabled: Boolean,
     onToggleModeNameOverlay: (Boolean) -> Unit
 ) {
+    val context = LocalContext.current
     var timerInput by remember(timerDurationSeconds) { mutableStateOf(timerDurationSeconds.toString()) }
 
     SettingsCard {
-        SwitchRow("Show mode name", "Briefly shows the shutter mode in the viewfinder when you switch it", isModeNameOverlayEnabled, onToggleModeNameOverlay, divider = false)
+        SwitchRow(
+            stringResource(R.string.modes_show_name_title),
+            stringResource(R.string.modes_show_name_subtitle),
+            isModeNameOverlayEnabled,
+            onToggleModeNameOverlay,
+            divider = false
+        )
     }
     Spacer(modifier = Modifier.height(4.dp))
 
-    ExpandableSection(sections, "timer", "Self-timer", "${timerDurationSeconds}s", help = HelpTexts.TIMER) {
+    ExpandableSection(sections, "timer", stringResource(R.string.modes_timer_title), "${timerDurationSeconds}s", helpRes = HelpTexts.TIMER) {
         Spacer(modifier = Modifier.height(6.dp))
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Countdown", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.modes_timer_countdown), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(
-                    text = "RESET (1s)",
+                    text = stringResource(R.string.modes_timer_reset),
                     color = if (timerDurationSeconds != 1) RawAmber else DimText,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                     modifier = Modifier
@@ -1494,17 +1539,17 @@ private fun ModesTab(
                 steps = 58,
                 modifier = Modifier.fillMaxWidth().height(28.dp)
             )
-            SwitchRow("Countdown beeps", "Audio beep every second", isTimerBeepEnabled, onToggleTimerBeep)
-            SwitchRow("Torch blinks with beeps", "LED flashes along with the countdown", isTimerFlashBlinkEnabled, onToggleTimerFlashBlink, divider = false)
+            SwitchRow(stringResource(R.string.modes_timer_beeps_title), stringResource(R.string.modes_timer_beeps_subtitle), isTimerBeepEnabled, onToggleTimerBeep)
+            SwitchRow(stringResource(R.string.modes_timer_blink_title), stringResource(R.string.modes_timer_blink_subtitle), isTimerFlashBlinkEnabled, onToggleTimerFlashBlink, divider = false)
         }
     }
 
-    ExpandableSection(sections, "burst", "Burst", "$burstCount shots") {
+    ExpandableSection(sections, "burst", stringResource(R.string.modes_burst_title), stringResource(R.string.modes_burst_value, burstCount)) {
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Shots", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.modes_burst_shots), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(
-                    text = "RESET (3)",
+                    text = stringResource(R.string.modes_burst_reset),
                     color = if (burstCount != 3) RawAmber else DimText,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                     modifier = Modifier
@@ -1513,25 +1558,25 @@ private fun ModesTab(
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("${burstCount} shots", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(stringResource(R.string.modes_burst_value, burstCount), color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
             Spacer(modifier = Modifier.height(8.dp))
             ChipRow(
                 items = listOf(2, 3, 4, 5),
                 isSelected = { burstCount == it },
-                label = { "$it shots" },
+                label = { context.getString(R.string.modes_burst_value, it) },
                 onClick = onChangeBurstCount,
                 spread = true
             )
         }
     }
 
-    ExpandableSection(sections, "aeb", "Exposure bracketing (AEB)", "±$bracketingEvStep EV") {
+    ExpandableSection(sections, "aeb", stringResource(R.string.modes_aeb_title), "±$bracketingEvStep EV") {
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Step between 3 shots", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.modes_aeb_step_label), color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Text(
-                    text = "RESET (±1.0)",
+                    text = stringResource(R.string.modes_aeb_reset),
                     color = if (abs(bracketingEvStep - 1.0f) > 0.05f) RawAmber else DimText,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                     modifier = Modifier
@@ -1551,19 +1596,19 @@ private fun ModesTab(
         }
     }
 
-    ExpandableSection(sections, "focus", "Focus bracketing", String.format(Locale.US, "%.1f×", focusBracketStepMultiplier)) {
+    ExpandableSection(sections, "focus", stringResource(R.string.modes_focus_title), String.format(Locale.US, "%.1f×", focusBracketStepMultiplier)) {
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Step size multiplier", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.modes_focus_step_label), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     val stepNow = currentFocusStepProvider()
                     Text(
-                        String.format(Locale.US, "%s: ±%.2f dpt per shot", lensLabel, stepNow),
+                        stringResource(R.string.modes_focus_step_per_shot, lensLabel, stepNow),
                         color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
                     )
                 }
                 Text(
-                    text = "RESET (1.0×)",
+                    text = stringResource(R.string.modes_focus_reset),
                     color = if (abs(focusBracketStepMultiplier - 1.0f) > 0.05f) RawAmber else DimText,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                     modifier = Modifier
@@ -1580,23 +1625,23 @@ private fun ModesTab(
                 modifier = Modifier.fillMaxWidth().height(28.dp)
             )
             Row(modifier = Modifier.fillMaxWidth()) {
-                Text("0.2× (Fine)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text(stringResource(R.string.modes_focus_fine), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 Spacer(modifier = Modifier.weight(1f))
-                Text("1.0× (Normal)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text(stringResource(R.string.modes_focus_normal), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 Spacer(modifier = Modifier.weight(1f))
-                Text("2.5× (Wide)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text(stringResource(R.string.modes_focus_wide), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             }
         }
     }
 
     ExpandableSection(
-        sections, "timelapse", "Timelapse",
-        "${formatIntervalLabel(timelapseIntervalSeconds)} · ${if (timelapseDurationMinutes == 0) "∞" else "$timelapseDurationMinutes min"}",
-        help = HelpTexts.TIMELAPSE
+        sections, "timelapse", stringResource(R.string.modes_timelapse_title),
+        "${formatIntervalLabel(timelapseIntervalSeconds)} · ${if (timelapseDurationMinutes == 0) "∞" else stringResource(R.string.modes_timelapse_duration_min, timelapseDurationMinutes)}",
+        helpRes = HelpTexts.TIMELAPSE
     ) {
         SettingsCard(verticalPadding = 10.dp) {
-            Text("Free storage", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text(storageAvailableFormatted.ifEmpty { "Calculating…" }, color = RawAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.modes_timelapse_free_storage), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(storageAvailableFormatted.ifEmpty { stringResource(R.string.modes_timelapse_calculating) }, color = RawAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
         }
         Spacer(modifier = Modifier.height(8.dp))
         val intervalSteps = listOf(
@@ -1611,13 +1656,13 @@ private fun ModesTab(
             } else it
         }
         StepSliderCard(
-            title = "Interval between shots",
+            title = stringResource(R.string.modes_timelapse_interval),
             valueLabel = formatIntervalLabel(timelapseIntervalSeconds),
             index = curIntervalIndex,
             stepCount = intervalSteps.size,
             minLabel = "1s",
             maxLabel = "10 min",
-            resetLabel = "RESET (3s)",
+            resetLabel = stringResource(R.string.modes_timelapse_interval_reset),
             onReset = { onChangeTimelapseInterval(3) },
             onIndexChange = { onChangeTimelapseInterval(intervalSteps[it]) }
         )
@@ -1628,13 +1673,13 @@ private fun ModesTab(
             if (it < 0) durationSteps.lastIndex else it
         }
         StepSliderCard(
-            title = "Maximum duration",
-            valueLabel = if (timelapseDurationMinutes == 0) "∞ (until stopped)" else "${timelapseDurationMinutes} min",
+            title = stringResource(R.string.modes_timelapse_duration),
+            valueLabel = if (timelapseDurationMinutes == 0) stringResource(R.string.modes_timelapse_duration_unlimited) else stringResource(R.string.modes_timelapse_duration_min, timelapseDurationMinutes),
             index = curDurationIndex,
             stepCount = durationSteps.size,
-            minLabel = "1 min",
+            minLabel = stringResource(R.string.modes_timelapse_min_label),
             maxLabel = "∞",
-            resetLabel = "RESET (∞)",
+            resetLabel = stringResource(R.string.modes_timelapse_duration_reset),
             onReset = { onChangeTimelapseDuration(0) },
             onIndexChange = { onChangeTimelapseDuration(durationSteps[it]) }
         )
@@ -1662,14 +1707,14 @@ private fun StepSliderCard(
     maxLabel: String,
     resetLabel: String? = null,
     onReset: (() -> Unit)? = null,
-    help: String? = null,
+    @StringRes helpRes: Int? = null,
     onIndexChange: (Int) -> Unit
 ) {
     SettingsCard(verticalPadding = 10.dp) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
-                if (help != null) HelpHint(title, help)
+                if (helpRes != null) HelpHint(title, stringResource(helpRes))
             }
             if (resetLabel != null && onReset != null) {
                 Text(
@@ -1738,15 +1783,13 @@ private fun ColumnScope.GeneralTab(
     onChangeUnderExposureAutoIso: (Int) -> Unit = {},
     backupContent: @Composable () -> Unit = {}
 ) {
-    val context = LocalContext.current
-
-    SectionHeader("SCREEN", first = true)
+    SectionHeader(stringResource(R.string.general_section_screen), first = true)
     SettingsCard {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = if (isViewfinderBrightnessLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                    contentDescription = if (isViewfinderBrightnessLocked) "Brightness fixed" else "Brightness minimum only",
+                    contentDescription = stringResource(if (isViewfinderBrightnessLocked) R.string.general_brightness_locked_desc else R.string.general_brightness_min_desc),
                     tint = RawAmber,
                     modifier = Modifier
                         .size(30.dp)
@@ -1756,10 +1799,10 @@ private fun ColumnScope.GeneralTab(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Min screen brightness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
-                    HelpHint("Screen brightness", HelpTexts.BRIGHTNESS)
+                    Text(stringResource(R.string.general_brightness_title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                    HelpHint(stringResource(R.string.general_brightness_title), stringResource(HelpTexts.BRIGHTNESS))
                 }
-                val label = if (viewfinderMinBrightness <= 0f) "Off (Auto)" else "${(viewfinderMinBrightness * 100).toInt()}%"
+                val label = if (viewfinderMinBrightness <= 0f) stringResource(R.string.general_brightness_off_auto) else "${(viewfinderMinBrightness * 100).toInt()}%"
                 Text(label, color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -1771,12 +1814,12 @@ private fun ColumnScope.GeneralTab(
                 modifier = Modifier.fillMaxWidth().height(28.dp)
             )
             Row(modifier = Modifier.fillMaxWidth()) {
-                Text("Off", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text(stringResource(R.string.state_off), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 Spacer(modifier = Modifier.weight(1f))
                 Text("100%", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             }
             Text(
-                text = if (isViewfinderBrightnessLocked) "Locked" else "Minimum in the dark only",
+                text = stringResource(if (isViewfinderBrightnessLocked) R.string.general_brightness_state_locked else R.string.general_brightness_state_dark_only),
                 color = DimText, fontSize = 10.sp, lineHeight = 14.sp
             )
         }
@@ -1785,24 +1828,25 @@ private fun ColumnScope.GeneralTab(
     Spacer(modifier = Modifier.height(8.dp))
     val idleSteps = (60..300 step 30).toList()
     StepSliderCard(
-        title = "Dim and sleep after",
+        title = stringResource(R.string.general_idle_title),
         valueLabel = formatIdleLabel(idleSleepSeconds),
         index = idleSteps.indexOfFirst { it >= idleSleepSeconds }.let { if (it < 0) idleSteps.lastIndex else it },
         stepCount = idleSteps.size,
         minLabel = "1 min",
         maxLabel = "5 min",
-        help = HelpTexts.IDLE,
+        helpRes = HelpTexts.IDLE,
         onIndexChange = { onChangeIdleSleepSeconds(idleSteps[it]) }
     )
 
     Spacer(modifier = Modifier.height(8.dp))
     SettingsCard(verticalPadding = 10.dp) {
-        Text("Text size", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.general_text_size_title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
+        val sizeLabels = listOf(stringResource(R.string.general_text_size_normal), stringResource(R.string.general_text_size_large))
         ChipRow(
             items = FONT_SIZE_SCALES.indices.toList(),
             isSelected = { it == fontSizeStep },
-            label = { listOf("Normal", "Large")[it] },
+            label = { sizeLabels[it] },
             onClick = onChangeFontSizeStep,
             spread = true
         )
@@ -1812,14 +1856,19 @@ private fun ColumnScope.GeneralTab(
     Spacer(modifier = Modifier.height(8.dp))
     SettingsCard(verticalPadding = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Screen rotation", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            HelpHint("Screen rotation", HelpTexts.SCREEN_ROTATION)
+            Text(stringResource(R.string.general_rotation_title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            HelpHint(stringResource(R.string.general_rotation_title), stringResource(HelpTexts.SCREEN_ROTATION))
         }
         Spacer(modifier = Modifier.height(8.dp))
+        val rotationLabels = listOf(
+            stringResource(R.string.general_rotation_auto),
+            stringResource(R.string.general_rotation_portrait),
+            stringResource(R.string.general_rotation_landscape)
+        )
         ChipRow(
             items = listOf(0, 1, 2),
             isSelected = { it == screenRotation },
-            label = { listOf("Auto", "Portrait", "Landscape")[it] },
+            label = { rotationLabels[it] },
             onClick = onChangeScreenRotation,
             spread = true
         )
@@ -1828,20 +1877,26 @@ private fun ColumnScope.GeneralTab(
 
     Spacer(modifier = Modifier.height(4.dp))
     val feedbackOn = listOf(isControlHapticsEnabled, isFocusRingHapticsEnabled, isShutterSoundEnabled, isShutterFlashScreenEnabled).count { it }
-    ExpandableSection(sections, "feedback", "Sound and haptics", "$feedbackOn of 4 on") {
+    ExpandableSection(sections, "feedback", stringResource(R.string.general_feedback_title), stringResource(R.string.general_feedback_summary, feedbackOn)) {
         SettingsCard {
-            SwitchRow("Control haptics", "Vibration when you move a slider or press a button", isControlHapticsEnabled, onToggleControlHaptics)
-            SwitchRow("Focus ring haptics", "Soft tick at the 1:1 focus ring limits", isFocusRingHapticsEnabled, onToggleFocusRingHaptics)
-            SwitchRow("Shutter sound", "Click sound when the photo is taken", isShutterSoundEnabled, onToggleShutterSound)
-            SwitchRow("Screen flash", "The screen blinks dark when a photo is taken", isShutterFlashScreenEnabled, onToggleShutterFlashScreen, divider = false)
+            SwitchRow(stringResource(R.string.general_feedback_control_title), stringResource(R.string.general_feedback_control_subtitle), isControlHapticsEnabled, onToggleControlHaptics)
+            SwitchRow(stringResource(R.string.general_feedback_ring_title), stringResource(R.string.general_feedback_ring_subtitle), isFocusRingHapticsEnabled, onToggleFocusRingHaptics)
+            SwitchRow(stringResource(R.string.general_feedback_shutter_title), stringResource(R.string.general_feedback_shutter_subtitle), isShutterSoundEnabled, onToggleShutterSound)
+            SwitchRow(stringResource(R.string.general_feedback_blink_title), stringResource(R.string.general_feedback_blink_subtitle), isShutterFlashScreenEnabled, onToggleShutterFlashScreen, divider = false)
         }
     }
 
-    ExpandableSection(sections, "lowlight", "Low-light shortcut", if (isUnderExposureShortcutEnabled) "On" else "Off", help = HelpTexts.LOW_LIGHT) {
+    ExpandableSection(
+        sections,
+        "lowlight",
+        stringResource(R.string.general_low_light_title),
+        stringResource(if (isUnderExposureShortcutEnabled) R.string.state_on else R.string.state_off),
+        helpRes = HelpTexts.LOW_LIGHT
+    ) {
         SettingsCard {
             SwitchRow(
-                title = "Low-light camera shortcut",
-                subtitle = "Button to another camera app in the dark",
+                title = stringResource(R.string.general_low_light_switch_title),
+                subtitle = stringResource(R.string.general_low_light_switch_subtitle),
                 checked = isUnderExposureShortcutEnabled,
                 onCheckedChange = onToggleUnderExposureShortcut,
                 divider = isUnderExposureShortcutEnabled
@@ -1853,7 +1908,7 @@ private fun ColumnScope.GeneralTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Show below", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.general_low_light_below_ev), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Text(String.format(Locale.US, "%.1f EV", underExposureEvThreshold), color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1871,7 +1926,7 @@ private fun ColumnScope.GeneralTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Show in full Auto from", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.general_low_light_auto_iso), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Text("ISO $underExposureAutoIso", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1889,7 +1944,7 @@ private fun ColumnScope.GeneralTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Show after", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.general_low_light_delay), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Text("${underExposureDelaySeconds}s", color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1909,16 +1964,22 @@ private fun ColumnScope.GeneralTab(
 
     ExposureDisplaySection(sections, exposureDisplay, onChangeExposureDisplay)
 
-    ExpandableSection(sections, "backup", "Backup", help = HelpTexts.BACKUP) {
+    ExpandableSection(sections, "backup", stringResource(R.string.backup_section_title), helpRes = HelpTexts.BACKUP) {
         backupContent()
     }
 
     // The switch is positive (on = the phone corrects), to avoid a double negative "turn off disabling"
-    ExpandableSection(sections, "experimental", "Vignetting", if (isShadingModeOff) "Off" else "On", help = HelpTexts.VIGNETTING) {
+    ExpandableSection(
+        sections,
+        "experimental",
+        stringResource(R.string.general_vignetting_section),
+        stringResource(if (isShadingModeOff) R.string.state_off else R.string.state_on),
+        helpRes = HelpTexts.VIGNETTING
+    ) {
         SettingsCard {
             SwitchRow(
-                title = "Vignetting correction",
-                subtitle = null,
+                title = stringResource(R.string.general_vignetting_switch_title),
+                subtitle = stringResource(R.string.general_vignetting_switch_subtitle),
                 checked = !isShadingModeOff,
                 onCheckedChange = { onToggleShadingModeOff(!it) },
                 divider = false
@@ -1926,11 +1987,11 @@ private fun ColumnScope.GeneralTab(
         }
     }
 
-    ExpandableSection(sections, "help", "Help") {
+    ExpandableSection(sections, "help", stringResource(R.string.general_help_title)) {
         HelpTab()
     }
 
-    ExpandableSection(sections, "logs", "Logs") {
+    ExpandableSection(sections, "logs", stringResource(R.string.general_logs_title)) {
         LogsTab()
     }
 
@@ -1952,9 +2013,9 @@ private fun AppInfoFooter(modifier: Modifier = Modifier) {
         }
     }
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("${AppInfo.NAME} · version $version", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
-        Text("© ${AppInfo.YEAR} ${AppInfo.AUTHOR}", color = DimText, fontSize = 11.sp)
-        Text("Open source · ${AppInfo.LICENSE} license", color = DimText, fontSize = 10.sp)
+        Text(stringResource(R.string.about_version_format, AppInfo.NAME, version), color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+        Text(stringResource(R.string.about_copyright_format, AppInfo.YEAR, AppInfo.AUTHOR), color = DimText, fontSize = 11.sp)
+        Text(stringResource(R.string.about_license_format, AppInfo.LICENSE), color = DimText, fontSize = 10.sp)
         Text(
             text = AppInfo.PROJECT_URL.removePrefix("https://"),
             color = RawAmber,
@@ -1968,7 +2029,7 @@ private fun AppInfoFooter(modifier: Modifier = Modifier) {
                 }
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         )
-        if (installed.isNotEmpty()) Text("installed $installed", color = DimText, fontSize = 10.sp)
+        if (installed.isNotEmpty()) Text(stringResource(R.string.about_installed_format, installed), color = DimText, fontSize = 10.sp)
     }
 }
 
@@ -1977,14 +2038,14 @@ private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCal
     SettingsCard(verticalPadding = 10.dp) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Auto exposure offset", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.exposure_offset_card_title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     text = String.format(Locale.US, "%+.1f EV", exposureCalibrationEv),
                     color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
                 )
             }
             Text(
-                text = "RESET (0.0)",
+                text = stringResource(R.string.exposure_offset_reset),
                 color = if (abs(exposureCalibrationEv) > 0.05f) RawAmber else DimText,
                 fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                 modifier = Modifier
@@ -2005,7 +2066,7 @@ private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCal
         Row(modifier = Modifier.fillMaxWidth()) {
             Text("-2.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             Spacer(modifier = Modifier.weight(1f))
-            Text("0.0 (Default)", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Text(stringResource(R.string.exposure_offset_default), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             Spacer(modifier = Modifier.weight(1f))
             Text("+2.0 EV", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
@@ -2016,99 +2077,39 @@ private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCal
 private fun HelpTab() {
     GuideCard(
         icon = Icons.Default.Settings,
-        title = "Settings in detail",
-        summary = HelpTexts.ALL.joinToString("\n\n") { (title, text) -> "$title: $text" }
+        title = stringResource(R.string.guide_settings_detail_title),
+        summary = HelpTexts.ALL.map { (title, text) -> stringResource(title) + ": " + stringResource(text) }.joinToString("\n\n")
     )
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.CameraAlt,
-        title = "What DNG Camera does",
-        summary = "Saves single-frame RAW photos (.dng) from the sensor, without the phone's multi-frame processing, noise reduction and sharpening. Photos are in DCIM/DNG Camera.\n\nA DNG has no fixed look. Colors and contrast depend on the app that opens it, so the same photo can look different in Lightroom and in your gallery."
-    )
+    GuideCard(Icons.Default.CameraAlt, R.string.guide_what_title, R.string.guide_what_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Lock,
-        title = "Focus and exposure",
-        summary = "• Tap the viewfinder: focuses on that spot and stays there. Exposure is measured there too, unless it is locked or set by hand.\n• Long-press the viewfinder: focuses on that spot and locks focus, exposure and white balance.\n• AUTO: clears all locks and manual values and returns to continuous autofocus.\n\nRing colors, the same for the focus ring and the 1:1 loupe: white = autofocus is searching, green = in focus, amber = locked by a long press or focused by hand with the ring, red = focus failed or the ring is pushed past the closest focus. Red on a plain surface is normal: the small focus area has nothing to lock onto."
-    )
+    GuideCard(Icons.Default.Lock, R.string.guide_focus_title, R.string.guide_focus_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Tune,
-        title = "1:1 loupe and manual focus",
-        summary = "Tap 1:1 next to the shutter to magnify a small part of the image. Lenses without autofocus don't have 1:1.\n\n• Turn the ring around the loupe: focuses by hand. A soft tick means the end of the range.\n• Tap inside the loupe: autofocus on the small area at its exact center, then the focus holds. Exposure is measured there too, unless it is locked or set by hand.\n• Hold, then drag the loupe: moves it to another subject.\n• Tap outside the loupe or tap 1:1 again: closes it. Your focus stays until you tap the viewfinder or press AUTO."
-    )
+    GuideCard(Icons.Default.Tune, R.string.guide_loupe_title, R.string.guide_loupe_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Tune,
-        title = "ISO and shutter",
-        summary = "Tap ISO or S to open a slider. Setting a value fixes it and the other one stays automatic, within the limits of the lens. Long-press ISO or S to return it to automatic. Manual values stay after restarting the app until you clear them.\n\nWhen a limit stops automatic exposure, the photo comes out darker and the EV value shows by how much.\n\nISO never goes above 3200, in Auto or set by hand."
-    )
+    GuideCard(Icons.Default.Tune, R.string.guide_iso_shutter_title, R.string.guide_iso_shutter_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Timer,
-        title = "Shutter modes",
-        summary = "Hold the shutter button to open the mode wheel, slide to a mode and keep your finger there for a moment: it vibrates and switches. You can also let go and tap.\n\n• Center: single photo\n• Right: AEB, 3 shots at different exposures\n• Left: Focus bracketing, 3 shots nearer, at and farther than the focus point. Needs a lens with autofocus.\n• Down: Burst, 2 to 5 shots\n• Up: Timelapse\n\nStep sizes and counts are in Settings > Modes. The volume buttons work like the shutter button."
-    )
+    GuideCard(Icons.Default.Timer, R.string.guide_shutter_modes_title, R.string.guide_shutter_modes_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Timer,
-        title = "Self-timer",
-        summary = "The stopwatch next to the flash adds a delay before the shot: tap to cycle Off, custom, 2s, 5s, 10s. Long-press turns it off. It works with single, AEB, Burst and Focus bracketing, so a whole series starts without touching the phone. Timelapse ignores it. Tap the shutter during the countdown to cancel.\n\nThe custom time is set in Settings > Modes. After restarting the app the timer is off."
-    )
+    GuideCard(Icons.Default.Timer, R.string.guide_timer_title, R.string.guide_timer_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Shield,
-        title = "Limits",
-        summary = "Settings > Exposure > Limits sets two values for each lens:\n\n• Max auto ISO: the highest ISO in automatic mode.\n• Slowest shutter: the anti-blur limit. Automatic mode stays at or faster than this and raises ISO up to Max auto ISO instead.\n\nLimits apply only to automatic values. Values you set by hand can go beyond them."
-    )
+    GuideCard(Icons.Default.FlashOn, R.string.guide_flash_title, R.string.guide_flash_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.FolderOpen,
-        title = "Presets, profiles and backup",
-        summary = "• Presets 1 to 6 (top of Settings): one tap applies the stored limits of all lenses. Presets store limits only. The ⋮ menu renames a preset, saves the current limits into it or resets all limits to Auto. Tapping an empty preset opens this menu. Hold and drag a preset to swap positions.\n• Limit profiles (Settings > Exposure): a named library of limits for all lenses. Edit, share or export them from the ⋮ menu.\n• Full backup (Settings > General > Backup): a file with all settings, lenses, presets and profiles. Save or share it, then restore it with Import file. Import also adds shared limit profiles."
-    )
+    GuideCard(Icons.Default.Shield, R.string.guide_limits_title, R.string.guide_limits_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.CameraAlt,
-        title = "Lenses: what this tab is for",
-        summary = "Phones can have more sensors than they show to apps, and they can switch lenses on their own. For example, a telephoto may quietly become a crop from the main camera at close range. This tab decides exactly which sensor each lens button uses.\n\nOn first start the app proposes a setup by itself. You usually need to change nothing."
-    )
+    GuideCard(Icons.Default.FolderOpen, R.string.guide_presets_title, R.string.guide_presets_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.CameraAlt,
-        title = "Lenses: how to use it",
-        summary = "• Switch: shows or hides a lens in the viewfinder.\n• Tap a lens: rename it, change its sensor or remove it.\n• Closest focus (lenses with autofocus): how near the lens may focus. If autofocus ends nearer, the lens stops at this limit. The 1:1 ring stops here too. Phones often report a cautious value, so a lens can focus closer than declared. Test it, then set the value that gives you a sharp image. \"Use sensor value\" returns to the reported number.\n• Calibrate distances (lenses with autofocus): focus on the closest sharp point and on targets at 30 cm, 1 m and 5 m and enter the measured distances. The loupe then shows real distances and the closest point becomes the closest focus. Any step can be skipped. A new calibration replaces the previous one; Reset calibration returns to the phone values.\n• Scan sensors: lists the sensors this phone lets the app open, including some hidden ones. Tap one to add it.\n• + Add by ID: for a sensor the scan does not find.\n• Reset to automatic setup: discards your changes.\n\nIn the scan, DIRECT always uses that sensor. AUTO lets the phone switch lenses by itself, so prefer DIRECT. Focus distances marked ~ are the manufacturer's estimate, ≈ means a rough guide only."
-    )
+    GuideCard(Icons.Default.CameraAlt, R.string.guide_lenses_what_title, R.string.guide_lenses_what_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Timer,
-        title = "Timelapse",
-        summary = "Takes RAW photos at a set interval, with exposure and focus fixed at the start. Set the interval and maximum duration in Settings > Modes. After 10 seconds the screen turns black to save the battery; tap to wake it. Press the shutter to stop. Recording also stops at 95 % storage use."
-    )
+    GuideCard(Icons.Default.CameraAlt, R.string.guide_lenses_how_title, R.string.guide_lenses_how_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.FlashOn,
-        title = "Flash and torch",
-        summary = "Tap the flash icon to cycle Off, On and Torch. On fires with each photo. Torch stays lit (marked F). Long-press turns it off."
-    )
+    GuideCard(Icons.Default.Timer, R.string.guide_timelapse_title, R.string.guide_timelapse_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Settings,
-        title = "General settings",
-        summary = "• Min screen brightness: with the lock closed the screen stays at this value. With it open, the value applies only in the dark and automatic brightness works in daylight.\n• Dim and sleep after: without a touch the screen dims, 30 s later the camera sleeps to save the battery. Tap or press a volume button to wake it. Timelapse, the self-timer and running captures are never interrupted.\n• Sound and haptics: control vibration, focus ring vibration, shutter sound and screen flash switch separately.\n• Low-light shortcut: in the dark, a button in the viewfinder opens another camera app, for example for night mode.\n• Backup, Help and Logs are at the bottom of this tab."
-    )
+    GuideCard(Icons.Default.Settings, R.string.guide_general_title, R.string.guide_general_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.PhotoLibrary,
-        title = "Checking and editing photos",
-        summary = "Tap the thumbnail to open the last photo. Swipe left or right to browse the photos taken since you started the app. Tap or double-tap to zoom in, up to about 100 %, and back. Pinch to zoom and drag to move. The share button opens the DNG in Lightroom or another editor, the camera icon returns to the viewfinder. If you leave the app for more than a minute, it opens in the camera.\n\nThis preview is for checking focus and exposure. Its colors can differ from your editor.\n\nThe first opening of a photo can take a moment. The app prepares previews in the background while you are not shooting, so going back to a photo is fast. Timelapse frames are not prepared. Previews are deleted when you close the app; your DNG files stay."
-    )
+    GuideCard(Icons.Default.PhotoLibrary, R.string.guide_viewer_title, R.string.guide_viewer_body)
     Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(
-        icon = Icons.Default.Info,
-        title = "Something does not work?",
-        summary = "Open Settings > General > Logs and use Share to send the diagnostic log. If the preview stops, the app reopens the camera by itself."
-    )
+    GuideCard(Icons.Default.Info, R.string.guide_troubleshooting_title, R.string.guide_troubleshooting_body)
 }
 
 @Composable
@@ -2118,12 +2119,12 @@ private fun LogsTab() {
     var logText by remember { mutableStateOf(CameraDiagnostics.getLogContent(context)) }
     var copiedNotice by remember { mutableStateOf(false) }
 
-    SectionHeader("LAST CAPTURE CHECK", first = true)
+    SectionHeader(stringResource(R.string.logs_last_capture_header), first = true)
     SettingsCard(verticalPadding = 10.dp) {
         Text(CameraDiagnostics.lastEvaluationSummary, color = RawAmber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 16.sp)
     }
 
-    SectionHeader("DIAGNOSTIC LOG")
+    SectionHeader(stringResource(R.string.logs_log_header))
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -2150,9 +2151,9 @@ private fun LogsTab() {
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.weight(1f).height(36.dp)
         ) {
-            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = Color.Black, modifier = Modifier.size(14.dp))
+            Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.action_copy), tint = Color.Black, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text(if (copiedNotice) "Copied!" else "Copy", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(if (copiedNotice) R.string.action_copied else R.string.action_copy), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         SettingsButton(
             onClick = {
@@ -2161,15 +2162,15 @@ private fun LogsTab() {
                     putExtra(Intent.EXTRA_TEXT, CameraDiagnostics.getLogContent(context))
                     type = "text/plain"
                 }
-                context.startActivity(Intent.createChooser(sendIntent, "Share Diagnostics Log"))
+                context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.logs_share_chooser)))
             },
             colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.weight(1f).height(36.dp)
         ) {
-            Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(14.dp))
+            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.action_share), tint = Color.White, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Share", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.action_share), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         SettingsButton(
             onClick = {
@@ -2181,7 +2182,7 @@ private fun LogsTab() {
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.height(36.dp)
         ) {
-            Icon(Icons.Default.Delete, contentDescription = "Clear", tint = DangerText, modifier = Modifier.size(14.dp))
+            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_clear), tint = DangerText, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -2213,10 +2214,10 @@ private fun ExposureDisplaySection(
 ) {
     val steps = listOf(0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f)
     val index = steps.indexOfFirst { abs(it - settings.warningThresholdEv) < 0.01f }.let { if (it < 0) 1 else it }
-    ExpandableSection(sections, "exposure_display", "Exposure warning", String.format(Locale.US, "±%.1f EV", settings.warningThresholdEv), help = HelpTexts.EXPOSURE_WARNING) {
+    ExpandableSection(sections, "exposure_display", stringResource(R.string.general_exposure_warning_title), String.format(Locale.US, "±%.1f EV", settings.warningThresholdEv), helpRes = HelpTexts.EXPOSURE_WARNING) {
         SettingsCard(verticalPadding = 10.dp) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Red EV beyond", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.general_exposure_warning_beyond), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(String.format(Locale.US, "±%.1f EV", steps[index]), color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
             ThinCameraSlider(
@@ -2233,8 +2234,8 @@ private fun ExposureDisplaySection(
             }
             Spacer(modifier = Modifier.height(6.dp))
             SwitchRow(
-                "Viewfinder shows the photo's exposure",
-                "Viewfinder and loupe show the photo's brightness",
+                stringResource(R.string.general_exposure_preview_title),
+                stringResource(R.string.general_exposure_preview_subtitle),
                 settings.simulateInViewfinder,
                 { onChange(settings.copy(simulateInViewfinder = it)) },
                 divider = false
@@ -2243,7 +2244,15 @@ private fun ExposureDisplaySection(
     }
 }
 
-private val SHAKE_TOLERANCE_LABELS = mapOf(-2 to "Strict −1 EV", -1 to "−½ EV", 0 to "Normal", 1 to "+½ EV", 2 to "Lenient +1 EV")
+@Composable
+private fun shakeToleranceLabel(halfStops: Int): String = when (halfStops) {
+    -2 -> stringResource(R.string.general_shake_tol_minus_2)
+    -1 -> stringResource(R.string.general_shake_tol_minus_1)
+    0 -> stringResource(R.string.general_shake_tol_0)
+    1 -> stringResource(R.string.general_shake_tol_plus_1)
+    2 -> stringResource(R.string.general_shake_tol_plus_2)
+    else -> ""
+}
 
 /** Shake warning: on/off, tolerance with the resulting times for the lenses, and manual time. */
 @Composable
@@ -2253,16 +2262,18 @@ private fun ShakeWarningSection(
     settings: ShakeWarningSettings,
     onChange: (ShakeWarningSettings) -> Unit
 ) {
-    val summary = if (settings.enabled) SHAKE_TOLERANCE_LABELS[settings.toleranceHalfStops] ?: "On" else "Off"
-    ExpandableSection(sections, "shake", "Shake warning", summary, help = HelpTexts.SHAKE) {
+    val summary = if (settings.enabled) {
+        shakeToleranceLabel(settings.toleranceHalfStops).ifEmpty { stringResource(R.string.state_on) }
+    } else stringResource(R.string.state_off)
+    ExpandableSection(sections, "shake", stringResource(R.string.general_shake_title), summary, helpRes = HelpTexts.SHAKE) {
         Spacer(modifier = Modifier.height(6.dp))
         SettingsCard(verticalPadding = 6.dp) {
-            SwitchRow("Show the warning", null, settings.enabled, { onChange(settings.copy(enabled = it)) }, divider = settings.enabled)
+            SwitchRow(stringResource(R.string.general_shake_enable), null, settings.enabled, { onChange(settings.copy(enabled = it)) }, divider = settings.enabled)
             if (settings.enabled) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tolerance", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(SHAKE_TOLERANCE_LABELS[settings.toleranceHalfStops] ?: "", color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Text(stringResource(R.string.general_shake_tolerance), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(shakeToleranceLabel(settings.toleranceHalfStops), color = RawAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 }
                 ThinCameraSlider(
                     value = settings.toleranceHalfStops.toFloat(),
@@ -2272,9 +2283,9 @@ private fun ShakeWarningSection(
                     modifier = Modifier.fillMaxWidth().height(28.dp)
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("Strict", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text(stringResource(R.string.general_shake_strict), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                     Spacer(modifier = Modifier.weight(1f))
-                    Text("Lenient", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text(stringResource(R.string.general_shake_lenient), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 }
                 val backLenses = lenses.filter { it.isVisible }
                 if (backLenses.isNotEmpty()) {
@@ -2301,8 +2312,8 @@ private fun ShakeWarningSection(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 SwitchRow(
-                    "Also for a time set by hand",
-                    "Manual S or locked exposure",
+                    stringResource(R.string.general_shake_manual_title),
+                    stringResource(R.string.general_shake_manual_subtitle),
                     settings.includeManual,
                     { onChange(settings.copy(includeManual = it)) },
                     divider = false
@@ -2375,7 +2386,7 @@ private fun ExpandableSection(
     id: String,
     title: String,
     value: String? = null,
-    help: String? = null,
+    @StringRes helpRes: Int? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isOpen = sections.id == id
@@ -2400,7 +2411,7 @@ private fun ExpandableSection(
             // With larger text a long name wraps instead of being cut off
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 16.sp, modifier = Modifier.weight(1f, fill = false))
-                if (help != null) HelpHint(title, help)
+                if (helpRes != null) HelpHint(title, stringResource(helpRes))
             }
             if (value != null) {
                 Spacer(modifier = Modifier.width(8.dp))
@@ -2575,7 +2586,7 @@ internal fun ConfirmDialog(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(containerColor = RawSurfaceVariant),
                         shape = RoundedCornerShape(8.dp)
-                    ) { Text("Cancel", color = Color.White, fontSize = 12.sp) }
+                    ) { Text(stringResource(R.string.action_cancel), color = Color.White, fontSize = 12.sp) }
                     if (secondaryLabel != null) {
                         Spacer(modifier = Modifier.width(8.dp))
                         SettingsButton(
@@ -2597,6 +2608,14 @@ internal fun ConfirmDialog(
         }
     }
 }
+
+@Composable
+private fun GuideCard(
+    icon: ImageVector,
+    @StringRes titleRes: Int,
+    @StringRes summaryRes: Int,
+    modifier: Modifier = Modifier
+) = GuideCard(icon, stringResource(titleRes), stringResource(summaryRes), modifier)
 
 @Composable
 private fun GuideCard(

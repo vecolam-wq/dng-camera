@@ -275,9 +275,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         controller.cycleFlashMode()
     }
 
-    fun turnOffFlash() {
+    fun toggleTorch() {
         performHapticHeavyClick()
-        controller.turnOffFlash()
+        controller.toggleTorch()
     }
 
     private fun performHapticClick() {

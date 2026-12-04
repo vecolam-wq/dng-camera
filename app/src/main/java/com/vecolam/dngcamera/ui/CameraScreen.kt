@@ -255,16 +255,19 @@ private fun LensRemapDialog(
                 .background(RawSurfaceDark)
                 .padding(18.dp)
         ) {
-            Text("Lens ${remap.label}: new sensor", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.remap_title, remap.label), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                "Sensor ${remap.fromId} from the restored settings isn't available here. ${remap.label} will use sensor ${remap.toId}" +
-                    (if (remap.toDescription.isNotEmpty()) " (${remap.toDescription})" else "") + " instead. Its limits and presets stay.",
+                if (remap.toDescription.isNotEmpty()) {
+                    stringResource(R.string.remap_message_with_desc, remap.fromId, remap.label, remap.toId, remap.toDescription)
+                } else {
+                    stringResource(R.string.remap_message_no_desc, remap.fromId, remap.label, remap.toId)
+                },
                 color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 17.sp
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Keep the closest focus and the distance calibration only if the settings come from this same phone. On another model they would show wrong distances.",
+                stringResource(R.string.remap_note),
                 color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, lineHeight = 16.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
@@ -273,16 +276,16 @@ private fun LensRemapDialog(
                     onClick = onWithoutCalibration,
                     colors = ButtonDefaults.buttonColors(containerColor = RawDarkBackground),
                     modifier = Modifier.weight(1f)
-                ) { Text("Other phone", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                ) { Text(stringResource(R.string.remap_other_phone), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                 SettingsButton(
                     onClick = onKeepCalibration,
                     colors = ButtonDefaults.buttonColors(containerColor = RawAmber),
                     modifier = Modifier.weight(1f)
-                ) { Text("Same phone", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                ) { Text(stringResource(R.string.remap_same_phone), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Same phone keeps the calibration, other phone starts without it.",
+                stringResource(R.string.remap_hint),
                 color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp, lineHeight = 14.sp
             )
         }
@@ -304,11 +307,10 @@ private fun NoRawScreen(modifier: Modifier = Modifier) {
     ) {
         Icon(Icons.Default.CameraAlt, contentDescription = null, tint = RawAmber, modifier = Modifier.size(40.dp))
         Spacer(modifier = Modifier.height(16.dp))
-        Text("RAW is not available", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.noraw_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            "This phone does not give apps RAW (DNG) images from any of its cameras, so DNG Camera cannot take photos here. " +
-                "Some phones allow RAW only in their own camera app, or only after a system update.",
+            stringResource(R.string.noraw_message),
             color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(24.dp))
@@ -321,11 +323,11 @@ private fun NoRawScreen(modifier: Modifier = Modifier) {
                         putExtra(Intent.EXTRA_TEXT, CameraDiagnostics.getLogContent(context))
                         type = "text/plain"
                     }
-                    try { context.startActivity(Intent.createChooser(send, "Share diagnostics log")) } catch (_: Exception) {}
+                    try { context.startActivity(Intent.createChooser(send, context.getString(R.string.noraw_share_log))) } catch (_: Exception) {}
                 }
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Text("Share diagnostics log", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.noraw_share_log), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -808,7 +810,7 @@ private fun CameraContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "TIMELAPSE ACTIVE",
+                            text = stringResource(R.string.viewfinder_timelapse_active),
                             color = RawAmber.copy(alpha = 0.85f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -827,7 +829,7 @@ private fun CameraContent(
                     }
 
                     Text(
-                        text = "${uiState.timelapseShotCount} shots",
+                        text = stringResource(R.string.viewfinder_timelapse_shots, uiState.timelapseShotCount),
                         color = Color.White,
                         fontSize = if (isLandscape) 26.sp else 32.sp,
                         fontWeight = FontWeight.Bold,
@@ -840,13 +842,13 @@ private fun CameraContent(
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text(
-                                text = "Elapsed: $elapsedText",
+                                text = stringResource(R.string.viewfinder_timelapse_elapsed, elapsedText),
                                 color = Color.White.copy(alpha = 0.65f),
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace
                             )
                             Text(
-                                text = "Remaining: $remainingText",
+                                text = stringResource(R.string.viewfinder_timelapse_remaining, remainingText),
                                 color = RawAmber.copy(alpha = 0.85f),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -859,13 +861,13 @@ private fun CameraContent(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Elapsed: $elapsedText",
+                                text = stringResource(R.string.viewfinder_timelapse_elapsed, elapsedText),
                                 color = Color.White.copy(alpha = 0.65f),
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.Monospace
                             )
                             Text(
-                                text = if (durationMin > 0) "Remaining: $remainingText" else "Duration: unlimited",
+                                text = if (durationMin > 0) stringResource(R.string.viewfinder_timelapse_remaining, remainingText) else stringResource(R.string.viewfinder_timelapse_unlimited),
                                 color = RawAmber.copy(alpha = 0.85f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -877,7 +879,7 @@ private fun CameraContent(
                     Spacer(modifier = Modifier.height(if (isLandscape) 6.dp else 14.dp))
 
                     Text(
-                        text = "Tap anywhere to wake the screen",
+                        text = stringResource(R.string.viewfinder_timelapse_wake),
                         color = Color.White.copy(alpha = 0.4f),
                         fontSize = 11.sp
                     )
@@ -898,7 +900,7 @@ private fun CameraContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Camera is sleeping · Tap to wake",
+                    text = stringResource(R.string.viewfinder_camera_sleeping),
                     color = Color.White.copy(alpha = 0.4f),
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace
@@ -1064,7 +1066,7 @@ private fun LandscapeCameraLayout(
             ) {
                 Icon(
                     imageVector = Icons.Default.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = stringResource(R.string.settings_title),
                     tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -1153,9 +1155,9 @@ private fun LandscapeCameraLayout(
                 ) {
                     val isAnyLocked = uiState.isAnyLocked
                     val isoText = when {
-                        uiState.isIsoLocked -> "ISO ${uiState.manualIso}"
-                        uiState.iso != null -> "ISO ${uiState.iso}"
-                        else -> "ISO --"
+                        uiState.isIsoLocked && uiState.manualIso != null -> stringResource(R.string.viewfinder_iso_value, uiState.manualIso!!)
+                        uiState.iso != null -> stringResource(R.string.viewfinder_iso_value, uiState.iso!!)
+                        else -> stringResource(R.string.viewfinder_iso_empty)
                     }
                     val timeText = when {
                         uiState.isExposureTimeLocked && uiState.manualExposureTimeNs != null -> CameraUtils.formatExposureSeconds(uiState.manualExposureTimeNs!!)
@@ -1751,7 +1753,7 @@ private fun TopCameraHud(
             ) {
                 Icon(
                     imageVector = Icons.Default.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = stringResource(R.string.settings_title),
                     tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -1783,13 +1785,16 @@ private const val LOUPE_VIEWFINDER_FRACTION = 0.469f
 private fun activePresetName(uiState: CameraUiState): String? =
     uiState.activeQuickPresetSlot?.let { slot -> uiState.quickPresets.find { it.slot == slot }?.name }?.takeIf { it.isNotBlank() }
 
-private fun shutterModeLabel(mode: ShutterMode): String = when (mode) {
-    ShutterMode.NORMAL -> "Single shot"
-    ShutterMode.BURST -> "Burst"
-    ShutterMode.BRACKETING -> "Exposure bracketing"
-    ShutterMode.FOCUS_BRACKETING -> "Focus bracketing"
-    ShutterMode.TIMELAPSE -> "Timelapse"
-}
+@Composable
+private fun shutterModeLabel(mode: ShutterMode): String = stringResource(
+    when (mode) {
+        ShutterMode.NORMAL -> R.string.mode_single_shot
+        ShutterMode.BURST -> R.string.mode_burst
+        ShutterMode.BRACKETING -> R.string.mode_exposure_bracketing
+        ShutterMode.FOCUS_BRACKETING -> R.string.mode_focus_bracketing
+        ShutterMode.TIMELAPSE -> R.string.mode_timelapse
+    }
+)
 
 /** Shutter mode name for 1.5 s after it changes (not at app start or on rotation). */
 @Composable
@@ -1906,7 +1911,7 @@ private fun ActivePresetLabel(
                     filled.forEach { preset ->
                         val isActive = preset.slot == uiState.activeQuickPresetSlot
                         Text(
-                            text = preset.name.ifBlank { "Preset ${preset.slot}" },
+                            text = preset.name.ifBlank { stringResource(R.string.preset_default_name, preset.slot) },
                             color = if (isActive) RawAmber else Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -1986,9 +1991,9 @@ fun CameraExposureInfoBadge(
     val isAnyLocked = uiState.isAnyLocked
 
     val isoText = when {
-        uiState.isIsoLocked -> "ISO ${uiState.manualIso}"
-        uiState.iso != null -> "ISO ${uiState.iso}"
-        else -> "ISO --"
+        uiState.isIsoLocked && uiState.manualIso != null -> stringResource(R.string.viewfinder_iso_value, uiState.manualIso!!)
+        uiState.iso != null -> stringResource(R.string.viewfinder_iso_value, uiState.iso!!)
+        else -> stringResource(R.string.viewfinder_iso_empty)
     }
 
     val timeText = when {
@@ -2051,7 +2056,7 @@ private fun FlatIsoButton(uiState: CameraUiState, viewModel: CameraViewModel) {
             .testTag("iso_lock_button")
     ) {
         Text(
-            text = "ISO",
+            text = stringResource(R.string.viewfinder_iso_label),
             color = tintColor,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -2065,7 +2070,7 @@ private fun FlatIsoButton(uiState: CameraUiState, viewModel: CameraViewModel) {
             if (isLocked || isActiveSlider) {
                 Icon(
                     imageVector = Icons.Default.Lock,
-                    contentDescription = "ISO Lock",
+                    contentDescription = stringResource(R.string.viewfinder_iso_lock_desc),
                     tint = if (isLocked) RawAmber else Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(12.dp)
                 )
@@ -2093,7 +2098,7 @@ private fun FlatExposureTimeButton(uiState: CameraUiState, viewModel: CameraView
             .testTag("exposure_time_button")
     ) {
         Text(
-            text = "S",
+            text = stringResource(R.string.viewfinder_shutter_label),
             color = tintColor,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -2107,7 +2112,7 @@ private fun FlatExposureTimeButton(uiState: CameraUiState, viewModel: CameraView
             if (isLocked || isActiveSlider) {
                 Icon(
                     imageVector = Icons.Default.Lock,
-                    contentDescription = "Shutter Lock",
+                    contentDescription = stringResource(R.string.viewfinder_shutter_lock_desc),
                     tint = if (isLocked) RawAmber else Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(12.dp)
                 )
@@ -2121,7 +2126,7 @@ private fun FlatAutoButton(uiState: CameraUiState, viewModel: CameraViewModel) {
     val isPureAuto = !uiState.isAnyLocked && !uiState.isAeLocked
 
     Text(
-        text = "AUTO",
+        text = stringResource(R.string.viewfinder_auto_button),
         color = if (isPureAuto) RawAmber else Color.White.copy(alpha = 0.45f),
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
@@ -2233,7 +2238,7 @@ private fun ShakeWarningButton(visible: Boolean, onClick: () -> Unit, modifier: 
             ) {
                 Icon(
                     imageVector = Icons.Default.Vibration,
-                    contentDescription = "Shutter time too long to hold by hand, switch to a safer preset",
+                    contentDescription = stringResource(R.string.viewfinder_shake_warning_desc),
                     tint = ShakeRed,
                     modifier = Modifier.size(19.dp)
                 )
@@ -2256,16 +2261,17 @@ private fun openOtherCameraApp(context: Context) {
             .distinct()
             .filter { it != context.packageName }
             .mapNotNull { pm.getLaunchIntentForPackage(it) }
+        val chooserTitle = context.getString(R.string.viewfinder_low_light_chooser)
         when (launchIntents.size) {
             0 -> context.startActivity(
                 Intent.createChooser(
                     Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    "Open camera app"
+                    chooserTitle
                 )
             )
             1 -> context.startActivity(launchIntents.first())
             else -> context.startActivity(
-                Intent.createChooser(launchIntents.first(), "Open camera app")
+                Intent.createChooser(launchIntents.first(), chooserTitle)
                     .putExtra(Intent.EXTRA_INITIAL_INTENTS, launchIntents.drop(1).toTypedArray())
             )
         }
@@ -2304,7 +2310,7 @@ private fun LowLightShortcutButton(visible: Boolean, modifier: Modifier = Modifi
             ) {
                 Icon(
                     imageVector = Icons.Default.CameraAlt,
-                    contentDescription = "Open another camera app",
+                    contentDescription = stringResource(R.string.viewfinder_low_light_desc),
                     tint = RawAmber,
                     modifier = Modifier.size(18.dp)
                 )
@@ -2343,7 +2349,7 @@ private fun LoupeButton(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "1:1",
+                text = stringResource(R.string.viewfinder_loupe_button),
                 color = if (isOpen) RawAmber else Color.White,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -2386,7 +2392,7 @@ private fun SelfTimerButton(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = Icons.Default.Timer,
-                contentDescription = if (isOn) "Self-timer ${seconds}s" else "Self-timer off",
+                contentDescription = if (isOn) stringResource(R.string.viewfinder_timer_on_desc, seconds) else stringResource(R.string.viewfinder_timer_off_desc),
                 tint = if (isOn) RawAmber else Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.size(if (isOn) 16.dp else 22.dp)
             )
@@ -2428,7 +2434,7 @@ private fun FlatFlashButton(
             .pointerInput(uiState.flashMode) {
                 detectTapGestures(
                     onTap = { viewModel.cycleFlashMode() },
-                    onLongPress = { viewModel.turnOffFlash() }
+                    onLongPress = { viewModel.toggleTorch() }
                 )
             }
             .testTag("flash_button"),
@@ -2436,7 +2442,7 @@ private fun FlatFlashButton(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = "Flash: ${uiState.flashMode}",
+            contentDescription = stringResource(R.string.viewfinder_flash_desc, uiState.flashMode),
             tint = if (isFlashActive) RawAmber else Color.White.copy(alpha = 0.85f),
             modifier = Modifier.size(24.dp)
         )
@@ -2600,7 +2606,7 @@ private fun GalleryThumbnailButton(
         if (thumbnailBitmap != null) {
             Image(
                 bitmap = thumbnailBitmap!!.asImageBitmap(),
-                contentDescription = "Open photo preview",
+                contentDescription = stringResource(R.string.viewfinder_preview_thumb_desc),
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape),
@@ -2609,7 +2615,7 @@ private fun GalleryThumbnailButton(
         } else {
             Icon(
                 imageVector = Icons.Default.PhotoLibrary,
-                contentDescription = "Open photo preview",
+                contentDescription = stringResource(R.string.viewfinder_preview_thumb_desc),
                 tint = if (lastSavedResult != null) RawAmber else Color.White.copy(alpha = 0.8f),
                 modifier = Modifier.size(22.dp)
             )
@@ -2659,7 +2665,7 @@ private fun FullscreenPhotoViewer(
                 photo = photos[page],
                 onZoomChanged = { isZoomed = it },
                 onFileMissing = {
-                    Toast.makeText(context, "The file no longer exists in storage", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.viewer_file_missing), Toast.LENGTH_SHORT).show()
                     if (photos.size == 1) onClose()
                 }
             )
@@ -2707,7 +2713,7 @@ private fun FullscreenPhotoViewer(
                 ViewerRoundButton(onClick = onClose) {
                     Icon(
                         imageVector = Icons.Default.CameraAlt,
-                        contentDescription = "Back to camera",
+                        contentDescription = stringResource(R.string.viewer_back_to_camera_desc),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
@@ -2732,7 +2738,7 @@ private fun FullscreenPhotoViewer(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
 
-                        val chooser = Intent.createChooser(editIntent, "Open in editor (Lightroom, Snapseed…)").apply {
+                        val chooser = Intent.createChooser(editIntent, context.getString(R.string.viewer_open_editor_chooser)).apply {
                             putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(lrSendIntent))
                         }
 
@@ -2745,7 +2751,7 @@ private fun FullscreenPhotoViewer(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Tune,
-                        contentDescription = "Open in editor",
+                        contentDescription = stringResource(R.string.viewer_open_editor_desc),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
@@ -2843,7 +2849,7 @@ private fun FullscreenPhotoPage(
         if (fullBitmap != null) {
             Image(
                 bitmap = fullBitmap!!.asImageBitmap(),
-                contentDescription = "Fullscreen RAW preview",
+                contentDescription = stringResource(R.string.viewer_fullscreen_desc),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
@@ -2899,7 +2905,7 @@ private fun FullscreenPhotoPage(
             )
         } else {
             Text(
-                text = if (isMissing) "The file no longer exists in storage" else "Loading preview…",
+                text = stringResource(if (isMissing) R.string.viewer_file_missing else R.string.viewer_loading_preview),
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace

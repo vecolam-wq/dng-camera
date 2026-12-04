@@ -49,7 +49,9 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import com.vecolam.dngcamera.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
@@ -301,7 +303,7 @@ fun DmfLoupeView(
                 if (cropBitmap != null) {
                     Image(
                         bitmap = cropBitmap.asImageBitmap(),
-                        contentDescription = "1:1 focus loupe",
+                        contentDescription = stringResource(R.string.viewfinder_loupe_desc),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
@@ -384,13 +386,13 @@ private fun FocusScale(fraction: Float, color: Color, modifier: Modifier = Modif
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Outlined.LocalFlorist, contentDescription = "Close", tint = color, modifier = Modifier.size(12.dp))
+        Icon(Icons.Outlined.LocalFlorist, contentDescription = stringResource(R.string.viewfinder_loupe_close_desc), tint = color, modifier = Modifier.size(12.dp))
         Canvas(modifier = Modifier.weight(1f).height(10.dp).padding(horizontal = 5.dp)) {
             val y = size.height / 2f
             drawLine(color.copy(alpha = 0.45f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
             // The flower is on the left: close = 1 -> left edge
             drawCircle(color, radius = 3.5.dp.toPx(), center = Offset(size.width * (1f - fraction), y))
         }
-        Icon(Icons.Outlined.Landscape, contentDescription = "Far", tint = color, modifier = Modifier.size(12.dp))
+        Icon(Icons.Outlined.Landscape, contentDescription = stringResource(R.string.viewfinder_loupe_far_desc), tint = color, modifier = Modifier.size(12.dp))
     }
 }

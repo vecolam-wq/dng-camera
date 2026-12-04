@@ -1957,8 +1957,9 @@ class Camera2RawController(
         setFlashMode(nextMode)
     }
 
-    fun turnOffFlash() {
-        setFlashMode(FlashMode.OFF)
+    /** Long press on the flash button: straight to the torch, or off when the torch is already on. */
+    fun toggleTorch() {
+        setFlashMode(if (_uiState.value.flashMode == FlashMode.TORCH) FlashMode.OFF else FlashMode.TORCH)
     }
 
     fun setMaxAutoIsoLimit(maxIso: Int) {

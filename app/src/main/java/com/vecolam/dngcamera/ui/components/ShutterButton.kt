@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.res.stringResource
+import com.vecolam.dngcamera.R
 import com.vecolam.dngcamera.camera.CameraDiagnostics
 import com.vecolam.dngcamera.camera.CameraUiState
 import com.vecolam.dngcamera.camera.ShutterMode
@@ -257,7 +259,7 @@ fun ShutterButton(
                     isFocusMode -> {
                         Icon(
                             imageVector = Icons.Default.Layers,
-                            contentDescription = "Focus bracketing",
+                            contentDescription = stringResource(R.string.mode_focus_bracketing),
                             tint = RawAmber,
                             modifier = Modifier.size(24.dp)
                         )
@@ -293,7 +295,7 @@ fun ShutterButton(
                         } else {
                             Icon(
                                 imageVector = Icons.Default.Timelapse,
-                                contentDescription = "Timelapse",
+                                contentDescription = stringResource(R.string.mode_timelapse),
                                 tint = RawAmber,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -311,7 +313,7 @@ fun ShutterButton(
                         } else {
                             Icon(
                                 imageVector = Icons.Default.BurstMode,
-                                contentDescription = "Burst",
+                                contentDescription = stringResource(R.string.mode_burst),
                                 tint = RawAmber,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -351,7 +353,7 @@ fun ShutterButton(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Timelapse,
-                        contentDescription = "Timelapse",
+                        contentDescription = stringResource(R.string.mode_timelapse),
                         tint = if (isTlActive) Color.Black else Color.White,
                         modifier = Modifier.size(22.dp)
                     )
@@ -375,7 +377,7 @@ fun ShutterButton(
                 ) {
                     Icon(
                         imageVector = Icons.Default.BurstMode,
-                        contentDescription = "Burst",
+                        contentDescription = stringResource(R.string.mode_burst),
                         tint = if (isBurstActive) Color.Black else Color.White,
                         modifier = Modifier.size(22.dp)
                     )
@@ -399,7 +401,7 @@ fun ShutterButton(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Layers,
-                        contentDescription = "Focus bracketing",
+                        contentDescription = stringResource(R.string.mode_focus_bracketing),
                         tint = if (isFocusActive) Color.Black else Color.White,
                         modifier = Modifier.size(22.dp)
                     )

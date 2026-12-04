@@ -4,6 +4,8 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+- Long-pressing the flash button switches the torch on directly (or off when it is lit).
+- Clearer texts throughout the app; all texts are now ready for translation.
 - The settings footer links to the project on GitHub instead of showing an e-mail address.
 
 ## [0.11.0] - 2026-12-02

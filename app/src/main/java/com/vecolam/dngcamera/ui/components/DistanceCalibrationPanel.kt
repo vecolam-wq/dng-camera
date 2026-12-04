@@ -34,6 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.vecolam.dngcamera.R
 import com.vecolam.dngcamera.camera.DISTANCE_CALIBRATION_TARGETS_CM
 import com.vecolam.dngcamera.camera.DistanceCalibrationSession
 import com.vecolam.dngcamera.ui.theme.RawAmber
@@ -97,21 +99,27 @@ private fun CalibrationStep(
             )
         }
     }
+    val closestWord = stringResource(R.string.calibration_closest_word)
     Text(
-        text = if (session.results.size == 1) "Closest focus · ${session.lensLabel}"
-            else "Point ${session.step + 1}: ${if (target == null) "closest focus" else formatCalibrationCm(initialCm ?: target)} · ${session.lensLabel}",
+        text = if (session.results.size == 1) stringResource(R.string.calibration_closest_title, session.lensLabel)
+            else stringResource(
+                R.string.calibration_point_title,
+                session.step + 1,
+                if (target == null) closestWord else formatCalibrationCm(initialCm ?: target),
+                session.lensLabel
+            ),
         color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold
     )
     Text(
         text = if (target == null) {
-            "Turn the 1:1 ring to the nearest point that is still sharp. Measure from the lens to the subject."
+            stringResource(R.string.calibration_closest_instruction)
         } else {
-            "Put a target ${formatCalibrationCm(target)} from the lens. Hold and drag the loupe onto it, tap inside the loupe to focus or turn the ring. Correct the distance if the target is not exactly there."
+            stringResource(R.string.calibration_target_instruction, formatCalibrationCm(target))
         },
         color = DimText, fontSize = 11.sp, lineHeight = 15.sp
     )
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Phone says", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.calibration_phone_says), color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Text(
             text = reportedDpt?.let { String.format(Locale.US, "%.2f dpt", it) } ?: "--",
             color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
@@ -120,7 +128,7 @@ private fun CalibrationStep(
     var input by remember(session.step) { mutableStateOf(initialCm?.let { formatCalibrationInput(it) } ?: "") }
     val measuredCm = input.replace(',', '.').toFloatOrNull()?.takeIf { it in 1f..10_000f }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Measured", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.calibration_measured), color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
         OutlinedTextField(
             value = input,
             onValueChange = { value -> input = value.filter { it.isDigit() || it == '.' || it == ',' }.take(6) },
@@ -133,11 +141,11 @@ private fun CalibrationStep(
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        PanelButton("Cancel", primary = false, modifier = Modifier.weight(1f), onClick = onCancel)
-        if (session.singleSlot == null) PanelButton("Skip", primary = false, modifier = Modifier.weight(1f), onClick = onSkip)
+        PanelButton(stringResource(R.string.action_cancel), primary = false, modifier = Modifier.weight(1f), onClick = onCancel)
+        if (session.singleSlot == null) PanelButton(stringResource(R.string.action_skip), primary = false, modifier = Modifier.weight(1f), onClick = onSkip)
     }
     PanelButton(
-        text = "Save point",
+        text = stringResource(R.string.calibration_save_point),
         primary = true,
         enabled = measuredCm != null && reportedDpt != null,
         modifier = Modifier.fillMaxWidth(),
@@ -153,22 +161,24 @@ private fun CalibrationSummary(
     onRedo: () -> Unit,
     onFinish: () -> Unit
 ) {
-    Text("Calibration · ${session.lensLabel}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.calibration_summary_title, session.lensLabel), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     Row(modifier = Modifier.fillMaxWidth()) {
-        Text("Real", color = DimText, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        Text("Phone said", color = DimText, fontSize = 11.sp)
+        Text(stringResource(R.string.calibration_summary_real), color = DimText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.calibration_summary_phone_said), color = DimText, fontSize = 11.sp)
     }
+    val closestWordCap = stringResource(R.string.calibration_closest_word_cap)
+    val skippedLabel = stringResource(R.string.calibration_summary_skipped)
     session.results.forEachIndexed { i, result ->
         val target = DISTANCE_CALIBRATION_TARGETS_CM[i]
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = result?.let { formatCalibrationCm(it.realCm) } ?: target?.let { formatCalibrationCm(it) } ?: "Closest focus",
+                text = result?.let { formatCalibrationCm(it.realCm) } ?: target?.let { formatCalibrationCm(it) } ?: closestWordCap,
                 color = if (result != null) Color.White else DimText,
                 fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = result?.let { String.format(Locale.US, "%.2f dpt", it.reportedDpt) } ?: "skipped",
+                text = result?.let { String.format(Locale.US, "%.2f dpt", it.reportedDpt) } ?: skippedLabel,
                 color = if (result != null) RawAmber else DimText,
                 fontSize = 12.sp, fontFamily = FontFamily.Monospace
             )
@@ -177,17 +187,17 @@ private fun CalibrationSummary(
     val minCm = session.results.firstOrNull()?.realCm
     Text(
         text = if (minCm != null) {
-            "Closest focus becomes ${formatCalibrationCm(minCm)}. Manual focus stops there and the flower end of the loupe scale is this point."
+            stringResource(R.string.calibration_summary_new_min, formatCalibrationCm(minCm))
         } else {
-            "Closest focus stays as it is."
-        } + " Saving replaces the previous calibration of this lens.",
+            stringResource(R.string.calibration_summary_keep_min)
+        },
         color = DimText, fontSize = 11.sp, lineHeight = 15.sp
     )
     session.error?.let { Text(it, color = DangerText, fontSize = 11.sp) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        PanelButton("Cancel", primary = false, modifier = Modifier.weight(1f), onClick = onCancel)
-        PanelButton("Redo", primary = false, modifier = Modifier.weight(1f), onClick = onRedo)
-        PanelButton("Save", primary = true, modifier = Modifier.weight(1.4f), onClick = onFinish)
+        PanelButton(stringResource(R.string.action_cancel), primary = false, modifier = Modifier.weight(1f), onClick = onCancel)
+        PanelButton(stringResource(R.string.action_redo), primary = false, modifier = Modifier.weight(1f), onClick = onRedo)
+        PanelButton(stringResource(R.string.action_save), primary = true, modifier = Modifier.weight(1.4f), onClick = onFinish)
     }
 }
 
