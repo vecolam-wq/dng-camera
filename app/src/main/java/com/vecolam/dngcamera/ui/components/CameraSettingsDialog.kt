@@ -1,5 +1,12 @@
 package com.vecolam.dngcamera.ui.components
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -2004,9 +2011,25 @@ private fun ColumnScope.GeneralTab(
         }
     }
 
-    ExpandableSection(sections, "help", stringResource(R.string.general_help_title)) {
-        HelpTab()
+    // The guide opens in its own window: the search stays on top and the keyboard doesn't hide the results
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(RawSurfaceVariant)
+            .clickable { showGuide = true }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = DimText, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(stringResource(R.string.general_help_title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = DimText, modifier = Modifier.size(20.dp))
     }
+    if (showGuide) GuideWindow(onDismiss = { showGuide = false })
 
     ExpandableSection(sections, "logs", stringResource(R.string.general_logs_title)) {
         LogsTab()
@@ -2203,23 +2226,61 @@ private fun highlightMatches(text: String, query: String): AnnotatedString {
     }
 }
 
+/** The guide in a floating window: title and search fixed on top, only the cards scroll; the window shrinks above the keyboard. */
 @Composable
-private fun HelpTab() {
+private fun GuideWindow(onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
-    GuideSearchField(query = query, onQueryChange = { query = it })
-    Spacer(modifier = Modifier.height(10.dp))
-    val shown = GUIDE_ENTRIES.filter { matchesSearch(context.getString(it.titleRes) + " " + context.getString(it.bodyRes), query) }
-    if (shown.isEmpty()) {
-        Text(stringResource(R.string.guide_search_no_results), color = DimText, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
-    }
-    shown.forEachIndexed { index, entry ->
-        if (index > 0) Spacer(modifier = Modifier.height(10.dp))
-        GuideCard(
-            icon = entry.icon,
-            title = highlightMatches(stringResource(entry.titleRes), query),
-            summary = highlightMatches(stringResource(entry.bodyRes), query)
-        )
+    AppDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        // Dialog window over the whole screen; the content keeps clear of the system bars and the keyboard itself
+        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            // Like the activity: otherwise the window is pushed down by the camera cutout and its bottom ends off screen
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                dialogWindow?.attributes = dialogWindow?.attributes?.apply {
+                    layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing)
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF202026), modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.general_help_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close), tint = Color.White)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    GuideSearchField(query = query, onQueryChange = { query = it })
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val shown = GUIDE_ENTRIES.filter { matchesSearch(context.getString(it.titleRes) + " " + context.getString(it.bodyRes), query) }
+                    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        if (shown.isEmpty()) {
+                            Text(stringResource(R.string.guide_search_no_results), color = DimText, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        shown.forEachIndexed { index, entry ->
+                            if (index > 0) Spacer(modifier = Modifier.height(10.dp))
+                            GuideCard(
+                                icon = entry.icon,
+                                title = highlightMatches(stringResource(entry.titleRes), query),
+                                summary = highlightMatches(stringResource(entry.bodyRes), query)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
