@@ -4,11 +4,12 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-04
+
 - A focus set by a tap, in the 1:1 loupe or by a long press stays exactly where it is when the photo is taken; some phones used to refocus at the shot.
 - Long-pressing the flash button switches the torch on directly (or off when it is lit).
 - Clearer texts throughout the app; all texts are now ready for translation.
 - Settings > General > Language: English (default) or Slovak; the app is translated to Slovak.
-- Fixed: after the language setting was added, turning the phone to landscape stretched the portrait layout over the whole screen.
 - The guide (Settings > General > Guide) opens in its own window with a search field that stays on top; results stay visible above the keyboard and matching words are highlighted.
 - Settings > General > Photo folder: save new photos to DCIM/DNG Camera (default) or Pictures/DNG Camera; the guide names the chosen folder.
 - The settings footer links to the project on GitHub instead of showing an e-mail address.
