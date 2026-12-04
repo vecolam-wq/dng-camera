@@ -29,6 +29,10 @@ object AppLanguage {
 
     fun displayName(code: String): String = SUPPORTED.firstOrNull { it.first == code }?.second ?: code
 
+    /** A configuration that sets only the app's language; the rest follows the system (rotation, size). */
+    fun localeOverride(context: Context): Configuration =
+        Configuration().apply { setLocale(Locale.forLanguageTag(get(context))) }
+
     /** A context whose resources use the app's language; for the activity and for texts made outside the UI. */
     fun wrap(context: Context): Context {
         // Locale.setDefault stays untouched: number formatting and parsing keep working as before

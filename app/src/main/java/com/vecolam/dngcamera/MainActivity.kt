@@ -23,9 +23,12 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var cameraViewModel: CameraViewModel
 
-    // Texts in the language chosen in the app (English by default), not the phone's
+    // Texts in the language chosen in the app (English by default), not the phone's.
+    // Only the locale is overridden: a context from createConfigurationContext would freeze the whole
+    // configuration, and rotation (handled here via configChanges) would keep the portrait layout.
     override fun attachBaseContext(newBase: android.content.Context) {
-        super.attachBaseContext(com.vecolam.dngcamera.data.AppLanguage.wrap(newBase))
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(com.vecolam.dngcamera.data.AppLanguage.localeOverride(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
