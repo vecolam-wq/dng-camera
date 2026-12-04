@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import com.vecolam.dngcamera.data.AppLanguage
+import com.vecolam.dngcamera.data.PhotoFolder
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1899,6 +1900,9 @@ private fun ColumnScope.GeneralTab(
         Spacer(modifier = Modifier.height(6.dp))
     }
 
+    Spacer(modifier = Modifier.height(8.dp))
+    PhotoFolderCard()
+
     Spacer(modifier = Modifier.height(4.dp))
     val feedbackOn = listOf(isControlHapticsEnabled, isFocusRingHapticsEnabled, isShutterSoundEnabled, isShutterFlashScreenEnabled).count { it }
     ExpandableSection(sections, "feedback", stringResource(R.string.general_feedback_title), stringResource(R.string.general_feedback_summary, feedbackOn)) {
@@ -2093,6 +2097,28 @@ private fun LanguageCard() {
     }
 }
 
+/** Folder for new photos: DCIM/DNG Camera or Pictures/DNG Camera. */
+@Composable
+private fun PhotoFolderCard() {
+    val context = LocalContext.current
+    var folder by remember { mutableStateOf(PhotoFolder.get(context)) }
+    SettingsCard(verticalPadding = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.general_photo_folder_title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            HelpHint(stringResource(R.string.general_photo_folder_title), stringResource(HelpTexts.PHOTO_FOLDER))
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        ChipRow(
+            items = PhotoFolder.OPTIONS,
+            isSelected = { it == folder },
+            label = { PhotoFolder.relativePath(it) },
+            onClick = { PhotoFolder.set(context, it); folder = it },
+            spread = true
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
 private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivity()
@@ -2174,6 +2200,11 @@ private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCal
 }
 
 private class GuideEntry(val icon: ImageVector, @StringRes val titleRes: Int, @StringRes val bodyRes: Int)
+
+/** Guide text; the folder for photos follows the setting. */
+private fun guideBody(context: android.content.Context, @StringRes bodyRes: Int): String =
+    if (bodyRes == R.string.guide_what_body) context.getString(bodyRes, PhotoFolder.relativePath(context))
+    else context.getString(bodyRes)
 
 private val GUIDE_ENTRIES = listOf(
     GuideEntry(Icons.Default.CameraAlt, R.string.guide_what_title, R.string.guide_what_body),
@@ -2264,7 +2295,7 @@ private fun GuideWindow(onDismiss: () -> Unit) {
                     Spacer(modifier = Modifier.height(8.dp))
                     GuideSearchField(query = query, onQueryChange = { query = it })
                     Spacer(modifier = Modifier.height(10.dp))
-                    val shown = GUIDE_ENTRIES.filter { matchesSearch(context.getString(it.titleRes) + " " + context.getString(it.bodyRes), query) }
+                    val shown = GUIDE_ENTRIES.filter { matchesSearch(context.getString(it.titleRes) + " " + guideBody(context, it.bodyRes), query) }
                     Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         if (shown.isEmpty()) {
                             Text(stringResource(R.string.guide_search_no_results), color = DimText, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -2274,7 +2305,7 @@ private fun GuideWindow(onDismiss: () -> Unit) {
                             GuideCard(
                                 icon = entry.icon,
                                 title = highlightMatches(stringResource(entry.titleRes), query),
-                                summary = highlightMatches(stringResource(entry.bodyRes), query)
+                                summary = highlightMatches(guideBody(context, entry.bodyRes), query)
                             )
                         }
                     }

@@ -10,6 +10,7 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 - Settings > General > Language: English (default) or Slovak; the app is translated to Slovak.
 - Fixed: after the language setting was added, turning the phone to landscape stretched the portrait layout over the whole screen.
 - The guide (Settings > General > Guide) opens in its own window with a search field that stays on top; results stay visible above the keyboard and matching words are highlighted.
+- Settings > General > Photo folder: save new photos to DCIM/DNG Camera (default) or Pictures/DNG Camera; the guide names the chosen folder.
 - The settings footer links to the project on GitHub instead of showing an e-mail address.
 
 ## [0.11.0] - 2026-12-02

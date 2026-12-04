@@ -14,6 +14,7 @@ internal object HelpTexts {
     @StringRes val TIMELAPSE = R.string.help_timelapse
     @StringRes val IDLE = R.string.help_idle
     @StringRes val SCREEN_ROTATION = R.string.help_screen_rotation
+    @StringRes val PHOTO_FOLDER = R.string.help_photo_folder
     @StringRes val BRIGHTNESS = R.string.help_brightness
     @StringRes val LOW_LIGHT = R.string.help_low_light
     @StringRes val SHAKE = R.string.help_shake

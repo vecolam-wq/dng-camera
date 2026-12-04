@@ -37,7 +37,6 @@ class DngStorageService(private val context: Context) {
 
     companion object {
         private const val TAG = "DngStorageService"
-        private const val DIRECTORY_NAME = "DCIM/DNG Camera"
         private const val MIME_TYPE_DNG = "image/x-adobe-dng"
     }
 
@@ -128,7 +127,8 @@ class DngStorageService(private val context: Context) {
                 throw IllegalStateException("DngCreator wrote an empty file (0 B).")
             }
 
-            // 3. Publish to DCIM/DNG Camera via MediaStore
+            // 3. Publish to the chosen folder (DCIM or Pictures)/DNG Camera via MediaStore
+            val directoryName = PhotoFolder.relativePath(context)
             val contentResolver = context.contentResolver
             val contentValues = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
@@ -136,7 +136,7 @@ class DngStorageService(private val context: Context) {
                 put(MediaStore.MediaColumns.SIZE, fileSize)
                 put(MediaStore.MediaColumns.ORIENTATION, photoRotation)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, DIRECTORY_NAME)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, directoryName)
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
             }
@@ -165,7 +165,7 @@ class DngStorageService(private val context: Context) {
                     fileName = fileName,
                     formattedSize = formattedSize,
                     uri = uri,
-                    fullPath = "$DIRECTORY_NAME/$fileName",
+                    fullPath = "$directoryName/$fileName",
                     iso = iso,
                     exposureTimeFormatted = exposureTimeFormatted,
                     evOffsetFormatted = evOffsetFormatted,

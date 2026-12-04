@@ -388,7 +388,9 @@
 
     <!-- User Guide (Help Tab) -->
     <string name="guide_what_title">What DNG Camera does</string>
-    <string name="guide_what_body">Saves single-frame RAW photos (.dng) straight from the sensor, without multi-frame merging, noise reduction, or sharpening. Photos are saved in DCIM/DNG Camera.\n\nA DNG has no fixed look: colors and contrast depend on the app that opens it, so the same photo can look different in your gallery and in Lightroom.</string>
+    <string name="general_photo_folder_title">Photo folder</string>
+    <string name="help_photo_folder">Where new photos are saved. Both folders are shown by galleries and file managers. Photos already taken stay where they are.</string>
+    <string name="guide_what_body">Saves single-frame RAW photos (.dng) straight from the sensor, without multi-frame merging, noise reduction, or sharpening. Photos are saved in %1$s.\n\nA DNG has no fixed look: colors and contrast depend on the app that opens it, so the same photo can look different in your gallery and in Lightroom.</string>
 
     <string name="guide_focus_title">Focus and exposure</string>
     <string name="guide_focus_body">• Tap the viewfinder: focuses on that spot and stays there. Exposure is measured there too, unless locked or set manually.\n• Long-press the viewfinder: focuses and locks focus, exposure, and white balance (AE/AF LOCK).\n• AUTO: clears all locks and manual values, returning to continuous autofocus.\n\nRing colors (same for the focus ring and 1:1 loupe):\n• White: searching for focus\n• Green: in focus\n• Amber: locked by long-press or focused manually with the ring\n• Red: focus failed or ring pushed past closest focus (normal on blank surfaces)</string>

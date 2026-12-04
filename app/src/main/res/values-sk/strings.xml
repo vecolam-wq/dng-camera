@@ -374,7 +374,9 @@
 
     <!-- User Guide (Help Tab) -->
     <string name="guide_what_title">Čo DNG Camera robí</string>
-    <string name="guide_what_body">Ukladá RAW fotky (.dng) z jednej snímky priamo zo snímača, bez skladania viacerých snímok, odšumenia a doostrovania. Fotky sú v DCIM/DNG Camera.\n\nDNG nemá pevný vzhľad: farby a kontrast závisia od appky, ktorá ho otvorí, takže tá istá fotka môže vyzerať inak v galérii a v Lightroome.</string>
+    <string name="general_photo_folder_title">Priečinok fotiek</string>
+    <string name="help_photo_folder">Kam sa ukladajú nové fotky. Oba priečinky ukazujú galérie aj správcovia súborov. Už odfotené fotky zostanú, kde sú.</string>
+    <string name="guide_what_body">Ukladá RAW fotky (.dng) z jednej snímky priamo zo snímača, bez skladania viacerých snímok, odšumenia a doostrovania. Fotky sú v %1$s.\n\nDNG nemá pevný vzhľad: farby a kontrast závisia od appky, ktorá ho otvorí, takže tá istá fotka môže vyzerať inak v galérii a v Lightroome.</string>
 
     <string name="guide_focus_title">Zaostrenie a expozícia</string>
     <string name="guide_focus_body">• Ťuknutie do hľadáčika: zaostrí na to miesto a zostane tam. Expozícia sa meria tiež tam, ak nie je zamknutá alebo nastavená ručne.\n• Podržanie v hľadáčiku: zaostrí a zamkne zaostrenie, expozíciu aj vyváženie bielej (AE/AF ZÁMOK).\n• AUTO: zruší všetky zámky a ručné hodnoty a vráti plynulé automatické zaostrovanie.\n\nFarby krúžku (rovnaké pre krúžok zaostrenia aj lupu 1:1):\n• Biela: hľadá zaostrenie\n• Zelená: zaostrené\n• Oranžová: zamknuté podržaním alebo zaostrené ručne krúžkom\n• Červená: zaostrenie zlyhalo alebo je krúžok za najbližším zaostrením (na hladkých plochách normálne)</string>
