@@ -6,6 +6,7 @@ All notable changes to DNG Camera are listed here. Versions follow [semantic ver
 
 - Long-pressing the flash button switches the torch on directly (or off when it is lit).
 - Clearer texts throughout the app; all texts are now ready for translation.
+- Settings > General > Language: English (default) or Slovak; the app is translated to Slovak.
 - The guide in Settings > General > Help has a search field at the top; matching words are highlighted.
 - The settings footer links to the project on GitHub instead of showing an e-mail address.
 

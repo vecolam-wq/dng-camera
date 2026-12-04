@@ -1,0 +1,441 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slovak translation. Keep the same names and the same %1$s / %1$d placeholders as values/strings.xml. -->
+<resources>
+    <!-- App & Permissions -->
+    <string name="camera_permission_required">DNG Camera potrebuje prístup ku kamere, aby mohla fotiť RAW snímky zo snímača.</string>
+    <string name="camera_permission_rationale">Bez prístupu ku kamere nefunguje hľadáčik ani ukladanie DNG.</string>
+    <string name="grant_permission">Povoliť kameru</string>
+    <string name="shutter_button_desc">Odfotiť RAW (DNG)</string>
+    <string name="switch_camera_desc">Prepnúť snímač</string>
+    <string name="ae_lock_badge">AE/AF ZÁMOK</string>
+    <string name="lens_front">Selfie</string>
+    <string name="dng_saved_format">Uložené: %1$s (%2$s)</string>
+    <string name="no_raw_cameras_found">V tomto telefóne sa nenašiel žiadny snímač s podporou RAW_SENSOR.</string>
+
+    <!-- Common Actions & Units -->
+    <string name="action_cancel">Zrušiť</string>
+    <string name="action_close">Zavrieť</string>
+    <string name="action_save">Uložiť</string>
+    <string name="action_save_changes">Uložiť zmeny</string>
+    <string name="action_edit">Upraviť</string>
+    <string name="action_rename">Premenovať</string>
+    <string name="action_delete">Vymazať</string>
+    <string name="action_remove">Odstrániť</string>
+    <string name="action_change">Zmeniť</string>
+    <string name="action_overwrite">Prepísať</string>
+    <string name="action_replace">Nahradiť</string>
+    <string name="action_reset">Obnoviť</string>
+    <string name="action_share">Zdieľať</string>
+    <string name="action_copy">Kopírovať</string>
+    <string name="action_copied">Skopírované!</string>
+    <string name="action_clear">Vymazať</string>
+    <string name="action_ok">OK</string>
+    <string name="action_add">Pridať</string>
+    <string name="action_find">Nájsť</string>
+    <string name="action_load">Načítať</string>
+    <string name="action_loaded">Načítaný</string>
+    <string name="action_skip">Preskočiť</string>
+    <string name="action_redo">Znova</string>
+    <string name="status_on">Zap.</string>
+    <string name="status_off">Vyp.</string>
+    <string name="state_auto">Auto</string>
+    <string name="state_fixed">pevné</string>
+
+    <!-- Viewfinder, Shutter Modes & Overlays -->
+    <string name="mode_single_shot">Jedna snímka</string>
+    <string name="mode_burst">Séria</string>
+    <string name="mode_exposure_bracketing">Bracketing expozície</string>
+    <string name="mode_focus_bracketing">Bracketing zaostrenia</string>
+    <string name="mode_timelapse">Časozber</string>
+    <string name="viewfinder_iso_lock_desc">Zámok ISO</string>
+    <string name="viewfinder_shutter_lock_desc">Zámok času</string>
+    <string name="viewfinder_shake_warning_desc">Čas je na fotenie z ruky dlhý; ťuknite pre bezpečnejšiu predvoľbu</string>
+    <string name="viewfinder_low_light_desc">Otvoriť inú appku na fotenie</string>
+    <string name="viewfinder_low_light_chooser">Otvoriť appku na fotenie</string>
+    <string name="viewfinder_timer_on_desc">Samospúšť %1$d s</string>
+    <string name="viewfinder_timer_off_desc">Samospúšť vypnutá</string>
+    <string name="viewfinder_flash_desc">Blesk: %1$s</string>
+    <string name="viewfinder_loupe_desc">Lupa 1:1 na zaostrenie</string>
+    <string name="viewfinder_loupe_close_desc">Blízko</string>
+    <string name="viewfinder_loupe_far_desc">Ďaleko</string>
+    <string name="viewfinder_preview_thumb_desc">Otvoriť náhľad fotky</string>
+    <string name="viewfinder_timelapse_active">ČASOZBER BEŽÍ</string>
+    <string name="viewfinder_timelapse_shots">%1$d snímok</string>
+    <string name="viewfinder_timelapse_elapsed">Uplynulo: %1$s</string>
+    <string name="viewfinder_timelapse_remaining">Zostáva: %1$s</string>
+    <string name="viewfinder_timelapse_unlimited">Trvanie: bez obmedzenia</string>
+    <string name="viewfinder_timelapse_wake">Ťuknite kamkoľvek na prebudenie obrazovky</string>
+    <string name="viewfinder_camera_sleeping">Kamera spí · ťuknite na prebudenie</string>
+
+    <!-- Fullscreen Photo Viewer -->
+    <string name="viewer_file_missing">Súbor už v úložisku neexistuje</string>
+    <string name="viewer_loading_preview">Načítava sa náhľad…</string>
+    <string name="viewer_back_to_camera_desc">Späť na kameru</string>
+    <string name="viewer_open_editor_desc">Otvoriť v editore</string>
+    <string name="viewer_open_editor_chooser">Otvoriť v editore (Lightroom, Snapseed…)</string>
+    <string name="viewer_fullscreen_desc">RAW náhľad na celú obrazovku</string>
+
+    <!-- No-RAW & Lens Remap Dialogs -->
+    <string name="noraw_title">RAW nie je dostupný</string>
+    <string name="noraw_message">Tento telefón nedáva iným appkám RAW (DNG) z žiadnej kamery, takže DNG Camera tu nemôže fotiť. Niektoré telefóny povoľujú RAW len vo vlastnej appke na fotenie alebo až po aktualizácii systému.</string>
+    <string name="noraw_share_log">Zdieľať diagnostický záznam</string>
+    <string name="remap_title">Objektív %1$s: nový snímač</string>
+    <string name="remap_message_with_desc">Snímač %1$s z obnovených nastavení v tomto telefóne nie je. %2$s namiesto neho použije snímač %3$s (%4$s). Limity a predvoľby zostávajú.</string>
+    <string name="remap_message_no_desc">Snímač %1$s z obnovených nastavení v tomto telefóne nie je. %2$s namiesto neho použije snímač %3$s. Limity a predvoľby zostávajú.</string>
+    <string name="remap_note">Najbližšie zaostrenie a kalibráciu vzdialeností si nechajte, len ak nastavenia pochádzajú z rovnakého modelu telefónu. Na inom by ukazovali nesprávne vzdialenosti.</string>
+    <string name="remap_other_phone">Iný telefón</string>
+    <string name="remap_same_phone">Ten istý</string>
+    <string name="remap_hint">Ten istý telefón si kalibráciu nechá, iný začne bez nej.</string>
+
+    <!-- Settings Dialog Header & Tabs -->
+    <string name="settings_title">Nastavenia</string>
+    <string name="settings_lens_subtitle">Objektív %1$s · snímač %2$s</string>
+    <string name="settings_tab_exposure">Expozícia</string>
+    <string name="settings_tab_modes">Režimy</string>
+    <string name="settings_tab_lenses">Objektívy</string>
+    <string name="settings_tab_general">Všeobecné</string>
+
+    <!-- Presets -->
+    <string name="preset_slot_label">POZÍCIA %1$d</string>
+    <string name="preset_empty">Prázdna</string>
+    <string name="preset_default_name">Predvoľba %1$d</string>
+    <string name="preset_options_desc">Možnosti predvoľby</string>
+    <string name="preset_sheet_empty_title">Predvoľba %1$d · prázdna</string>
+    <string name="preset_sheet_named_title">Predvoľba %1$d · %2$s</string>
+    <string name="preset_sheet_hint">Ťuknutím predvoľbu použijete. Uloženie aj obnovenie sa vždy najprv opýta.</string>
+    <string name="preset_rename_subtitle">Limity zostanú, zmení sa len názov</string>
+    <string name="preset_save_here_title">Uložiť sem aktuálne limity</string>
+    <string name="preset_save_empty_subtitle">Uloží aktuálne limity všetkých objektívov na túto pozíciu</string>
+    <string name="preset_save_overwrite_subtitle">Nahradí „%1$s“ (najprv sa opýta)</string>
+    <string name="preset_reset_all_title">Všetky limity na Auto</string>
+    <string name="preset_reset_all_subtitle">Najprv sa opýta</string>
+    <string name="preset_rename_dialog_title">Premenovať predvoľbu %1$d</string>
+    <string name="preset_rename_dialog_message">Zmení sa len názov. Uložené limity zostanú.</string>
+    <string name="preset_rename_placeholder">Názov predvoľby (max. %1$d)</string>
+    <string name="preset_save_dialog_title">Uložiť do predvoľby %1$d</string>
+    <string name="preset_overwrite_dialog_title">Prepísať „%1$s“?</string>
+    <string name="preset_save_dialog_message">Na túto pozíciu sa uložia aktuálne limity všetkých objektívov.</string>
+    <string name="preset_overwrite_dialog_message">Uložené limity sa nahradia aktuálnymi:</string>
+    <string name="preset_name_placeholder">Názov predvoľby (napr. Noc, Ulica)</string>
+    <string name="preset_reset_dialog_title">Všetky limity na Auto?</string>
+    <string name="preset_reset_dialog_message">Zruší limity ISO a času pre všetky objektívy. Uložené predvoľby a profily zostanú.</string>
+    <string name="preset_diff_no_change">bez zmeny</string>
+
+    <!-- Exposure Tab: Limits, Profiles & Offset -->
+    <string name="exposure_limits_title">Limity</string>
+    <string name="exposure_max_auto_iso">Max. auto ISO</string>
+    <string name="exposure_slowest_shutter">Najdlhší čas</string>
+    <string name="exposure_auto_reset">Na AUTO</string>
+    <string name="exposure_profiles_title">Profily limitov</string>
+    <string name="exposure_profiles_saved_count">uložené: %1$d</string>
+    <string name="exposure_offset_title">Posun expozície</string>
+    <string name="exposure_offset_card_title">Posun automatickej expozície</string>
+    <string name="exposure_offset_reset">NA 0.0</string>
+    <string name="exposure_offset_default">0.0 (predvolené)</string>
+
+    <!-- Limit Profiles & Backup -->
+    <string name="profile_default_prefix">Profil</string>
+    <string name="profile_name_placeholder">Názov profilu</string>
+    <string name="profile_none_saved">Zatiaľ žiadne uložené profily.</string>
+    <string name="profile_import_file">Načítať súbor</string>
+    <string name="profile_options_desc">Možnosti profilu</string>
+    <string name="profile_sheet_subtitle">Profil limitov</string>
+    <string name="profile_save_current_title">Uložiť sem aktuálne limity</string>
+    <string name="profile_save_current_subtitle">Nahradí tento profil aktuálnymi limitmi</string>
+    <string name="profile_edit_subtitle">Úprava názvu a limitov objektívov</string>
+    <string name="profile_share_title">Zdieľať súbor</string>
+    <string name="profile_share_subtitle">Poslať ako .json (e-mail, Disk, chat…)</string>
+    <string name="profile_export_title">Uložiť do zariadenia</string>
+    <string name="profile_export_subtitle">Exportovať ako súbor .json</string>
+    <string name="profile_delete_subtitle">Najprv sa opýta</string>
+    <string name="profile_exists_title">„%1$s“ už existuje</string>
+    <string name="profile_exists_message">Nahradiť uložený profil aktuálnymi limitmi, alebo uložiť ako nový s názvom „%1$s“?</string>
+    <string name="profile_save_as_new">Uložiť ako nový</string>
+    <string name="profile_delete_title">Vymazať „%1$s“?</string>
+    <string name="profile_delete_message">Odstráni sa len tento uložený profil. Aktuálne limity a predvoľby zostanú.</string>
+    <string name="profile_overwrite_title">Prepísať „%1$s“?</string>
+    <string name="profile_overwrite_message">Profil dostane aktuálne limity všetkých objektívov a bude označený ako načítaný.</string>
+    <string name="profile_overwrite_status">Uložené do „%1$s“.</string>
+    <string name="profile_import_exists_message">Nahradiť existujúci profil, alebo ho načítať ako „%1$s“?</string>
+    <string name="profile_import_as_new">Načítať ako nový</string>
+    <string name="profile_imported_status">Načítaný profil limitov „%1$s“.</string>
+    <string name="profile_editor_title">Upraviť profil</string>
+    <string name="profile_editor_loaded_hint">Načítaný profil – uložené zmeny platia hneď.</string>
+    <string name="profile_editor_lens_header">OBJEKTÍV %1$s</string>
+    <string name="profile_editor_empty_name">Názov nemôže byť prázdny.</string>
+    <string name="profile_editor_duplicate_name">Profil s názvom „%1$s“ už existuje.</string>
+
+    <string name="backup_section_title">Záloha</string>
+    <string name="backup_import">Načítať</string>
+    <string name="backup_export">Zálohovať</string>
+    <string name="backup_share">Zdieľať</string>
+    <string name="backup_saved_status">Uložené do súboru.</string>
+    <string name="backup_export_failed">Export zlyhal: %1$s</string>
+    <string name="backup_share_chooser">Zdieľať %1$s</string>
+    <string name="backup_share_failed">Zdieľanie zlyhalo: %1$s</string>
+    <string name="backup_import_failed_title">Načítanie zlyhalo</string>
+    <string name="backup_import_unreadable">Súbor sa nedá otvoriť.</string>
+    <string name="backup_restore_title">Obnoviť celú zálohu?</string>
+    <string name="backup_unknown_date">neznámy dátum</string>
+    <string name="backup_restore_summary">Záloha z %1$s, profily limitov: %2$d%3$s. </string>
+    <string name="backup_restore_other_phone">Pochádza z iného modelu telefónu, preto sa kalibrácie objektívov neobnovia. </string>
+    <string name="backup_restore_warning">Nahradí VŠETKY aktuálne nastavenia, predvoľby a profily. Ak ich možno budete potrebovať, najprv si ich zálohujte.</string>
+    <string name="backup_restore_action">Obnoviť</string>
+
+    <!-- Modes Tab -->
+    <string name="modes_show_name_title">Zobraziť názov režimu</string>
+    <string name="modes_show_name_subtitle">Pri prepnutí na chvíľu ukáže názov režimu</string>
+    <string name="modes_timer_title">Samospúšť</string>
+    <string name="modes_timer_countdown">Odpočet</string>
+    <string name="modes_timer_reset">NA 1 s</string>
+    <string name="modes_timer_beeps_title">Pípanie pri odpočte</string>
+    <string name="modes_timer_beeps_subtitle">Pípne každú sekundu</string>
+    <string name="modes_timer_blink_title">Svietidlo bliká s pípaním</string>
+    <string name="modes_timer_blink_subtitle">LED kamery blikne pri každom pípnutí</string>
+    <string name="modes_burst_title">Séria</string>
+    <string name="modes_burst_shots">Snímky</string>
+    <string name="modes_burst_reset">NA 3</string>
+    <string name="modes_burst_value">%1$d snímok</string>
+    <string name="modes_aeb_title">Bracketing expozície (AEB)</string>
+    <string name="modes_aeb_step_label">Krok EV (3 snímky)</string>
+    <string name="modes_aeb_reset">NA ±1.0</string>
+    <string name="modes_focus_title">Bracketing zaostrenia</string>
+    <string name="modes_focus_step_label">Veľkosť kroku zaostrenia</string>
+    <string name="modes_focus_step_per_shot">%1$s: ±%2$.2f dpt na snímku</string>
+    <string name="modes_focus_reset">NA 1.0×</string>
+    <string name="modes_focus_fine">0.2× (jemný)</string>
+    <string name="modes_focus_normal">1.0× (normálny)</string>
+    <string name="modes_focus_wide">2.5× (široký)</string>
+    <string name="modes_timelapse_title">Časozber</string>
+    <string name="modes_timelapse_free_storage">Voľné miesto</string>
+    <string name="modes_timelapse_calculating">Počíta sa…</string>
+    <string name="modes_timelapse_interval">Interval medzi snímkami</string>
+    <string name="modes_timelapse_interval_reset">NA 3 s</string>
+    <string name="modes_timelapse_duration">Najdlhšie trvanie</string>
+    <string name="modes_timelapse_duration_unlimited">∞ (do zastavenia)</string>
+    <string name="modes_timelapse_duration_min">%1$d min</string>
+    <string name="modes_timelapse_duration_reset">NA ∞</string>
+    <string name="modes_timelapse_min_label">1 min</string>
+
+    <!-- Lenses Tab & Distance Calibration -->
+    <string name="lenses_header">MOJE OBJEKTÍVY</string>
+    <string name="lenses_scan_button">Hľadať snímače</string>
+    <string name="lenses_add_by_id_button">+ Pridať podľa ID</string>
+    <string name="lenses_reset_auto_button">Obnoviť automatické nastavenie</string>
+    <string name="lenses_no_raw_title">Snímač %1$s neuvádza RAW</string>
+    <string name="lenses_no_raw_message">DNG Camera potrebuje podporu RAW. Tento snímač môže ukázať čiernu obrazovku, zamrznúť alebo neuložiť fotku. Pridať aj tak?</string>
+    <string name="lenses_no_raw_confirm">Pridať aj tak</string>
+    <string name="lenses_remeasure_title">Znova zmerať najbližšie zaostrenie %1$s?</string>
+    <string name="lenses_remeasure_message">Doterajšie meranie sa nahradí.</string>
+    <string name="lenses_remeasure_confirm">Zmerať</string>
+    <string name="lenses_reset_measure_title">Zrušiť meranie najbližšieho zaostrenia %1$s?</string>
+    <string name="lenses_reset_measure_message">Vymaže nameranú kalibráciu zaostrenia tohto objektívu.</string>
+    <string name="lenses_add_sensor_title">Pridať snímač %1$s</string>
+    <string name="lenses_add_sensor_message">%1$s. Názov sa zobrazí na tlačidle objektívu.</string>
+    <string name="lenses_add_sensor_placeholder">napr. 3x, Makro</string>
+    <string name="lenses_add_by_id_title">Pridať snímač podľa ID</string>
+    <string name="lenses_add_by_id_message">Pre snímače, ktoré hľadanie nenašlo. Zadajte číslo ID kamery.</string>
+    <string name="lenses_add_by_id_placeholder">ID kamery</string>
+    <string name="lenses_add_by_id_not_found">Tento telefón nemá snímač s ID „%1$s“.</string>
+    <string name="lenses_reset_setup_title">Obnoviť nastavenie objektívov?</string>
+    <string name="lenses_reset_setup_message">Nahradí vaše názvy objektívov, snímače a najbližšie zaostrenie automatickým nastavením pre tento telefón.</string>
+    <string name="lenses_via_camera"> · cez kameru %1$s</string>
+    <string name="lenses_cal_calibrated"> · kalibrované</string>
+    <string name="lenses_cal_approx"> · približne</string>
+    <string name="lenses_cal_uncalibrated"> · nekalibrované</string>
+    <string name="lenses_equiv_format">≈ %1$.0f mm ekv.%2$s%3$s</string>
+    <string name="lenses_name_and_sensor">Názov a snímač</string>
+    <string name="lenses_exposure_preview">Náhľad expozície</string>
+    <string name="lenses_exposure_preview_physical">1.0× (fyzikálne)</string>
+    <string name="lenses_measure_again">Zmerať znova</string>
+    <string name="lenses_measure_closest">Zmerať najbližšie zaostrenie</string>
+    <string name="lenses_reset_measurement">Zrušiť meranie</string>
+    <string name="lenses_closest_focus">Najbližšie zaostrenie</string>
+    <string name="lenses_sensor_value">Snímač: %1$s</string>
+    <string name="lenses_use_sensor_value">Hodnota snímača (%1$s)</string>
+    <string name="lenses_edit_title">Upraviť objektív</string>
+    <string name="lenses_button_name_label">Názov na tlačidle</string>
+    <string name="lenses_button_name_placeholder">napr. 3x</string>
+    <string name="lenses_sensor_label">Snímač</string>
+    <string name="lenses_sensor_unavailable">ID %1$s · nedostupný</string>
+    <string name="lenses_scan_results_title">Nájdené snímače</string>
+    <string name="lenses_scan_results_subtitle">ID 0–99 · nájdené: %1$d</string>
+    <string name="lenses_scan_legend_pick">PRIAMO = vždy tento snímač. AUTO = telefón môže objektívy prepínať sám. Uprednostnite PRIAMO. Ťuknutím snímač použijete.</string>
+    <string name="lenses_scan_legend_add">PRIAMO = vždy tento snímač. AUTO = telefón môže objektívy prepínať sám. Uprednostnite PRIAMO. Ťuknutím snímač pridáte.</string>
+    <string name="lenses_scan_back">ZADNÉ</string>
+    <string name="lenses_scan_front">PREDNÉ</string>
+    <string name="lenses_scan_focal_format">%1$.1f mm · ≈ %2$.0f mm ekv.</string>
+    <string name="lenses_scan_no_raw">bez RAW</string>
+    <string name="lenses_scan_focus_format">zaostrenie %1$s</string>
+    <string name="lenses_scan_fixed_focus">pevné zaostrenie</string>
+    <string name="lenses_scan_via_camera">cez kameru %1$s</string>
+    <string name="lenses_scan_hidden">skrytý</string>
+    <string name="lenses_scan_in_use">používa sa</string>
+    <string name="lenses_scan_tag_direct">PRIAMO</string>
+
+    <string name="calibration_closest_title">Najbližšie zaostrenie · %1$s</string>
+    <string name="calibration_point_title">Bod %1$d: %2$s · %3$s</string>
+    <string name="calibration_closest_word">najbližšie zaostrenie</string>
+    <string name="calibration_closest_word_cap">Najbližšie zaostrenie</string>
+    <string name="calibration_closest_instruction">Otočte krúžok lupy 1:1 na najbližší bod, ktorý je ešte ostrý, a zmerajte vzdialenosť od objektívu k objektu.</string>
+    <string name="calibration_target_instruction">Položte cieľ %1$s od objektívu. Presuňte nad neho lupu, potom ťuknite do nej alebo otočte krúžok. Ak je skutočná vzdialenosť iná, upravte číslo dole.</string>
+    <string name="calibration_phone_says">Telefón hlási</string>
+    <string name="calibration_measured">Namerané</string>
+    <string name="calibration_save_point">Uložiť bod</string>
+    <string name="calibration_summary_title">Kalibrácia · %1$s</string>
+    <string name="calibration_summary_real">Skutočné</string>
+    <string name="calibration_summary_phone_said">Telefón hlásil</string>
+    <string name="calibration_summary_skipped">preskočené</string>
+    <string name="calibration_summary_new_min">Najbližšie zaostrenie sa nastaví na %1$s (koniec krúžku pri kvietku). Uložením sa nahradí doterajšia kalibrácia tohto objektívu.</string>
+    <string name="calibration_summary_keep_min">Najbližšie zaostrenie sa nezmení. Uložením sa nahradí doterajšia kalibrácia tohto objektívu.</string>
+
+    <!-- General Tab -->
+    <string name="general_section_screen">OBRAZOVKA</string>
+    <string name="general_brightness_locked_desc">Pevný jas</string>
+    <string name="general_brightness_min_desc">Len minimálny jas</string>
+    <string name="general_brightness_title">Min. jas obrazovky</string>
+    <string name="general_brightness_off_auto">Vyp. (auto)</string>
+    <string name="general_brightness_state_locked">Stále tento jas</string>
+    <string name="general_brightness_state_dark_only">Minimum len v tme, cez deň automaticky</string>
+    <string name="general_idle_title">Stlmiť a uspať po</string>
+    <string name="general_text_size_title">Veľkosť písma</string>
+    <string name="general_text_size_normal">Normálne</string>
+    <string name="general_text_size_large">Veľké</string>
+    <string name="general_rotation_title">Otáčanie obrazovky</string>
+    <string name="general_rotation_auto">Auto</string>
+    <string name="general_rotation_portrait">Na výšku</string>
+    <string name="general_rotation_landscape">Na šírku</string>
+    <string name="general_feedback_title">Zvuk a vibrácie</string>
+    <string name="general_feedback_summary">zapnuté %1$d zo 4</string>
+    <string name="general_feedback_control_title">Vibrácie ovládania</string>
+    <string name="general_feedback_control_subtitle">Vibruje pri nastavovaní ovládacích prvkov</string>
+    <string name="general_feedback_ring_title">Vibrácie krúžku zaostrenia</string>
+    <string name="general_feedback_ring_subtitle">Jemné ťuknutie na koncoch krúžku</string>
+    <string name="general_feedback_shutter_title">Zvuk uzávierky</string>
+    <string name="general_feedback_shutter_subtitle">Cvaknutie pri fotení</string>
+    <string name="general_feedback_blink_title">Bliknutie pri fotení</string>
+    <string name="general_feedback_blink_subtitle">Obrazovka pri fotení blikne načierno</string>
+
+    <string name="general_low_light_title">Skratka v tme</string>
+    <string name="general_low_light_switch_title">Zapnúť skratku</string>
+    <string name="general_low_light_switch_subtitle">V tme ukáže tlačidlo na inú appku na fotenie</string>
+    <string name="general_low_light_below_ev">Ukázať pod</string>
+    <string name="general_low_light_auto_iso">V plnom Auto ukázať od</string>
+    <string name="general_low_light_delay">Oneskorenie</string>
+
+    <string name="general_shake_title">Varovanie pred rozmazaním</string>
+    <string name="general_shake_enable">Zapnúť varovanie</string>
+    <string name="general_shake_tolerance">Tolerancia</string>
+    <string name="general_shake_strict">Prísne</string>
+    <string name="general_shake_lenient">Benevolentne</string>
+    <string name="general_shake_tol_minus_2">Prísne −1 EV</string>
+    <string name="general_shake_tol_0">Normálne</string>
+    <string name="general_shake_tol_plus_2">Benevolentne +1 EV</string>
+    <string name="general_shake_manual_title">Aj pri ručnom čase</string>
+    <string name="general_shake_manual_subtitle">Varovať aj pri ručne nastavenom S alebo zamknutej expozícii</string>
+
+    <string name="general_exposure_warning_title">Varovanie expozície</string>
+    <string name="general_exposure_warning_beyond">Varovať nad</string>
+    <string name="general_exposure_preview_title">Simulovať expozíciu v náhľade</string>
+    <string name="general_exposure_preview_subtitle">Stmaví alebo zosvetlí hľadáčik a lupu podľa fotky</string>
+
+    <string name="general_vignetting_section">Vinetácia</string>
+    <string name="general_vignetting_switch_title">Korekcia vinetácie</string>
+    <string name="general_vignetting_switch_subtitle">Zosvetlí tmavé rohy len v hľadáčiku</string>
+
+    <string name="general_help_title">Návod</string>
+    <string name="general_logs_title">Záznamy</string>
+    <string name="logs_last_capture_header">POSLEDNÁ KONTROLA SNÍMKY</string>
+    <string name="logs_log_header">DIAGNOSTICKÝ ZÁZNAM</string>
+    <string name="logs_share_chooser">Zdieľať diagnostický záznam</string>
+    <string name="about_version_format">%1$s · verzia %2$s</string>
+    <string name="about_license_format">Otvorený zdrojový kód · licencia %1$s</string>
+    <string name="about_installed_format">nainštalované %1$s</string>
+
+    <!-- Contextual Help Popups ("?") -->
+    <string name="guide_search_placeholder">Hľadať v návode</string>
+    <string name="guide_search_clear">Vymazať hľadanie</string>
+    <string name="guide_search_no_results">Nič sa nenašlo. Skúste iné slovo.</string>
+    <string name="help_limits">Nastavuje automatické limity pre zvolený objektív: čas nebude dlhší ako Najdlhší čas a ISO nepôjde nad Max. auto ISO. Všetky limity vrátite na Auto v ponuke ⋮ ktorejkoľvek predvoľby cez Všetky limity na Auto.</string>
+    <string name="help_profiles">Uložená sada limitov ISO a času pre všetky objektívy. Načítať profil použije, v ponuke ⋮ ho upravíte, zdieľate, exportujete alebo vymažete.</string>
+    <string name="help_exposure_offset">Posunie automatickú expozíciu svetlejšie (+) alebo tmavšie (−) pre všetky objektívy, ak telefón stále meria príliš svetlo alebo tmavo. Ručne nastavené ISO a čas to neovplyvní.</string>
+    <string name="help_timer">Nastaví vlastné oneskorenie (1–60 s) pre tlačidlo samospúšte vedľa blesku. Ťukanie na samospúšť prepína Vyp. → vlastné → 2 s → 5 s → 10 s. Funguje s jednou snímkou, AEB, sériou aj bracketingom zaostrenia.</string>
+    <string name="help_timelapse">Automaticky fotí RAW DNG v nastavenom intervale. Zaostrenie a expozícia zostanú zamknuté ako na začiatku. Skončí po uplynutí trvania alebo keď sa úložisko zaplní na 95 %.</string>
+    <string name="help_idle">Ak sa obrazovky toľko nedotknete, stlmí sa a o 30 s neskôr kamera zaspí, aby šetrila batériu. Prebudíte ju ťuknutím alebo tlačidlom hlasitosti. Prebiehajúce fotenie, samospúšť ani časozber sa nikdy neprerušia.</string>
+    <string name="help_screen_rotation">Určuje, ako sa otáčajú tlačidlá a ponuky. Auto sleduje telefón; Na výšku alebo Na šírku drží ovládanie pevne (Na šírku sa stále otočí o 180°). Uložené fotky DNG majú vždy správnu orientáciu podľa snímača polohy, bez ohľadu na toto nastavenie.</string>
+    <string name="help_brightness">Ťuknutím na zámok zvolíte, ako sa jas správa:\n• Zamknuté: stále tento jas.\n• Odomknuté: v tme aspoň tento jas, cez deň funguje automatický jas normálne.</string>
+    <string name="help_low_light">V tme ukáže v hľadáčiku tlačidlo na otvorenie inej appky na fotenie (napríklad nočného režimu telefónu). Objaví sa po oneskorení, keď expozícia klesne pod prah EV, alebo v plnom Auto, keď ISO dosiahne zvolenú hodnotu.</string>
+    <string name="help_shake">Keď je čas na ostrú fotku z ruky príliš dlhý, ukáže v hľadáčiku červenú ikonu (podľa ohniskovej vzdialenosti a OIS). Ťuknutím na ikonu prepnete na bezpečnejšiu predvoľbu alebo plné Auto.</string>
+    <string name="help_exposure_warning">Hodnota EV sčervenie, keď bude fotka tmavšia alebo svetlejšia, ako kamera nameria, o viac než tento prah (napríklad pre limity alebo ručné nastavenie). So zapnutou simuláciou sa hľadáčik a lupa 1:1 stmavia alebo zosvetlia podľa výsledku.</string>
+    <string name="help_vignetting">Ovplyvňuje jas rohov len v hľadáčiku:\n• Vyp.: ukáže prirodzene tmavé rohy, ako ich vidí snímač.\n• Zap.: zosvetlí tmavé rohy v náhľade.\nSúbory DNG sa zvyčajne ukladajú bez korekcie tak či tak a opravia sa až v editore.</string>
+    <string name="help_backup">Celá záloha uloží do jedného súboru všetky nastavenia, objektívy, limity, predvoľby a profily. Načítať sa dá celá záloha aj zdieľaný profil limitov. Kalibrácie vzdialeností objektívov sa obnovia len na rovnakom modeli telefónu.</string>
+    <string name="help_lenses">Prepínačom objektív v hľadáčiku zobrazíte alebo skryjete. Ťuknutím na objektív rozbalíte jeho možnosti: premenovanie alebo zmena snímača, najbližšie zaostrenie, kalibrácia skutočných vzdialeností v lupe 1:1 a jas náhľadu expozície.</string>
+    <string name="help_exposure_preview">Určuje, ako silno sa hľadáčik stmaví pri podexponovaných snímkach tohto objektívu. 1.0× zodpovedá fyzike; zvýšte, ak vám uložené DNG vychádzajú tmavšie ako náhľad. Hodnotu meníte posuvníkom.</string>
+
+    <!-- User Guide (Help Tab) -->
+    <string name="guide_what_title">Čo DNG Camera robí</string>
+    <string name="guide_what_body">Ukladá RAW fotky (.dng) z jednej snímky priamo zo snímača, bez skladania viacerých snímok, odšumenia a doostrovania. Fotky sú v DCIM/DNG Camera.\n\nDNG nemá pevný vzhľad: farby a kontrast závisia od appky, ktorá ho otvorí, takže tá istá fotka môže vyzerať inak v galérii a v Lightroome.</string>
+
+    <string name="guide_focus_title">Zaostrenie a expozícia</string>
+    <string name="guide_focus_body">• Ťuknutie do hľadáčika: zaostrí na to miesto a zostane tam. Expozícia sa meria tiež tam, ak nie je zamknutá alebo nastavená ručne.\n• Podržanie v hľadáčiku: zaostrí a zamkne zaostrenie, expozíciu aj vyváženie bielej (AE/AF ZÁMOK).\n• AUTO: zruší všetky zámky a ručné hodnoty a vráti plynulé automatické zaostrovanie.\n\nFarby krúžku (rovnaké pre krúžok zaostrenia aj lupu 1:1):\n• Biela: hľadá zaostrenie\n• Zelená: zaostrené\n• Oranžová: zamknuté podržaním alebo zaostrené ručne krúžkom\n• Červená: zaostrenie zlyhalo alebo je krúžok za najbližším zaostrením (na hladkých plochách normálne)</string>
+
+    <string name="guide_loupe_title">Lupa 1:1 a ručné zaostrenie</string>
+    <string name="guide_loupe_body">Ťuknutím na 1:1 vedľa spúšte zväčšíte časť obrazu (pri objektívoch s automatickým zaostrovaním).\n\n• Otáčanie krúžku okolo lupy: ručné zaostrenie. Jemné ťuknutie označuje konce rozsahu.\n• Ťuknutie do lupy: automaticky zaostrí na jej stred a zaostrenie podrží. Expozícia sa meria tiež tam, ak nie je zamknutá alebo ručná.\n• Podržanie a ťahanie lupy: presunie ju kamkoľvek v zábere.\n• Ťuknutie mimo lupu alebo znova na 1:1: zavrie ju. Zaostrenie zostane, kým neťuknete do hľadáčika alebo na AUTO.</string>
+
+    <string name="guide_iso_shutter_title">ISO a čas</string>
+    <string name="guide_iso_shutter_body">Ťuknutím na ISO alebo S otvoríte posuvník. Nastavením hodnotu zamknete, druhá zostane automatická v rámci limitov objektívu. Podržaním ISO alebo S ju vrátite na Auto. Ručné hodnoty zostanú uložené aj po reštarte appky, kým ich nezrušíte.\n\nKeď limity alebo ručné hodnoty obmedzujú expozíciu, údaj EV ukazuje rozdiel oproti nameranej expozícii (a sčervenie nad vaším prahom varovania).\n\nISO nikdy nepresiahne 3200, ani v Auto, ani ručne.</string>
+
+    <string name="guide_shutter_modes_title">Režimy spúšte</string>
+    <string name="guide_shutter_modes_body">Podržaním spúšte otvoríte koliesko režimov. Posuňte prst na režim a chvíľu počkajte, kým zavibruje (alebo pustite a ťuknite):\n• Stred: jedna snímka\n• Vpravo: AEB (3 snímky s rôznou expozíciou)\n• Vľavo: bracketing zaostrenia (3 snímky bližšie, na bode a ďalej; potrebuje automatické zaostrovanie)\n• Dole: séria (2 až 5 snímok)\n• Hore: časozber\n\nPočty a kroky sú v Nastavenia &gt; Režimy. Tlačidlá hlasitosti tiež fungujú ako spúšť.</string>
+
+    <string name="guide_timer_title">Samospúšť</string>
+    <string name="guide_timer_body">Ťukaním na ikonu samospúšte vedľa blesku prepínate Vyp. → vlastné → 2 s → 5 s → 10 s. Podržaním ju vypnete. Funguje s jednou snímkou, AEB, sériou aj bracketingom zaostrenia (časozber ju ignoruje). Ťuknutím na spúšť počas odpočtu fotenie zrušíte.\n\nVlastné oneskorenie (1–60 s), pípanie a blikanie LED nastavíte v Nastavenia &gt; Režimy. Po reštarte appky je samospúšť vypnutá.</string>
+
+    <string name="guide_flash_title">Blesk a svietidlo</string>
+    <string name="guide_flash_body">Ťukaním na ikonu blesku prepínate Vyp. → Zap. → Svietidlo (označené F). Zap. blysne pri každej fotke, svietidlo svieti stále. Podržaním rovno zapnete svietidlo, a ak už svieti, vypnete ho.</string>
+
+    <string name="guide_limits_title">Limity a posun expozície</string>
+    <string name="guide_limits_body">Nastavenia &gt; Expozícia &gt; Limity nastavujú pre každý objektív dve hranice automatiky:\n• Max. auto ISO: najvyššie ISO, ktoré smie automatická expozícia použiť.\n• Najdlhší čas: limit proti rozmazaniu. Automatika zostane pri tomto čase alebo kratšom a namiesto toho zvýši ISO až po Max. auto ISO.\n\nLimity platia len pre automatickú expozíciu; ručné ISO alebo S ich môžu prekročiť.\n\nPosun automatickej expozície zosvetlí (+) alebo stmaví (−) automatiku na všetkých objektívoch, ak telefón stále meria príliš tmavo alebo svetlo.</string>
+
+    <string name="guide_presets_title">Predvoľby, profily a záloha</string>
+    <string name="guide_presets_body">• Predvoľby 1–6 (navrchu Nastavení): jedno ťuknutie použije uložené limity všetkých objektívov. Podržaním a ťahaním dlaždice preusporiadate. V ponuke ⋮ predvoľbu premenujete, uložíte do nej aktuálne limity alebo vrátite všetky limity na Auto; ťuknutie na prázdnu predvoľbu otvorí túto ponuku tiež. Ťuknutím na názov aktívnej predvoľby v hľadáčiku rýchlo prepnete predvoľbu.\n• Profily limitov (Nastavenia &gt; Expozícia): pomenovaná knižnica limitov, ktoré môžete upraviť, zdieľať alebo exportovať do súboru.\n• Záloha (Nastavenia &gt; Všeobecné &gt; Záloha): uloží alebo zdieľa všetky nastavenia, objektívy, predvoľby a profily. Načítať (alebo Načítať súbor v profiloch) prijme celé zálohy aj zdieľané profily.</string>
+
+    <string name="guide_lenses_what_title">Objektívy: na čo je táto karta</string>
+    <string name="guide_lenses_what_body">Telefóny často skrývajú ďalšie snímače alebo na blízko potichu prepnú na výrez z hlavného snímača. Táto karta určuje presný snímač za každým tlačidlom objektívu.\n\nPri prvom spustení DNG Camera objektívy nastaví sama, takže zvyčajne netreba nič meniť.</string>
+
+    <string name="guide_lenses_how_title">Objektívy: ako s nimi pracovať</string>
+    <string name="guide_lenses_how_body">• Prepínač: zobrazí alebo skryje objektív v hľadáčiku.\n• Ťuknutím na objektív ho rozbalíte:\n  – Názov a snímač: premenovanie tlačidla, zmena snímača alebo odstránenie objektívu.\n  – Najbližšie zaostrenie (objektívy s AF): ako blízko môže zaostriť AF aj krúžok 1:1. Telefóny často hlásia opatrné minimum; vyskúšajte bližšie zaostrenie, ak je ostré, alebo ťuknite na Hodnota snímača a vrátite pôvodnú.\n  – Zmerať najbližšie zaostrenie / Zmerať znova (objektívy s AF): zmeria najbližší ostrý bod a voliteľne ciele (30 cm, 1 m, 5 m), aby lupa 1:1 ukazovala skutočné vzdialenosti. Každý krok sa dá preskočiť; Zrušiť meranie vráti hodnoty telefónu.\n  – Náhľad expozície: sila stmavenia náhľadu pre tento objektív (1.0× je fyzikálne).\n• Hľadať snímače: zoznam dostupných snímačov vrátane skrytých. Uprednostnite PRIAMO (vždy ten snímač) pred AUTO (telefón môže prepínať).\n• + Pridať podľa ID: ručne pridá snímač, ktorý hľadanie nenašlo.\n• Obnoviť automatické nastavenie: zahodí vaše zmeny objektívov.\n\nV lupe ~ znamená odhad výrobcu a ≈ len hrubý údaj.</string>
+
+    <string name="guide_timelapse_title">Časozber</string>
+    <string name="guide_timelapse_body">Fotí RAW v nastavenom intervale so zaostrením a expozíciou zamknutými na začiatku. Interval a najdlhšie trvanie nastavíte v Nastavenia &gt; Režimy.\n\nPo 10 s obrazovka sčernie, aby šetrila batériu, a ukazuje stav batérie a čas (ťuknutím ju prebudíte). Stlačením spúšte časozber zastavíte, inak skončí sám pri zaplnení úložiska na 95 %.</string>
+
+    <string name="guide_general_title">Všeobecné nastavenia</string>
+    <string name="guide_general_body">• Min. jas obrazovky: zamknuté drží pevný jas; odomknuté dodrží minimum len v tme a cez deň použije automatický jas.\n• Stlmiť a uspať po: bez dotyku stlmí obrazovku a o 30 s neskôr uspí kameru (prebudíte ťuknutím alebo tlačidlom hlasitosti). Nikdy nepreruší fotenie, samospúšť ani časozber.\n• Language, Veľkosť písma a Otáčanie obrazovky: jazyk appky, veľkosť textu (Normálne/Veľké) a pevná orientácia ovládania (uložené DNG majú vždy orientáciu podľa snímača polohy).\n• Zvuk a vibrácie: vibrácie tlačidiel a posuvníkov, ťukanie krúžku zaostrenia, cvaknutie uzávierky a bliknutie pri fotení zapnete každé zvlášť.\n• Skratka v tme: po oneskorení v tme ukáže tlačidlo na inú appku na fotenie (pod prahom EV alebo nad zvoleným ISO v plnom Auto).\n• Varovanie pred rozmazaním: červená ikona upozorní na čas príliš dlhý na fotenie z ruky; ťuknutím vyberiete bezpečnejšiu predvoľbu alebo Auto.\n• Varovanie expozície: EV sčervenie nad vaším prahom; voliteľná simulácia expozície v náhľade prispôsobí jas hľadáčika a lupy fotke.\n• Vinetácia: zosvetlenie rohov len v náhľade (DNG zostáva na väčšine telefónov bez korekcie).\n• Záloha, Návod a Záznamy sú na konci karty Všeobecné.</string>
+
+    <string name="guide_viewer_title">Kontrola a úprava fotiek</string>
+    <string name="guide_viewer_body">Ťuknutím na miniatúru zobrazíte poslednú fotku, potiahnutím doľava alebo doprava listujete fotkami z tohto spustenia. Ťuknutím alebo dvojitým ťuknutím priblížite na ~100 % a späť, prípadne roztiahnite prstami a ťahajte.\n\nZdieľať otvorí DNG v Lightroome alebo inom editore, ikona kamery vráti hľadáčik. Ak appku opustíte na viac ako minútu, vráti sa automaticky na kameru.\n\nTento náhľad slúži na kontrolu zaostrenia a expozície, farby sa môžu líšiť od editora. Prvý náhľad môže chvíľu trvať; ďalšie sa pripravujú na pozadí (okrem časozberu) a pri zatvorení appky sa vymažú, vaše DNG zostanú.</string>
+
+    <string name="guide_troubleshooting_title">Niečo nefunguje?</string>
+    <string name="guide_troubleshooting_body">Otvorte Nastavenia &gt; Všeobecné &gt; Záznamy a ťuknutím na Zdieľať pošlite diagnostický záznam. Ak náhľad zamrzne, appka kameru reštartuje sama.</string>
+
+    <!-- Messages from the camera -->
+    <string name="error_previous_crash">Predchádzajúci pád: %1$s</string>
+    <string name="error_camera_detection">Zisťovanie kamier zlyhalo: %1$s</string>
+    <string name="error_camera_not_responding">Kamera prestala odpovedať. Otvorte appku znova.</string>
+    <string name="error_lens_hidden">%1$s v tomto telefóne nedáva obraz, preto sa skryl. Znova ho zapnete v Nastavenia &gt; Objektívy.</string>
+    <string name="error_camera_open">Kameru sa nepodarilo otvoriť: %1$s</string>
+    <string name="error_camera">Chyba kamery: %1$s</string>
+    <string name="error_preview_setup">Náhľad sa nepodarilo pripraviť.</string>
+    <string name="error_focus_bracketing_af">Bracketing zaostrenia potrebuje objektív s automatickým zaostrovaním.</string>
+    <string name="error_storage_full">Málo miesta (dosiahnutý bezpečnostný limit 95 %).</string>
+    <string name="error_timelapse_storage">Časozber sa zastavil: dosiahnutý bezpečnostný limit úložiska 95 %.</string>
+    <string name="error_raw_capture">Snímanie RAW zlyhalo.</string>
+    <string name="error_shutter">Chyba spúšte: %1$s</string>
+    <string name="error_dng_save">Uloženie DNG zlyhalo: %1$s</string>
+    <string name="calibration_error_no_points">Uložte aspoň jeden bod.</string>
+    <string name="calibration_error_inconsistent">Body k sebe nesedia: bližšia vzdialenosť musí mať vyššiu hodnotu telefónu. Kalibráciu zopakujte.</string>
+    <string name="backup_restored">Záloha obnovená.</string>
+    <string name="backup_restored_other_phone">Záloha obnovená. Pochádza z %1$s, preto sa kalibrácie objektívov neobnovili: objektívy v tomto telefóne kalibrujte znova.</string>
+    <string name="import_not_dng_camera_file">Toto nie je profil limitov ani záloha z DNG Camera.</string>
+    <string name="import_unreadable">Súbor sa nedá prečítať: %1$s</string>
+</resources>

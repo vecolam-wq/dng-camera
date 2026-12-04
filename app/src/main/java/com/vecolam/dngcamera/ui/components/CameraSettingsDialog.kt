@@ -1,5 +1,9 @@
 package com.vecolam.dngcamera.ui.components
 
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import com.vecolam.dngcamera.data.AppLanguage
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1024,7 +1028,7 @@ private fun LimitSliderCard(
 class ProfileIo(
     val exportLimitsProfile: (String) -> String? = { null },
     val exportBackup: () -> String = { "" },
-    val parseImport: (String) -> ImportedFile = { ImportedFile.Invalid("Not available") },
+    val parseImport: (String) -> ImportedFile = { ImportedFile.Invalid(null) },
     val addImportedLimitsProfile: (LimitsProfile, String) -> Unit = { _, _ -> },
     val restoreBackup: (ImportedFile.BackupFile) -> String = { "Backup restored." }
 )
@@ -1123,7 +1127,10 @@ private fun ProfilesTab(
                 }
             }
             is ImportedFile.BackupFile -> action = ProfileAction.ConfirmRestore(parsed)
-            is ImportedFile.Invalid -> action = ProfileAction.Message(context.getString(R.string.backup_import_failed_title), parsed.reason)
+            is ImportedFile.Invalid -> action = ProfileAction.Message(
+                context.getString(R.string.backup_import_failed_title),
+                parsed.readError?.let { context.getString(R.string.import_unreadable, it) } ?: context.getString(R.string.import_not_dng_camera_file)
+            )
         }
     }
 
@@ -1846,6 +1853,9 @@ private fun ColumnScope.GeneralTab(
     )
 
     Spacer(modifier = Modifier.height(8.dp))
+    LanguageCard()
+
+    Spacer(modifier = Modifier.height(8.dp))
     SettingsCard(verticalPadding = 10.dp) {
         Text(stringResource(R.string.general_text_size_title), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(8.dp))
@@ -2004,6 +2014,66 @@ private fun ColumnScope.GeneralTab(
 
     Spacer(modifier = Modifier.height(16.dp))
     AppInfoFooter(modifier = Modifier.align(Alignment.CenterHorizontally))
+}
+
+/**
+ * App language. The title stays "Language" in English in every language, so anyone can find it again.
+ * Picking a language recreates the activity; the settings stay open on the same tab.
+ */
+@Composable
+private fun LanguageCard() {
+    val context = LocalContext.current
+    val current = remember { AppLanguage.get(context) }
+    var expanded by remember { mutableStateOf(false) }
+    SettingsCard(verticalPadding = 10.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { expanded = true }
+                .padding(vertical = 4.dp)
+        ) {
+            Text("Language", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(AppLanguage.displayName(current), color = RawAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = RawAmber, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    modifier = Modifier.heightIn(max = 280.dp).background(Color(0xFF202026))
+                ) {
+                    AppLanguage.SUPPORTED.forEach { (code, name) ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    name,
+                                    color = if (code == current) RawAmber else Color.White,
+                                    fontWeight = if (code == current) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            onClick = {
+                                expanded = false
+                                if (code != current) {
+                                    AppLanguage.set(context, code)
+                                    (context.findActivity())?.recreate()
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Version, author and a link to the project on GitHub. */

@@ -1,15 +1,15 @@
 <resources>
     <!-- App & Permissions -->
-    <string name="app_name">DNG Camera</string>
+    <string name="app_name" translatable="false">DNG Camera</string>
     <string name="camera_permission_required">DNG Camera requires camera permission to capture RAW sensor photos.</string>
     <string name="camera_permission_rationale">Without camera permission, the viewfinder and DNG RAW capture cannot operate.</string>
     <string name="grant_permission">Grant Camera Permission</string>
     <string name="shutter_button_desc">Capture RAW DNG Photo</string>
     <string name="switch_camera_desc">Switch Camera Sensor</string>
     <string name="ae_lock_badge">AE/AF LOCK</string>
-    <string name="lens_ultra_wide">UW</string>
-    <string name="lens_wide">1x</string>
-    <string name="lens_telephoto">3x</string>
+    <string name="lens_ultra_wide" translatable="false">UW</string>
+    <string name="lens_wide" translatable="false">1x</string>
+    <string name="lens_telephoto" translatable="false">3x</string>
     <string name="lens_front">Selfie</string>
     <string name="dng_saved_format">Saved: %1$s (%2$s)</string>
     <string name="no_raw_cameras_found">No camera sensors supporting RAW_SENSOR were found on this device.</string>
@@ -49,12 +49,12 @@
     <string name="mode_exposure_bracketing">Exposure bracketing</string>
     <string name="mode_focus_bracketing">Focus bracketing</string>
     <string name="mode_timelapse">Timelapse</string>
-    <string name="viewfinder_iso_label">ISO</string>
-    <string name="viewfinder_iso_value">ISO %1$d</string>
-    <string name="viewfinder_iso_empty">ISO --</string>
-    <string name="viewfinder_shutter_label">S</string>
-    <string name="viewfinder_auto_button">AUTO</string>
-    <string name="viewfinder_loupe_button">1:1</string>
+    <string name="viewfinder_iso_label" translatable="false">ISO</string>
+    <string name="viewfinder_iso_value" translatable="false">ISO %1$d</string>
+    <string name="viewfinder_iso_empty" translatable="false">ISO --</string>
+    <string name="viewfinder_shutter_label" translatable="false">S</string>
+    <string name="viewfinder_auto_button" translatable="false">AUTO</string>
+    <string name="viewfinder_loupe_button" translatable="false">1:1</string>
     <string name="viewfinder_iso_lock_desc">ISO Lock</string>
     <string name="viewfinder_shutter_lock_desc">Shutter Lock</string>
     <string name="viewfinder_shake_warning_desc">Shutter speed is slow for handheld shooting; tap for a safer preset</string>
@@ -133,7 +133,7 @@
     <string name="exposure_limits_title">Limits</string>
     <string name="exposure_max_auto_iso">Max auto ISO</string>
     <string name="exposure_slowest_shutter">Slowest shutter</string>
-    <string name="exposure_auto_on">AUTO ●</string>
+    <string name="exposure_auto_on" translatable="false">AUTO ●</string>
     <string name="exposure_auto_reset">Reset to AUTO</string>
     <string name="exposure_profiles_title">Limit profiles</string>
     <string name="exposure_profiles_saved_count">%1$d saved</string>
@@ -274,14 +274,14 @@
     <string name="lenses_scan_back">BACK</string>
     <string name="lenses_scan_front">FRONT</string>
     <string name="lenses_scan_focal_format">%1$.1f mm · ≈ %2$.0f mm equiv.</string>
-    <string name="lenses_scan_raw_format">RAW %1$d×%2$d</string>
+    <string name="lenses_scan_raw_format" translatable="false">RAW %1$d×%2$d</string>
     <string name="lenses_scan_no_raw">no RAW</string>
     <string name="lenses_scan_focus_format">focus %1$s</string>
     <string name="lenses_scan_fixed_focus">fixed focus</string>
     <string name="lenses_scan_via_camera">via camera %1$s</string>
     <string name="lenses_scan_hidden">hidden</string>
     <string name="lenses_scan_in_use">in use</string>
-    <string name="lenses_scan_tag_auto">AUTO</string>
+    <string name="lenses_scan_tag_auto" translatable="false">AUTO</string>
     <string name="lenses_scan_tag_direct">DIRECT</string>
 
     <string name="calibration_closest_title">Closest focus · %1$s</string>
@@ -340,9 +340,9 @@
     <string name="general_shake_strict">Strict</string>
     <string name="general_shake_lenient">Lenient</string>
     <string name="general_shake_tol_minus_2">Strict −1 EV</string>
-    <string name="general_shake_tol_minus_1">−½ EV</string>
+    <string name="general_shake_tol_minus_1" translatable="false">−½ EV</string>
     <string name="general_shake_tol_0">Normal</string>
-    <string name="general_shake_tol_plus_1">+½ EV</string>
+    <string name="general_shake_tol_plus_1" translatable="false">+½ EV</string>
     <string name="general_shake_tol_plus_2">Lenient +1 EV</string>
     <string name="general_shake_manual_title">Include manual shutter</string>
     <string name="general_shake_manual_subtitle">Warn even with manual S or locked exposure</string>
@@ -362,7 +362,7 @@
     <string name="logs_log_header">DIAGNOSTIC LOG</string>
     <string name="logs_share_chooser">Share Diagnostics Log</string>
     <string name="about_version_format">%1$s · version %2$s</string>
-    <string name="about_copyright_format">© %1$s %2$s</string>
+    <string name="about_copyright_format" translatable="false">© %1$s %2$s</string>
     <string name="about_license_format">Open source · %1$s license</string>
     <string name="about_installed_format">installed %1$s</string>
 
@@ -431,4 +431,25 @@
 
     <string name="guide_troubleshooting_title">Something does not work?</string>
     <string name="guide_troubleshooting_body">Open Settings &gt; General &gt; Logs and tap Share to send the diagnostic log. If the preview freezes, the app automatically restarts the camera.</string>
+
+    <!-- Messages from the camera -->
+    <string name="error_previous_crash">Previous crash: %1$s</string>
+    <string name="error_camera_detection">Camera detection failed: %1$s</string>
+    <string name="error_camera_not_responding">The camera stopped responding. Reopen the app.</string>
+    <string name="error_lens_hidden">%1$s gives no image on this phone and was hidden. You can turn it on again in Settings &gt; Lenses.</string>
+    <string name="error_camera_open">Could not open the camera: %1$s</string>
+    <string name="error_camera">Camera error: %1$s</string>
+    <string name="error_preview_setup">Preview setup failed.</string>
+    <string name="error_focus_bracketing_af">Focus bracketing needs a lens with autofocus.</string>
+    <string name="error_storage_full">Not enough storage (95 % safety limit reached).</string>
+    <string name="error_timelapse_storage">Timelapse stopped: 95 % storage safety limit reached.</string>
+    <string name="error_raw_capture">RAW capture failed.</string>
+    <string name="error_shutter">Shutter error: %1$s</string>
+    <string name="error_dng_save">Saving the DNG failed: %1$s</string>
+    <string name="calibration_error_no_points">Save at least one point.</string>
+    <string name="calibration_error_inconsistent">The points don\'t fit together: a nearer distance must give a higher phone value. Redo the calibration.</string>
+    <string name="backup_restored">Backup restored.</string>
+    <string name="backup_restored_other_phone">Backup restored. It comes from %1$s, so lens calibrations were not restored: calibrate the lenses on this phone again.</string>
+    <string name="import_not_dng_camera_file">This is not a DNG Camera limit profile or backup file.</string>
+    <string name="import_unreadable">The file can\'t be read: %1$s</string>
 </resources>

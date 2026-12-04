@@ -23,6 +23,11 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var cameraViewModel: CameraViewModel
 
+    // Texts in the language chosen in the app (English by default), not the phone's
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.vecolam.dngcamera.data.AppLanguage.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Before settings are read for the first time: move them from under the app's original name

@@ -1,5 +1,6 @@
 package com.vecolam.dngcamera.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -544,7 +545,8 @@ private fun CameraContent(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showSettingsDialog by remember { mutableStateOf(false) }
+    // Saveable: the settings stay open when the activity is recreated after a language change
+    var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
     // Touches in the settings go to another window; while they are open, dimming is postponed
     LaunchedEffect(showSettingsDialog) {
         while (showSettingsDialog) {

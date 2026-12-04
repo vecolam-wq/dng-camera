@@ -1,5 +1,7 @@
 package com.vecolam.dngcamera.camera
 
+import com.vecolam.dngcamera.R
+import com.vecolam.dngcamera.data.AppLanguage
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.ImageFormat
@@ -77,6 +79,10 @@ class Camera2RawController(
     private val preferences: CameraPreferences,
     private val dngStorageService: DngStorageService
 ) {
+
+    /** A text for the user in the app's language (Settings > General > Language). */
+    private fun text(id: Int, vararg args: Any): String = AppLanguage.wrap(context).getString(id, *args)
+
     companion object {
         private const val TAG = "Camera2RawController"
         private const val PREFS_SETTINGS = "camera_settings_prefs"
@@ -241,7 +247,7 @@ class Camera2RawController(
         if (crashPrefs.getBoolean("has_crashed_last_time", false)) {
             val errorMsg = crashPrefs.getString("last_crash_message", "Unknown error") ?: "Unknown crash event"
             crashPrefs.edit().putBoolean("has_crashed_last_time", false).apply()
-            _uiState.update { it.copy(errorMessage = "Previous crash: $errorMsg") }
+            _uiState.update { it.copy(errorMessage = text(R.string.error_previous_crash, errorMsg)) }
         }
 
         CameraDiagnostics.init(context)
@@ -394,8 +400,8 @@ class Camera2RawController(
             "Restored backup from ${backup.device ?: "unknown phone"}: ${backup.limitsProfiles.size} limits profiles" +
                 if (otherPhone) ", lens calibrations not restored (other phone model)" else ""
         )
-        return if (otherPhone) "Backup restored. It comes from ${backup.device}, so lens calibrations were not restored: calibrate the lenses on this phone again."
-        else "Backup restored."
+        return if (otherPhone) text(R.string.backup_restored_other_phone, backup.device ?: "")
+        else text(R.string.backup_restored)
     }
 
     private fun loadPresetFromPrefs(prefs: android.content.SharedPreferences, slot: Int, defaultName: String): QuickPreset {
@@ -884,7 +890,7 @@ class Camera2RawController(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error detecting cameras", e)
-            _uiState.update { it.copy(errorMessage = "Camera detection failed: ${e.message}") }
+            _uiState.update { it.copy(errorMessage = text(R.string.error_camera_detection, e.message ?: "")) }
         }
     }
 
@@ -1233,7 +1239,7 @@ class Camera2RawController(
         if (cameraReopenAttempts >= MAX_CAMERA_REOPEN_ATTEMPTS) {
             CameraDiagnostics.log("CAMERA_RECOVERY", "Giving up recovery after $cameraReopenAttempts attempts: $reason")
             if (fallBackToWorkingLens()) return
-            _uiState.update { it.copy(errorMessage = "The camera stopped responding. Reopen the app.") }
+            _uiState.update { it.copy(errorMessage = text(R.string.error_camera_not_responding)) }
             return
         }
         cameraReopenAttempts++
@@ -1257,7 +1263,7 @@ class Camera2RawController(
         val fallback = others.find { it.uniqueKey == lastWorkingLensKey } ?: others.firstOrNull() ?: return false
         CameraDiagnostics.log("CAMERA_RECOVERY", "Lens ${failed.label} (sensor ${failed.id}) gives no image: hidden, back to ${fallback.label}")
         cameraReopenAttempts = 0
-        pendingLensNotice = "${failed.label} gives no image on this phone and was hidden. You can turn it on again in Settings > Lenses."
+        pendingLensNotice = text(R.string.error_lens_hidden, failed.label)
         preferences.getLensEntries()?.let { entries ->
             preferences.setLensEntries(entries.map { if (it.key == failed.uniqueKey) it.copy(enabled = false) else it })
         }
@@ -1398,7 +1404,7 @@ class Camera2RawController(
 
         } catch (e: Exception) {
             Log.e(TAG, "Error opening camera ${lens.id}", e)
-            _uiState.update { it.copy(errorMessage = "Could not open the camera: ${e.message}") }
+            _uiState.update { it.copy(errorMessage = text(R.string.error_camera_open, e.message ?: "")) }
         }
     }
 
@@ -1440,7 +1446,7 @@ class Camera2RawController(
             }, backgroundHandler)
         } catch (e: Exception) {
             if (onFail != null) onFail()
-            else _uiState.update { it.copy(errorMessage = "Camera error: ${e.message}") }
+            else _uiState.update { it.copy(errorMessage = text(R.string.error_camera, e.message ?: "")) }
         }
     }
 
@@ -1511,7 +1517,7 @@ class Camera2RawController(
                 override fun onConfigureFailed(session: CameraCaptureSession) {
                     if (cameraDevice != camera) return
                     CameraDiagnostics.log("LENS_OPEN", "Stream configuration failed for ID ${lens.id}")
-                    _uiState.update { it.copy(errorMessage = "Preview setup failed.") }
+                    _uiState.update { it.copy(errorMessage = text(R.string.error_preview_setup)) }
                 }
             }, backgroundHandler)
         } catch (e: Exception) {
@@ -2702,11 +2708,11 @@ class Camera2RawController(
             r?.let { FocusCalPoint(reportedDpt = it.reportedDpt, realDpt = 100f / it.realCm, slot = slot) }
         }
         if (points.isEmpty()) {
-            fail("Save at least one point.")
+            fail(text(R.string.calibration_error_no_points))
             return
         }
         if (!LensConfig.isCalibrationConsistent(points)) {
-            fail("The points don't fit together: a nearer distance must give a higher phone value. Redo the calibration.")
+            fail(text(R.string.calibration_error_inconsistent))
             return
         }
         val entry = preferences.getLensEntries()?.find { it.key == session.lensKey } ?: return
@@ -2893,7 +2899,7 @@ class Camera2RawController(
 
     private fun takeFocusBracketingPictures(onShutterFeedback: () -> Unit) {
         if (!hasAutofocus) {
-            _uiState.update { it.copy(errorMessage = "Focus bracketing needs a lens with autofocus.") }
+            _uiState.update { it.copy(errorMessage = text(R.string.error_focus_bracketing_af)) }
             executeSingleRawCapture(onShutterFeedback)
             return
         }
@@ -3081,7 +3087,7 @@ class Camera2RawController(
         refreshStorageInfo()
         val state = _uiState.value
         if (state.timelapseSafeRemainingShots <= 5) {
-            _uiState.update { it.copy(errorMessage = "Not enough storage (95 % safety limit reached).") }
+            _uiState.update { it.copy(errorMessage = text(R.string.error_storage_full)) }
             return
         }
 
@@ -3125,7 +3131,7 @@ class Camera2RawController(
                     refreshStorageInfo()
                     if (_uiState.value.timelapseSafeRemainingShots <= 2) {
                         _uiState.update {
-                            it.copy(errorMessage = "Timelapse stopped: 95 % storage safety limit reached.")
+                            it.copy(errorMessage = text(R.string.error_timelapse_storage))
                         }
                         break
                     }
@@ -3414,7 +3420,7 @@ class Camera2RawController(
                         pendingStillImage = null
                         pendingCustomFileName = null
                     }
-                    _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = "RAW capture failed.") }
+                    _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = text(R.string.error_raw_capture)) }
                     stillCaptureDeferred?.complete(Unit)
                 }
             }, backgroundHandler)
@@ -3422,7 +3428,7 @@ class Camera2RawController(
         } catch (e: Exception) {
             Log.e(TAG, "Error capturing RAW", e)
             exposureCountdownJob?.cancel()
-            _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = "Shutter error: ${e.message}") }
+            _uiState.update { it.copy(isCapturing = false, exposureCountdownText = null, errorMessage = text(R.string.error_shutter, e.message ?: "")) }
             stillCaptureDeferred?.complete(Unit)
         }
     }
@@ -3476,7 +3482,7 @@ class Camera2RawController(
                 CameraDiagnostics.logDngSaveBenchmark(isSuccess = false, errorMessage = err.message)
                 _uiState.update {
                     it.copy(
-                        errorMessage = "Saving the DNG failed: ${err.message}",
+                        errorMessage = text(R.string.error_dng_save, err.message ?: ""),
                         isCapturing = false,
                         exposureCountdownText = null
                     )

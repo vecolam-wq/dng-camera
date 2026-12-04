@@ -22,7 +22,9 @@ class StringResourcesTest {
     fun noAppStringIsOverriddenByALibraryTranslation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val ids = R.string::class.java.fields.map { it.name to it.getInt(null) }
-        val translatedLocales = listOf("sk", "cs", "de", "fr", "es", "it", "pl", "hu", "pt", "ja")
+        // Locales the app does not ship: there every text must stay English
+        val shipped = com.vecolam.dngcamera.data.AppLanguage.SUPPORTED.map { it.first }
+        val translatedLocales = listOf("sk", "cs", "de", "fr", "es", "it", "pl", "hu", "pt", "ja").filter { it !in shipped }
         val problems = mutableListOf<String>()
         for (tag in translatedLocales) {
             val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }

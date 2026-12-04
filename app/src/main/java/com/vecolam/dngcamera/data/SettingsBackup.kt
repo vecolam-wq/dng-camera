@@ -14,7 +14,8 @@ sealed interface ImportedFile {
         /** Phone the backup was made on (manufacturer and model); null for older backups. */
         val device: String? = null
     ) : ImportedFile
-    data class Invalid(val reason: String) : ImportedFile
+    /** readError = null: a readable file that is not ours; otherwise why it could not be read. The UI words the message. */
+    data class Invalid(val readError: String?) : ImportedFile
 }
 
 /**
@@ -195,10 +196,10 @@ object SettingsBackup {
                         device = root.optString("device").takeIf { it.isNotBlank() }
                     )
                 }
-                else -> ImportedFile.Invalid("This is not a DNG Camera limit profile or backup file.")
+                else -> ImportedFile.Invalid(null)
             }
         } catch (e: Exception) {
-            ImportedFile.Invalid("The file can't be read: ${e.message}")
+            ImportedFile.Invalid(e.message ?: e.javaClass.simpleName)
         }
     }
 }
