@@ -1,5 +1,12 @@
 package com.vecolam.dngcamera.ui.components
 
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.DisposableEffect
 import android.content.Context
@@ -2073,43 +2080,102 @@ private fun ExposureOffsetCard(exposureCalibrationEv: Float, onChangeExposureCal
     }
 }
 
+private class GuideEntry(val icon: ImageVector, @StringRes val titleRes: Int, @StringRes val bodyRes: Int)
+
+private val GUIDE_ENTRIES = listOf(
+    GuideEntry(Icons.Default.CameraAlt, R.string.guide_what_title, R.string.guide_what_body),
+    GuideEntry(Icons.Default.Lock, R.string.guide_focus_title, R.string.guide_focus_body),
+    GuideEntry(Icons.Default.Tune, R.string.guide_loupe_title, R.string.guide_loupe_body),
+    GuideEntry(Icons.Default.Tune, R.string.guide_iso_shutter_title, R.string.guide_iso_shutter_body),
+    GuideEntry(Icons.Default.Timer, R.string.guide_shutter_modes_title, R.string.guide_shutter_modes_body),
+    GuideEntry(Icons.Default.Timer, R.string.guide_timer_title, R.string.guide_timer_body),
+    GuideEntry(Icons.Default.FlashOn, R.string.guide_flash_title, R.string.guide_flash_body),
+    GuideEntry(Icons.Default.Shield, R.string.guide_limits_title, R.string.guide_limits_body),
+    GuideEntry(Icons.Default.FolderOpen, R.string.guide_presets_title, R.string.guide_presets_body),
+    GuideEntry(Icons.Default.CameraAlt, R.string.guide_lenses_what_title, R.string.guide_lenses_what_body),
+    GuideEntry(Icons.Default.CameraAlt, R.string.guide_lenses_how_title, R.string.guide_lenses_how_body),
+    GuideEntry(Icons.Default.Timer, R.string.guide_timelapse_title, R.string.guide_timelapse_body),
+    GuideEntry(Icons.Default.Settings, R.string.guide_general_title, R.string.guide_general_body),
+    GuideEntry(Icons.Default.PhotoLibrary, R.string.guide_viewer_title, R.string.guide_viewer_body),
+    GuideEntry(Icons.Default.Info, R.string.guide_troubleshooting_title, R.string.guide_troubleshooting_body)
+)
+
+/** Lower case without diacritics, so a search ignores case and accents. */
+internal fun normalizeForSearch(text: String): String =
+    java.text.Normalizer.normalize(text.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+private fun searchWords(query: String): List<String> =
+    normalizeForSearch(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+/** Every word of the query must appear in the text (any order). */
+internal fun matchesSearch(text: String, query: String): Boolean {
+    val words = searchWords(query)
+    if (words.isEmpty()) return true
+    val haystack = normalizeForSearch(text)
+    return words.all { haystack.contains(it) }
+}
+
+/** The text with every occurrence of the query words in bold amber. */
+private fun highlightMatches(text: String, query: String): AnnotatedString {
+    val words = searchWords(query)
+    val normalized = normalizeForSearch(text)
+    // Normalizing can change the length (rare characters); then indices would not match, so no highlight
+    if (words.isEmpty() || normalized.length != text.length) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        for (word in words) {
+            var start = normalized.indexOf(word)
+            while (start >= 0) {
+                addStyle(SpanStyle(color = RawAmber, fontWeight = FontWeight.Bold), start, start + word.length)
+                start = normalized.indexOf(word, start + word.length)
+            }
+        }
+    }
+}
+
 @Composable
 private fun HelpTab() {
-    GuideCard(
-        icon = Icons.Default.Settings,
-        title = stringResource(R.string.guide_settings_detail_title),
-        summary = HelpTexts.ALL.map { (title, text) -> stringResource(title) + ": " + stringResource(text) }.joinToString("\n\n")
+    var query by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    GuideSearchField(query = query, onQueryChange = { query = it })
+    Spacer(modifier = Modifier.height(10.dp))
+    val shown = GUIDE_ENTRIES.filter { matchesSearch(context.getString(it.titleRes) + " " + context.getString(it.bodyRes), query) }
+    if (shown.isEmpty()) {
+        Text(stringResource(R.string.guide_search_no_results), color = DimText, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+    }
+    shown.forEachIndexed { index, entry ->
+        if (index > 0) Spacer(modifier = Modifier.height(10.dp))
+        GuideCard(
+            icon = entry.icon,
+            title = highlightMatches(stringResource(entry.titleRes), query),
+            summary = highlightMatches(stringResource(entry.bodyRes), query)
+        )
+    }
+}
+
+/** Full-text field: magnifier on the left, a clear cross on the right while something is typed; clearing keeps the focus. */
+@Composable
+private fun GuideSearchField(query: String, onQueryChange: (String) -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    OutlinedTextField(
+        value = query,
+        onValueChange = { onQueryChange(it.take(80)) },
+        placeholder = { Text(stringResource(R.string.guide_search_placeholder), fontSize = 12.sp, color = Color.Gray) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp)) },
+        trailingIcon = if (query.isNotEmpty()) {
+            {
+                IconButton(onClick = { onQueryChange(""); focusRequester.requestFocus() }) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.guide_search_clear), tint = Color.Gray, modifier = Modifier.size(18.dp))
+                }
+            }
+        } else null,
+        singleLine = true,
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        colors = appTextFieldColors(),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
     )
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.CameraAlt, R.string.guide_what_title, R.string.guide_what_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Lock, R.string.guide_focus_title, R.string.guide_focus_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Tune, R.string.guide_loupe_title, R.string.guide_loupe_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Tune, R.string.guide_iso_shutter_title, R.string.guide_iso_shutter_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Timer, R.string.guide_shutter_modes_title, R.string.guide_shutter_modes_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Timer, R.string.guide_timer_title, R.string.guide_timer_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.FlashOn, R.string.guide_flash_title, R.string.guide_flash_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Shield, R.string.guide_limits_title, R.string.guide_limits_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.FolderOpen, R.string.guide_presets_title, R.string.guide_presets_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.CameraAlt, R.string.guide_lenses_what_title, R.string.guide_lenses_what_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.CameraAlt, R.string.guide_lenses_how_title, R.string.guide_lenses_how_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Timer, R.string.guide_timelapse_title, R.string.guide_timelapse_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Settings, R.string.guide_general_title, R.string.guide_general_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.PhotoLibrary, R.string.guide_viewer_title, R.string.guide_viewer_body)
-    Spacer(modifier = Modifier.height(10.dp))
-    GuideCard(Icons.Default.Info, R.string.guide_troubleshooting_title, R.string.guide_troubleshooting_body)
 }
 
 @Composable
@@ -2615,13 +2681,13 @@ private fun GuideCard(
     @StringRes titleRes: Int,
     @StringRes summaryRes: Int,
     modifier: Modifier = Modifier
-) = GuideCard(icon, stringResource(titleRes), stringResource(summaryRes), modifier)
+) = GuideCard(icon, AnnotatedString(stringResource(titleRes)), AnnotatedString(stringResource(summaryRes)), modifier)
 
 @Composable
 private fun GuideCard(
     icon: ImageVector,
-    title: String,
-    summary: String,
+    title: AnnotatedString,
+    summary: AnnotatedString,
     modifier: Modifier = Modifier
 ) {
     Row(

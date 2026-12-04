@@ -367,22 +367,9 @@
     <string name="about_installed_format">installed %1$s</string>
 
     <!-- Contextual Help Popups ("?") -->
-    <string name="guide_settings_detail_title">Settings in detail</string>
-    <string name="help_limits_title">Limits</string>
-    <string name="help_profiles_title">Limit profiles</string>
-    <string name="help_exposure_offset_title">Exposure offset</string>
-    <string name="help_timer_title">Self-timer</string>
-    <string name="help_timelapse_title">Timelapse</string>
-    <string name="help_brightness_title">Screen brightness</string>
-    <string name="help_screen_rotation_title">Screen rotation</string>
-    <string name="help_idle_title">Dim and sleep</string>
-    <string name="help_shake_title">Shake warning</string>
-    <string name="help_exposure_warning_title">Exposure warning</string>
-    <string name="help_low_light_title">Low-light shortcut</string>
-    <string name="help_vignetting_title">Vignetting correction</string>
-    <string name="help_backup_title">Backup</string>
-    <string name="help_lenses_title">Lenses</string>
-    <string name="help_exposure_preview_title">Exposure preview</string>
+    <string name="guide_search_placeholder">Search the guide</string>
+    <string name="guide_search_clear">Clear search</string>
+    <string name="guide_search_no_results">Nothing found. Try another word.</string>
     <string name="help_limits">Sets automatic limits for the selected lens: the shutter will not go slower than Slowest shutter, and ISO will not go above Max auto ISO. To clear all limits back to Auto, open any preset\'s ⋮ menu and tap Reset all limits to Auto.</string>
     <string name="help_profiles">A saved set of ISO and shutter limits for all lenses. Tap Load to apply a profile, or open ⋮ to edit, share, export, or delete it.</string>
     <string name="help_exposure_offset">Shifts automatic exposure brighter (+) or darker (−) for all lenses—useful if your phone consistently meters too bright or too dark. Manual ISO and shutter values are not affected.</string>
@@ -416,16 +403,16 @@
     <string name="guide_shutter_modes_body">Hold the shutter button to open the mode wheel, slide to a mode and pause briefly until it vibrates (or release and tap):\n• Center: Single shot\n• Right: AEB (3 shots at different exposures)\n• Left: Focus bracketing (3 shots nearer, at, and farther than focus; needs autofocus)\n• Down: Burst (2 to 5 shots)\n• Up: Timelapse\n\nCounts and step sizes are in Settings &gt; Modes. Volume buttons also trigger the shutter.</string>
 
     <string name="guide_timer_title">Self-timer</string>
-    <string name="guide_timer_body">Tap the timer icon next to the flash to cycle Off → custom → 2s → 5s → 10s. Long-press switches the torch on directly, or off when it is lit. Works with Single shot, AEB, Burst, and Focus bracketing (Timelapse ignores it). Tap the shutter during countdown to cancel.\n\nSet the custom delay (1–60 s), beeps, and LED blink in Settings &gt; Modes. The timer resets to Off when the app restarts.</string>
+    <string name="guide_timer_body">Tap the timer icon next to the flash to cycle Off → custom → 2s → 5s → 10s. Long-press turns it off. Works with Single shot, AEB, Burst, and Focus bracketing (Timelapse ignores it). Tap the shutter during countdown to cancel.\n\nSet the custom delay (1–60 s), beeps, and LED blink in Settings &gt; Modes. The timer resets to Off when the app restarts.</string>
 
     <string name="guide_flash_title">Flash and torch</string>
-    <string name="guide_flash_body">Tap the flash icon to cycle Off → On → Torch (marked F). On fires with each photo; Torch stays lit continuously. Long-press turns it off.</string>
+    <string name="guide_flash_body">Tap the flash icon to cycle Off → On → Torch (marked F). On fires with each photo; Torch stays lit continuously. Long-press switches the torch on directly, or off when it is lit.</string>
 
     <string name="guide_limits_title">Limits and exposure offset</string>
     <string name="guide_limits_body">Settings &gt; Exposure &gt; Limits sets two automatic bounds per lens:\n• Max auto ISO: highest ISO automatic exposure may use.\n• Slowest shutter: anti-blur limit. Auto stays at or faster than this and raises ISO up to Max auto ISO instead.\n\nLimits affect automatic exposure only; manual ISO or S can go beyond them.\n\nAuto exposure offset shifts automatic brightness (+ or −) across all lenses if your phone meters consistently too dark or too bright.</string>
 
     <string name="guide_presets_title">Presets, profiles, and backup</string>
-    <string name="guide_presets_body">• Presets 1–6 (top of Settings): one tap applies saved limits for all lenses. Hold and drag tiles to reorder. Open ⋮ to rename, save current limits, or reset all limits to Auto. Tap the active preset name in the viewfinder to switch presets quickly.\n• Limit profiles (Settings &gt; Exposure): a named library of limits you can edit, share, or export as a file.\n• Backup (Settings &gt; General &gt; Backup): saves or shares all settings, lenses, presets, and profiles. Import (or Import file in profiles) loads both full backups and shared profiles.</string>
+    <string name="guide_presets_body">• Presets 1–6 (top of Settings): one tap applies saved limits for all lenses. Hold and drag tiles to reorder. Open ⋮ to rename, save current limits, or reset all limits to Auto; tapping an empty preset opens this menu too. Tap the active preset name in the viewfinder to switch presets quickly.\n• Limit profiles (Settings &gt; Exposure): a named library of limits you can edit, share, or export as a file.\n• Backup (Settings &gt; General &gt; Backup): saves or shares all settings, lenses, presets, and profiles. Import (or Import file in profiles) loads both full backups and shared profiles.</string>
 
     <string name="guide_lenses_what_title">Lenses: why this tab exists</string>
     <string name="guide_lenses_what_body">Phones often hide extra camera sensors or silently switch to cropping the main sensor at close range. This tab lets you pick the exact sensor behind each lens button.\n\nOn first launch, DNG Camera sets up your lenses automatically, so you usually don\'t need to change anything.</string>
