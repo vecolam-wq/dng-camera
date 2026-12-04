@@ -8,7 +8,7 @@ object AppInfo {
     const val LICENSE = "GPL-3.0"
 
     /** Source code, releases and issues. */
-    const val PROJECT_URL = "https://github.com/vecolam-wq/dng-camera"
+    const val PROJECT_URL = "https://github.com/vecolam/dng-camera"
 
     /** 1.0.0 → 1.0 (a zero patch version is not written), 1.2.3 stays. */
     fun shortVersion(version: String): String = version.replace(Regex("""^(\d+\.\d+)\.0$"""), "$1")
