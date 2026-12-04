@@ -1821,7 +1821,7 @@ private fun ColumnScope.GeneralTab(
                 modifier = Modifier.fillMaxWidth().height(28.dp)
             )
             Row(modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.state_off), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text(stringResource(R.string.status_off), color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 Spacer(modifier = Modifier.weight(1f))
                 Text("100%", color = DimText, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             }
@@ -1897,7 +1897,7 @@ private fun ColumnScope.GeneralTab(
         sections,
         "lowlight",
         stringResource(R.string.general_low_light_title),
-        stringResource(if (isUnderExposureShortcutEnabled) R.string.state_on else R.string.state_off),
+        stringResource(if (isUnderExposureShortcutEnabled) R.string.status_on else R.string.status_off),
         helpRes = HelpTexts.LOW_LIGHT
     ) {
         SettingsCard {
@@ -1980,7 +1980,7 @@ private fun ColumnScope.GeneralTab(
         sections,
         "experimental",
         stringResource(R.string.general_vignetting_section),
-        stringResource(if (isShadingModeOff) R.string.state_off else R.string.state_on),
+        stringResource(if (isShadingModeOff) R.string.status_off else R.string.status_on),
         helpRes = HelpTexts.VIGNETTING
     ) {
         SettingsCard {
@@ -2329,8 +2329,8 @@ private fun ShakeWarningSection(
     onChange: (ShakeWarningSettings) -> Unit
 ) {
     val summary = if (settings.enabled) {
-        shakeToleranceLabel(settings.toleranceHalfStops).ifEmpty { stringResource(R.string.state_on) }
-    } else stringResource(R.string.state_off)
+        shakeToleranceLabel(settings.toleranceHalfStops).ifEmpty { stringResource(R.string.status_on) }
+    } else stringResource(R.string.status_off)
     ExpandableSection(sections, "shake", stringResource(R.string.general_shake_title), summary, helpRes = HelpTexts.SHAKE) {
         Spacer(modifier = Modifier.height(6.dp))
         SettingsCard(verticalPadding = 6.dp) {
